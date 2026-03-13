@@ -1,0 +1,27 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'mcp_server_config.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+_$McpServerConfigImpl _$$McpServerConfigImplFromJson(
+  Map<String, dynamic> json,
+) => _$McpServerConfigImpl(
+  id: json['id'] as String,
+  name: json['name'] as String,
+  url: json['url'] as String,
+  enabled: json['enabled'] as bool,
+  createdAt: DateTime.parse(json['createdAt'] as String),
+);
+
+Map<String, dynamic> _$$McpServerConfigImplToJson(
+  _$McpServerConfigImpl instance,
+) => <String, dynamic>{
+  'id': instance.id,
+  'name': instance.name,
+  'url': instance.url,
+  'enabled': instance.enabled,
+  'createdAt': instance.createdAt.toIso8601String(),
+};

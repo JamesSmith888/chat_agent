@@ -1,0 +1,1238 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_zh.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations? of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations);
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('zh'),
+  ];
+
+  /// No description provided for @appName.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 助手'**
+  String get appName;
+
+  /// No description provided for @loginTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录'**
+  String get loginTitle;
+
+  /// No description provided for @loginSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'欢迎回来'**
+  String get loginSubtitle;
+
+  /// No description provided for @loginButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录'**
+  String get loginButton;
+
+  /// No description provided for @loginNoAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有账号？'**
+  String get loginNoAccount;
+
+  /// No description provided for @loginCreateAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即注册'**
+  String get loginCreateAccount;
+
+  /// No description provided for @registerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建账号'**
+  String get registerTitle;
+
+  /// No description provided for @registerSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入 AI 助手'**
+  String get registerSubtitle;
+
+  /// No description provided for @registerButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册'**
+  String get registerButton;
+
+  /// No description provided for @registerHasAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有账号？'**
+  String get registerHasAccount;
+
+  /// No description provided for @registerSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'去登录'**
+  String get registerSignIn;
+
+  /// No description provided for @fieldUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户名'**
+  String get fieldUsername;
+
+  /// No description provided for @fieldUsernameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少 3 个字符'**
+  String get fieldUsernameHint;
+
+  /// No description provided for @fieldEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'邮箱'**
+  String get fieldEmail;
+
+  /// No description provided for @fieldPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码'**
+  String get fieldPassword;
+
+  /// No description provided for @fieldPasswordHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少 8 个字符'**
+  String get fieldPasswordHint;
+
+  /// No description provided for @fieldConfirmPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认密码'**
+  String get fieldConfirmPassword;
+
+  /// No description provided for @validationUsernameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入用户名'**
+  String get validationUsernameRequired;
+
+  /// No description provided for @validationUsernameTooShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户名至少需要 3 个字符'**
+  String get validationUsernameTooShort;
+
+  /// No description provided for @validationUsernameTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户名最多 50 个字符'**
+  String get validationUsernameTooLong;
+
+  /// No description provided for @validationEmailRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入邮箱'**
+  String get validationEmailRequired;
+
+  /// No description provided for @validationEmailInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入有效的邮箱地址'**
+  String get validationEmailInvalid;
+
+  /// No description provided for @validationPasswordRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入密码'**
+  String get validationPasswordRequired;
+
+  /// No description provided for @validationPasswordTooShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码至少需要 8 个字符'**
+  String get validationPasswordTooShort;
+
+  /// No description provided for @validationConfirmPasswordRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请再次输入密码'**
+  String get validationConfirmPasswordRequired;
+
+  /// No description provided for @validationPasswordMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'两次输入的密码不一致'**
+  String get validationPasswordMismatch;
+
+  /// No description provided for @chatTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 助手'**
+  String get chatTitle;
+
+  /// No description provided for @chatInputHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入消息...'**
+  String get chatInputHint;
+
+  /// No description provided for @chatWelcomeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你好，我是你的 AI Agent'**
+  String get chatWelcomeTitle;
+
+  /// No description provided for @chatWelcomeSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你可以随时让我使用配置好的技能 (Skills) 与工具 (MCP) 来完成任务，或者直接和我聊天。'**
+  String get chatWelcomeSubtitle;
+
+  /// No description provided for @chatErrorSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送失败，请重试'**
+  String get chatErrorSend;
+
+  /// No description provided for @chatLoginPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录后可保存对话历史'**
+  String get chatLoginPrompt;
+
+  /// No description provided for @chatLoginButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录 / 注册'**
+  String get chatLoginButton;
+
+  /// No description provided for @chatAnonymousLimitTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'免费次数已用完'**
+  String get chatAnonymousLimitTitle;
+
+  /// No description provided for @chatAnonymousLimitBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录后即可无限使用'**
+  String get chatAnonymousLimitBody;
+
+  /// No description provided for @chatAnonymousLimitAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即登录'**
+  String get chatAnonymousLimitAction;
+
+  /// No description provided for @chatAnonymousBannerRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'免费剩余 {count} 次'**
+  String chatAnonymousBannerRemaining(int count);
+
+  /// No description provided for @chatAnonymousBannerRegister.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册免费账号'**
+  String get chatAnonymousBannerRegister;
+
+  /// No description provided for @chatNewConversation.
+  ///
+  /// In zh, this message translates to:
+  /// **'新对话'**
+  String get chatNewConversation;
+
+  /// No description provided for @chatHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'历史对话'**
+  String get chatHistory;
+
+  /// No description provided for @chatHistoryEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无历史对话'**
+  String get chatHistoryEmpty;
+
+  /// No description provided for @chatDeleteConversation.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get chatDeleteConversation;
+
+  /// No description provided for @chatDeleteConversationConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除这条对话？'**
+  String get chatDeleteConversationConfirm;
+
+  /// No description provided for @chatMessageActions.
+  ///
+  /// In zh, this message translates to:
+  /// **'消息操作'**
+  String get chatMessageActions;
+
+  /// No description provided for @chatMessageCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制'**
+  String get chatMessageCopy;
+
+  /// No description provided for @chatMessageCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制到剪贴板'**
+  String get chatMessageCopied;
+
+  /// No description provided for @chatMessageCopyPlainText.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制纯文本'**
+  String get chatMessageCopyPlainText;
+
+  /// No description provided for @chatMessageCopyMarkdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制 Markdown'**
+  String get chatMessageCopyMarkdown;
+
+  /// No description provided for @chatMessageEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑并重发'**
+  String get chatMessageEdit;
+
+  /// No description provided for @chatMessageEditing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在编辑消息'**
+  String get chatMessageEditing;
+
+  /// No description provided for @chatMessageEditCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消编辑'**
+  String get chatMessageEditCancel;
+
+  /// No description provided for @chatMessageRegenerate.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新生成'**
+  String get chatMessageRegenerate;
+
+  /// No description provided for @chatToolCallLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'调用工具：{toolName}'**
+  String chatToolCallLabel(String toolName);
+
+  /// No description provided for @chatToolCallArgs.
+  ///
+  /// In zh, this message translates to:
+  /// **'参数'**
+  String get chatToolCallArgs;
+
+  /// No description provided for @chatToolCallResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'结果'**
+  String get chatToolCallResult;
+
+  /// No description provided for @chatToolCallRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'执行中...'**
+  String get chatToolCallRunning;
+
+  /// No description provided for @settingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置'**
+  String get settingsTitle;
+
+  /// No description provided for @settingsTheme.
+  ///
+  /// In zh, this message translates to:
+  /// **'主题'**
+  String get settingsTheme;
+
+  /// No description provided for @settingsThemeLight.
+  ///
+  /// In zh, this message translates to:
+  /// **'浅色'**
+  String get settingsThemeLight;
+
+  /// No description provided for @settingsThemeDark.
+  ///
+  /// In zh, this message translates to:
+  /// **'深色'**
+  String get settingsThemeDark;
+
+  /// No description provided for @settingsThemeSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随系统'**
+  String get settingsThemeSystem;
+
+  /// No description provided for @settingsLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'语言'**
+  String get settingsLanguage;
+
+  /// No description provided for @settingsAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号'**
+  String get settingsAccount;
+
+  /// No description provided for @settingsLogin.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录 / 注册'**
+  String get settingsLogin;
+
+  /// No description provided for @settingsLogout.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出登录'**
+  String get settingsLogout;
+
+  /// No description provided for @settingsLogoutConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认退出？'**
+  String get settingsLogoutConfirm;
+
+  /// No description provided for @settingsLogoutConfirmYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出'**
+  String get settingsLogoutConfirmYes;
+
+  /// No description provided for @settingsLogoutConfirmNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get settingsLogoutConfirmNo;
+
+  /// No description provided for @settingsUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户名'**
+  String get settingsUsername;
+
+  /// No description provided for @settingsEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'邮箱'**
+  String get settingsEmail;
+
+  /// No description provided for @commonCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get commonCancel;
+
+  /// No description provided for @commonConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认'**
+  String get commonConfirm;
+
+  /// No description provided for @commonBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回'**
+  String get commonBack;
+
+  /// No description provided for @commonRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get commonRetry;
+
+  /// No description provided for @mcpSettingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'MCP 工具管理'**
+  String get mcpSettingsTitle;
+
+  /// No description provided for @mcpAddServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加服务器'**
+  String get mcpAddServer;
+
+  /// No description provided for @mcpServerName.
+  ///
+  /// In zh, this message translates to:
+  /// **'名称'**
+  String get mcpServerName;
+
+  /// No description provided for @mcpServerNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如：my-tool'**
+  String get mcpServerNameHint;
+
+  /// No description provided for @mcpServerNameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入服务器名称'**
+  String get mcpServerNameRequired;
+
+  /// No description provided for @mcpServerUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器地址 (URL)'**
+  String get mcpServerUrl;
+
+  /// No description provided for @mcpServerUrlRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入服务器地址'**
+  String get mcpServerUrlRequired;
+
+  /// No description provided for @mcpServerUrlInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入有效的 URL'**
+  String get mcpServerUrlInvalid;
+
+  /// No description provided for @mcpDeleteServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get mcpDeleteServer;
+
+  /// No description provided for @mcpDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除服务器'**
+  String get mcpDeleteConfirm;
+
+  /// No description provided for @mcpDeleteConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除 \"{name}\"？'**
+  String mcpDeleteConfirmBody(String name);
+
+  /// No description provided for @mcpDeleteConfirmYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get mcpDeleteConfirmYes;
+
+  /// No description provided for @mcpImportJson.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 JSON'**
+  String get mcpImportJson;
+
+  /// No description provided for @mcpImportJsonHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴标准 mcpServers JSON 格式，仅支持远程 HTTP 服务器（url 字段）'**
+  String get mcpImportJsonHint;
+
+  /// No description provided for @mcpImportPaste.
+  ///
+  /// In zh, this message translates to:
+  /// **'从剪贴板粘贴'**
+  String get mcpImportPaste;
+
+  /// No description provided for @mcpImportConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入'**
+  String get mcpImportConfirm;
+
+  /// No description provided for @mcpImportInvalidJson.
+  ///
+  /// In zh, this message translates to:
+  /// **'JSON 格式不正确，请检查后重试'**
+  String get mcpImportInvalidJson;
+
+  /// No description provided for @mcpImportSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'成功导入 {imported} 个，跳过 {skipped} 个已存在'**
+  String mcpImportSuccess(int imported, int skipped);
+
+  /// No description provided for @mcpImportCommandSkipped.
+  ///
+  /// In zh, this message translates to:
+  /// **'另有 {count} 个本地命令类型不支持移动端已跳过'**
+  String mcpImportCommandSkipped(int count);
+
+  /// No description provided for @mcpEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未添加 MCP 工具'**
+  String get mcpEmptyTitle;
+
+  /// No description provided for @mcpEmptySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加远程 MCP 服务器后，AI 助手即可使用其提供的工具'**
+  String get mcpEmptySubtitle;
+
+  /// No description provided for @mcpManageTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'MCP'**
+  String get mcpManageTools;
+
+  /// No description provided for @mcpDetailTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name} 详情'**
+  String mcpDetailTitle(String name);
+
+  /// No description provided for @mcpDetailLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在连接服务器...'**
+  String get mcpDetailLoading;
+
+  /// No description provided for @mcpDetailErrorRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接失败，请重试'**
+  String get mcpDetailErrorRetry;
+
+  /// No description provided for @mcpDetailTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具 (Tools)'**
+  String get mcpDetailTools;
+
+  /// No description provided for @mcpDetailResources.
+  ///
+  /// In zh, this message translates to:
+  /// **'资源 (Resources)'**
+  String get mcpDetailResources;
+
+  /// No description provided for @mcpDetailPrompts.
+  ///
+  /// In zh, this message translates to:
+  /// **'提示词 (Prompts)'**
+  String get mcpDetailPrompts;
+
+  /// No description provided for @mcpDetailEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'无'**
+  String get mcpDetailEmpty;
+
+  /// No description provided for @mcpDetailToolsCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个工具'**
+  String mcpDetailToolsCount(int count);
+
+  /// No description provided for @mcpDetailResourcesCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个资源'**
+  String mcpDetailResourcesCount(int count);
+
+  /// No description provided for @mcpDetailPromptsCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个提示词'**
+  String mcpDetailPromptsCount(int count);
+
+  /// No description provided for @mcpDetailNoDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无描述'**
+  String get mcpDetailNoDescription;
+
+  /// No description provided for @mcpDetailViewDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看详情'**
+  String get mcpDetailViewDetails;
+
+  /// No description provided for @settingsAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于'**
+  String get settingsAbout;
+
+  /// No description provided for @settingsVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本'**
+  String get settingsVersion;
+
+  /// No description provided for @settingsCheckUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新'**
+  String get settingsCheckUpdate;
+
+  /// No description provided for @settingsCheckUpdateNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新版本 {version}'**
+  String settingsCheckUpdateNew(String version);
+
+  /// No description provided for @settingsUpdateAvailableTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新版本'**
+  String get settingsUpdateAvailableTitle;
+
+  /// No description provided for @settingsUpdateAvailableContent.
+  ///
+  /// In zh, this message translates to:
+  /// **'新版本 {version} 已发布。'**
+  String settingsUpdateAvailableContent(String version);
+
+  /// No description provided for @settingsUpdateViewRelease.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看更新'**
+  String get settingsUpdateViewRelease;
+
+  /// No description provided for @settingsUpdateLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍后'**
+  String get settingsUpdateLater;
+
+  /// No description provided for @settingsCheckUpdateUpToDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'已是最新版本'**
+  String get settingsCheckUpdateUpToDate;
+
+  /// No description provided for @settingsCheckUpdateError.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查失败，请重试'**
+  String get settingsCheckUpdateError;
+
+  /// No description provided for @skillsSettingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 技能管理'**
+  String get skillsSettingsTitle;
+
+  /// No description provided for @skillsManageSkills.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent Skills/技能'**
+  String get skillsManageSkills;
+
+  /// No description provided for @skillsAddSkill.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加技能'**
+  String get skillsAddSkill;
+
+  /// No description provided for @skillsSkillName.
+  ///
+  /// In zh, this message translates to:
+  /// **'名称'**
+  String get skillsSkillName;
+
+  /// No description provided for @skillsSkillNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如：code-review'**
+  String get skillsSkillNameHint;
+
+  /// No description provided for @skillsSkillNameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入技能名称'**
+  String get skillsSkillNameRequired;
+
+  /// No description provided for @skillsSkillNameInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能包含小写字母、数字和连字符，且须以字母开头'**
+  String get skillsSkillNameInvalid;
+
+  /// No description provided for @skillsSkillDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'描述'**
+  String get skillsSkillDescription;
+
+  /// No description provided for @skillsSkillDescriptionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'说明这个技能的用途和适用场景'**
+  String get skillsSkillDescriptionHint;
+
+  /// No description provided for @skillsSkillDescriptionRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入技能描述'**
+  String get skillsSkillDescriptionRequired;
+
+  /// No description provided for @skillsSkillBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'技能指令（Markdown）'**
+  String get skillsSkillBody;
+
+  /// No description provided for @skillsSkillBodyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 Markdown 格式描述技能的详细指令...'**
+  String get skillsSkillBodyHint;
+
+  /// No description provided for @skillsDeleteSkill.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get skillsDeleteSkill;
+
+  /// No description provided for @skillsDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除技能'**
+  String get skillsDeleteConfirm;
+
+  /// No description provided for @skillsDeleteConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除 \"{name}\"？'**
+  String skillsDeleteConfirmBody(String name);
+
+  /// No description provided for @skillsDeleteConfirmYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get skillsDeleteConfirmYes;
+
+  /// No description provided for @skillsEditSkill.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑技能'**
+  String get skillsEditSkill;
+
+  /// No description provided for @skillsSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get skillsSave;
+
+  /// No description provided for @skillsEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未添加自定义技能'**
+  String get skillsEmptyTitle;
+
+  /// No description provided for @skillsEmptySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加技能后，AI 助手可以按需加载专属指令，更精准地执行特定任务'**
+  String get skillsEmptySubtitle;
+
+  /// No description provided for @skillsImportSkillMd.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 SKILL.md'**
+  String get skillsImportSkillMd;
+
+  /// No description provided for @skillsImportSkillMdHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴 SKILL.md 文件内容，系统将自动解析名称和描述'**
+  String get skillsImportSkillMdHint;
+
+  /// No description provided for @skillsImportInvalidFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'格式不正确，请确保包含有效的 YAML frontmatter（name 和 description 字段）'**
+  String get skillsImportInvalidFormat;
+
+  /// No description provided for @skillsScriptNotSupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'技能指令可正常使用；scripts/ 脚本执行功能暂未实现'**
+  String get skillsScriptNotSupported;
+
+  /// No description provided for @apiconfigTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 模型配置'**
+  String get apiconfigTitle;
+
+  /// No description provided for @apiconfigManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'大模型服务商(API Key)'**
+  String get apiconfigManage;
+
+  /// No description provided for @apiconfigAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加配置'**
+  String get apiconfigAdd;
+
+  /// No description provided for @apiconfigProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'供应商'**
+  String get apiconfigProvider;
+
+  /// No description provided for @apiconfigApiKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'API Key'**
+  String get apiconfigApiKey;
+
+  /// No description provided for @apiconfigApiKeyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入你的 API Key'**
+  String get apiconfigApiKeyHint;
+
+  /// No description provided for @apiconfigApiKeyRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 API Key'**
+  String get apiconfigApiKeyRequired;
+
+  /// No description provided for @apiconfigPasteFromClipboard.
+  ///
+  /// In zh, this message translates to:
+  /// **'从剪贴板粘贴'**
+  String get apiconfigPasteFromClipboard;
+
+  /// No description provided for @apiconfigBaseUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义 API 地址 (Base URL)'**
+  String get apiconfigBaseUrl;
+
+  /// No description provided for @apiconfigBaseUrlHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如：https://api.example.com/v1'**
+  String get apiconfigBaseUrlHint;
+
+  /// No description provided for @apiconfigBaseUrlRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义网关需要填写 API 地址'**
+  String get apiconfigBaseUrlRequired;
+
+  /// No description provided for @apiconfigValidateAndFetch.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证密钥并获取模型列表'**
+  String get apiconfigValidateAndFetch;
+
+  /// No description provided for @apiconfigModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型'**
+  String get apiconfigModel;
+
+  /// No description provided for @apiconfigModelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择模型'**
+  String get apiconfigModelHint;
+
+  /// No description provided for @apiconfigModelRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请选择模型'**
+  String get apiconfigModelRequired;
+
+  /// No description provided for @apiconfigSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存并激活'**
+  String get apiconfigSave;
+
+  /// No description provided for @apiconfigActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用中'**
+  String get apiconfigActive;
+
+  /// No description provided for @apiconfigActivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'设为当前'**
+  String get apiconfigActivate;
+
+  /// No description provided for @apiconfigNeedsUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'API Key 已失效，请更新'**
+  String get apiconfigNeedsUpdate;
+
+  /// No description provided for @apiconfigDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get apiconfigDelete;
+
+  /// No description provided for @apiconfigDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除配置'**
+  String get apiconfigDeleteConfirm;
+
+  /// No description provided for @apiconfigDeleteConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除 \"{provider}\" 的配置？'**
+  String apiconfigDeleteConfirmBody(String provider);
+
+  /// No description provided for @apiconfigDeleteConfirmYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get apiconfigDeleteConfirmYes;
+
+  /// No description provided for @apiconfigDeactivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'切回官方'**
+  String get apiconfigDeactivate;
+
+  /// No description provided for @apiconfigDeactivateConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'切回官方默认'**
+  String get apiconfigDeactivateConfirm;
+
+  /// No description provided for @apiconfigDeactivateConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'将停用自有 Key，后续对话使用官方默认模型。配置不会删除，随时可以重新激活。'**
+  String get apiconfigDeactivateConfirmBody;
+
+  /// No description provided for @apiconfigEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑配置'**
+  String get apiconfigEdit;
+
+  /// No description provided for @apiconfigCurrentKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前密钥'**
+  String get apiconfigCurrentKey;
+
+  /// No description provided for @apiconfigKeepKeyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'新密钥（留空则保持原密钥不变）'**
+  String get apiconfigKeepKeyHint;
+
+  /// No description provided for @apiconfigValidateWithNewKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证并更新模型列表'**
+  String get apiconfigValidateWithNewKey;
+
+  /// No description provided for @chatApiConfigOwn.
+  ///
+  /// In zh, this message translates to:
+  /// **'自有•{provider}'**
+  String chatApiConfigOwn(String provider);
+
+  /// No description provided for @chatApiConfigDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'官方默认'**
+  String get chatApiConfigDefault;
+
+  /// No description provided for @apiconfigSelectProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择供应商'**
+  String get apiconfigSelectProvider;
+
+  /// No description provided for @apiconfigSelectModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择模型'**
+  String get apiconfigSelectModel;
+
+  /// No description provided for @apiconfigShowMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开更多 {count} 个'**
+  String apiconfigShowMore(int count);
+
+  /// No description provided for @apiconfigShowLess.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get apiconfigShowLess;
+
+  /// No description provided for @apiconfigEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未添加 API Key 配置'**
+  String get apiconfigEmptyTitle;
+
+  /// No description provided for @apiconfigEmptySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加你自己的 API Key，使用指定供应商和模型与 AI 对话'**
+  String get apiconfigEmptySubtitle;
+
+  /// No description provided for @mcpHelpTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'什么是 MCP？'**
+  String get mcpHelpTitle;
+
+  /// No description provided for @mcpHelpContent.
+  ///
+  /// In zh, this message translates to:
+  /// **'MCP (Model Context Protocol) 是一种让 AI 能够使用外部工具的协议。比如你可以配置一个能够读取本地文件、搜索网页或者查询数据库的工具，AI 在需要的时候就会自动使用它们来帮助你完成任务。'**
+  String get mcpHelpContent;
+
+  /// No description provided for @skillsHelpTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'什么是 Agent Skills？'**
+  String get skillsHelpTitle;
+
+  /// No description provided for @skillsHelpContent.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent Skills 是给 AI 预先设定的特有技能或工作流程。通俗地说，你可以把一些你经常让 AI 做的复杂任务写成一个「剧本」，之后只需要一句话触发，AI 就会按照剧本自动思考并一步步执行。'**
+  String get skillsHelpContent;
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'zh'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppLocalizationsEn();
+    case 'zh':
+      return AppLocalizationsZh();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

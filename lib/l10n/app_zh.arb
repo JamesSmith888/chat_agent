@@ -1,0 +1,291 @@
+{
+  "@@locale": "zh",
+  "appName": "AI 助手",
+  "loginTitle": "登录",
+  "loginSubtitle": "欢迎回来",
+  "loginButton": "登录",
+  "loginNoAccount": "还没有账号？",
+  "loginCreateAccount": "立即注册",
+  "registerTitle": "创建账号",
+  "registerSubtitle": "加入 AI 助手",
+  "registerButton": "注册",
+  "registerHasAccount": "已有账号？",
+  "registerSignIn": "去登录",
+  "fieldUsername": "用户名",
+  "fieldUsernameHint": "至少 3 个字符",
+  "fieldEmail": "邮箱",
+  "fieldPassword": "密码",
+  "fieldPasswordHint": "至少 8 个字符",
+  "fieldConfirmPassword": "确认密码",
+  "validationUsernameRequired": "请输入用户名",
+  "validationUsernameTooShort": "用户名至少需要 3 个字符",
+  "validationUsernameTooLong": "用户名最多 50 个字符",
+  "validationEmailRequired": "请输入邮箱",
+  "validationEmailInvalid": "请输入有效的邮箱地址",
+  "validationPasswordRequired": "请输入密码",
+  "validationPasswordTooShort": "密码至少需要 8 个字符",
+  "validationConfirmPasswordRequired": "请再次输入密码",
+  "validationPasswordMismatch": "两次输入的密码不一致",
+  "chatTitle": "AI 助手",
+  "chatInputHint": "输入消息...",
+  "chatWelcomeTitle": "你好，我是你的 AI Agent",
+  "chatWelcomeSubtitle": "你可以随时让我使用配置好的技能 (Skills) 与工具 (MCP) 来完成任务，或者直接和我聊天。",
+  "chatErrorSend": "发送失败，请重试",
+  "chatLoginPrompt": "登录后可保存对话历史",
+  "chatLoginButton": "登录 / 注册",
+  "chatAnonymousLimitTitle": "免费次数已用完",
+  "chatAnonymousLimitBody": "登录后即可无限使用",
+  "chatAnonymousLimitAction": "立即登录",
+  "chatAnonymousBannerRemaining": "免费剩余 {count} 次",
+  "@chatAnonymousBannerRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatAnonymousBannerRegister": "注册免费账号",
+  "chatNewConversation": "新对话",
+  "chatHistory": "历史对话",
+  "chatHistoryEmpty": "暂无历史对话",
+  "chatDeleteConversation": "删除",
+  "chatDeleteConversationConfirm": "确认删除这条对话？",
+  "chatMessageActions": "消息操作",
+  "chatMessageCopy": "复制",
+  "chatMessageCopied": "已复制到剪贴板",
+  "chatMessageCopyPlainText": "复制纯文本",
+  "chatMessageCopyMarkdown": "复制 Markdown",
+  "chatMessageEdit": "编辑并重发",
+  "chatMessageEditing": "正在编辑消息",
+  "chatMessageEditCancel": "取消编辑",
+  "chatMessageRegenerate": "重新生成",
+  "chatToolCallLabel": "调用工具：{toolName}",
+  "@chatToolCallLabel": {
+    "placeholders": {
+      "toolName": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolCallArgs": "参数",
+  "chatToolCallResult": "结果",
+  "chatToolCallRunning": "执行中...",
+  "settingsTitle": "设置",
+  "settingsTheme": "主题",
+  "settingsThemeLight": "浅色",
+  "settingsThemeDark": "深色",
+  "settingsThemeSystem": "跟随系统",
+  "settingsLanguage": "语言",
+  "settingsAccount": "账号",
+  "settingsLogin": "登录 / 注册",
+  "settingsLogout": "退出登录",
+  "settingsLogoutConfirm": "确认退出？",
+  "settingsLogoutConfirmYes": "退出",
+  "settingsLogoutConfirmNo": "取消",
+  "settingsUsername": "用户名",
+  "settingsEmail": "邮箱",
+  "commonCancel": "取消",
+  "commonConfirm": "确认",
+  "commonBack": "返回",
+  "commonRetry": "重试",
+  "mcpSettingsTitle": "MCP 工具管理",
+  "mcpAddServer": "添加服务器",
+  "mcpServerName": "名称",
+  "mcpServerNameHint": "如：my-tool",
+  "mcpServerNameRequired": "请输入服务器名称",
+  "mcpServerUrl": "服务器地址 (URL)",
+  "mcpServerUrlRequired": "请输入服务器地址",
+  "mcpServerUrlInvalid": "请输入有效的 URL",
+  "mcpDeleteServer": "删除",
+  "mcpDeleteConfirm": "删除服务器",
+  "mcpDeleteConfirmBody": "确认删除 \"{name}\"？",
+  "@mcpDeleteConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDeleteConfirmYes": "删除",
+  "mcpImportJson": "导入 JSON",
+  "mcpImportJsonHint": "粘贴标准 mcpServers JSON 格式，仅支持远程 HTTP 服务器（url 字段）",
+  "mcpImportPaste": "从剪贴板粘贴",
+  "mcpImportConfirm": "导入",
+  "mcpImportInvalidJson": "JSON 格式不正确，请检查后重试",
+  "mcpImportSuccess": "成功导入 {imported} 个，跳过 {skipped} 个已存在",
+  "@mcpImportSuccess": {
+    "placeholders": {
+      "imported": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpImportCommandSkipped": "另有 {count} 个本地命令类型不支持移动端已跳过",
+  "@mcpImportCommandSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpEmptyTitle": "尚未添加 MCP 工具",
+  "mcpEmptySubtitle": "添加远程 MCP 服务器后，AI 助手即可使用其提供的工具",
+  "mcpManageTools": "MCP",
+  "mcpDetailTitle": "{name} 详情",
+  "@mcpDetailTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDetailLoading": "正在连接服务器...",
+  "mcpDetailErrorRetry": "连接失败，请重试",
+  "mcpDetailTools": "工具 (Tools)",
+  "mcpDetailResources": "资源 (Resources)",
+  "mcpDetailPrompts": "提示词 (Prompts)",
+  "mcpDetailEmpty": "无",
+  "mcpDetailToolsCount": "{count} 个工具",
+  "@mcpDetailToolsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpDetailResourcesCount": "{count} 个资源",
+  "@mcpDetailResourcesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpDetailPromptsCount": "{count} 个提示词",
+  "@mcpDetailPromptsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpDetailNoDescription": "暂无描述",
+  "mcpDetailViewDetails": "查看详情",
+  "settingsAbout": "关于",
+  "settingsVersion": "版本",
+  "settingsCheckUpdate": "检查更新",
+  "settingsCheckUpdateNew": "发现新版本 {version}",
+  "@settingsCheckUpdateNew": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateAvailableTitle": "发现新版本",
+  "settingsUpdateAvailableContent": "新版本 {version} 已发布。",
+  "@settingsUpdateAvailableContent": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateViewRelease": "查看更新",
+  "settingsUpdateLater": "稍后",
+  "settingsCheckUpdateUpToDate": "已是最新版本",
+  "settingsCheckUpdateError": "检查失败，请重试",
+  "skillsSettingsTitle": "Agent 技能管理",
+  "skillsManageSkills": "Agent Skills/技能",
+  "skillsAddSkill": "添加技能",
+  "skillsSkillName": "名称",
+  "skillsSkillNameHint": "如：code-review",
+  "skillsSkillNameRequired": "请输入技能名称",
+  "skillsSkillNameInvalid": "只能包含小写字母、数字和连字符，且须以字母开头",
+  "skillsSkillDescription": "描述",
+  "skillsSkillDescriptionHint": "说明这个技能的用途和适用场景",
+  "skillsSkillDescriptionRequired": "请输入技能描述",
+  "skillsSkillBody": "技能指令（Markdown）",
+  "skillsSkillBodyHint": "使用 Markdown 格式描述技能的详细指令...",
+  "skillsDeleteSkill": "删除",
+  "skillsDeleteConfirm": "删除技能",
+  "skillsDeleteConfirmBody": "确认删除 \"{name}\"？",
+  "@skillsDeleteConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsDeleteConfirmYes": "删除",
+  "skillsEditSkill": "编辑技能",
+  "skillsSave": "保存",
+  "skillsEmptyTitle": "尚未添加自定义技能",
+  "skillsEmptySubtitle": "添加技能后，AI 助手可以按需加载专属指令，更精准地执行特定任务",
+  "skillsImportSkillMd": "导入 SKILL.md",
+  "skillsImportSkillMdHint": "粘贴 SKILL.md 文件内容，系统将自动解析名称和描述",
+  "skillsImportInvalidFormat": "格式不正确，请确保包含有效的 YAML frontmatter（name 和 description 字段）",
+  "skillsScriptNotSupported": "技能指令可正常使用；scripts/ 脚本执行功能暂未实现",
+  "apiconfigTitle": "AI 模型配置",
+  "apiconfigManage": "大模型服务商(API Key)",
+  "apiconfigAdd": "添加配置",
+  "apiconfigProvider": "供应商",
+  "apiconfigApiKey": "API Key",
+  "apiconfigApiKeyHint": "输入你的 API Key",
+  "apiconfigApiKeyRequired": "请输入 API Key",
+  "apiconfigPasteFromClipboard": "从剪贴板粘贴",
+  "apiconfigBaseUrl": "自定义 API 地址 (Base URL)",
+  "apiconfigBaseUrlHint": "如：https://api.example.com/v1",
+  "apiconfigBaseUrlRequired": "自定义网关需要填写 API 地址",
+  "apiconfigValidateAndFetch": "验证密钥并获取模型列表",
+  "apiconfigModel": "模型",
+  "apiconfigModelHint": "选择模型",
+  "apiconfigModelRequired": "请选择模型",
+  "apiconfigSave": "保存并激活",
+  "apiconfigActive": "使用中",
+  "apiconfigActivate": "设为当前",
+  "apiconfigNeedsUpdate": "API Key 已失效，请更新",
+  "apiconfigDelete": "删除",
+  "apiconfigDeleteConfirm": "删除配置",
+  "apiconfigDeleteConfirmBody": "确认删除 \"{provider}\" 的配置？",
+  "@apiconfigDeleteConfirmBody": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "apiconfigDeleteConfirmYes": "删除",
+  "apiconfigDeactivate": "切回官方",
+  "apiconfigDeactivateConfirm": "切回官方默认",
+  "apiconfigDeactivateConfirmBody": "将停用自有 Key，后续对话使用官方默认模型。配置不会删除，随时可以重新激活。",
+  "apiconfigEdit": "编辑配置",
+  "apiconfigCurrentKey": "当前密钥",
+  "apiconfigKeepKeyHint": "新密钥（留空则保持原密钥不变）",
+  "apiconfigValidateWithNewKey": "验证并更新模型列表",
+  "chatApiConfigOwn": "自有•{provider}",
+  "@chatApiConfigOwn": {
+    "placeholders": {
+      "provider": { "type": "String" }
+    }
+  },
+  "chatApiConfigDefault": "官方默认",
+  "apiconfigSelectProvider": "选择供应商",
+  "apiconfigSelectModel": "选择模型",
+  "apiconfigShowMore": "展开更多 {count} 个",
+  "@apiconfigShowMore": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "apiconfigShowLess": "收起",
+  "apiconfigEmptyTitle": "尚未添加 API Key 配置",
+  "apiconfigEmptySubtitle": "添加你自己的 API Key，使用指定供应商和模型与 AI 对话",
+  "mcpHelpTitle": "什么是 MCP？",
+  "mcpHelpContent": "MCP (Model Context Protocol) 是一种让 AI 能够使用外部工具的协议。比如你可以配置一个能够读取本地文件、搜索网页或者查询数据库的工具，AI 在需要的时候就会自动使用它们来帮助你完成任务。",
+  "skillsHelpTitle": "什么是 Agent Skills？",
+  "skillsHelpContent": "Agent Skills 是给 AI 预先设定的特有技能或工作流程。通俗地说，你可以把一些你经常让 AI 做的复杂任务写成一个「剧本」，之后只需要一句话触发，AI 就会按照剧本自动思考并一步步执行。"
+}

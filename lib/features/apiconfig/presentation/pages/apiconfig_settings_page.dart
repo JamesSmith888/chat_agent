@@ -1,0 +1,1028 @@
+import 'package:flutter/material.dart';
+import 'dart:async';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../apiconfig/domain/model_info.dart';
+import '../../../apiconfig/domain/user_api_config.dart';
+import '../apiconfig_notifier.dart';
+
+class ApiConfigSettingsPage extends ConsumerStatefulWidget {
+  const ApiConfigSettingsPage({super.key});
+
+  @override
+  ConsumerState<ApiConfigSettingsPage> createState() =>
+      _ApiConfigSettingsPageState();
+}
+
+class _ApiConfigSettingsPageState
+    extends ConsumerState<ApiConfigSettingsPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(apiConfigNotifierProvider.notifier).load();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final state = ref.watch(apiConfigNotifierProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Text(l10n.apiconfigTitle),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_rounded),
+            tooltip: l10n.apiconfigAdd,
+            onPressed: () => _openSavePage(context),
+          ),
+        ],
+      ),
+      body: switch (state) {
+        ApiConfigLoading() => const Center(child: CircularProgressIndicator()),
+        ApiConfigError(:final message) => _ErrorView(
+            message: message,
+            onRetry: () => ref.read(apiConfigNotifierProvider.notifier).load(),
+          ),
+        ApiConfigLoaded(:final configs) => configs.isEmpty
+            ? _EmptyView(onAdd: () => _openSavePage(context))
+            : _ConfigList(configs: configs, onEdit: _openEditPage),
+      },
+    );
+  }
+
+  // ── Navigation ─────────────────────────────────────────────────────────────
+
+  Future<void> _openSavePage(BuildContext context) async {
+    ref.read(apiConfigNotifierProvider.notifier).resetModelList();
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (ctx) => const _SavePage(),
+      ),
+    );
+  }
+
+  Future<void> _openEditPage(BuildContext context, UserApiConfig config) async {
+    ref.read(apiConfigNotifierProvider.notifier).resetModelList();
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (ctx) => _SavePage(editingConfig: config),
+      ),
+    );
+  }
+}
+
+// ── Save / Edit page ──────────────────────────────────────────────────────────────
+
+class _SavePage extends ConsumerStatefulWidget {
+  const _SavePage({this.editingConfig});
+
+  /// When non-null the page is in edit mode; provider is locked to this value.
+  final UserApiConfig? editingConfig;
+
+  @override
+  ConsumerState<_SavePage> createState() => _SavePageState();
+}
+
+class _SavePageState extends ConsumerState<_SavePage> {
+  final _formKey = GlobalKey<FormState>();
+  final _apiKeyCtrl = TextEditingController();
+  final _baseUrlCtrl = TextEditingController();
+  late String _provider;
+  String? _selectedModel;
+  String? _existingModel; // auto-selected when models load in edit mode
+  bool _saving = false;
+  bool _obscureKey = true;
+  bool _isKeyEditable = true; // false in edit mode until user taps the edit icon
+  bool _refreshedModels = false; // briefly true after a successful model fetch
+  Timer? _debounceTimer;
+  Timer? _refreshedTimer;
+
+  bool get _isEditing => widget.editingConfig != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isEditing) {
+      final c = widget.editingConfig!;
+      _provider = c.provider;
+      _existingModel = c.model;
+      _selectedModel = c.model;
+      _isKeyEditable = false;
+      _apiKeyCtrl.text = c.maskedApiKey; // pre-fill masked key into read-only field
+      if (c.baseUrl != null) _baseUrlCtrl.text = c.baseUrl!;
+      // Auto-fetch model list using the stored API key (no key transmitted to client).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _onFetchModels();
+      });
+    } else {
+      _provider = 'deepseek';
+    }
+    _apiKeyCtrl.addListener(_onApiKeyChanged);
+    _baseUrlCtrl.addListener(_onBaseUrlChanged);
+  }
+
+  void _onApiKeyChanged() {
+    if (!_isKeyEditable) return; // field is read-only
+    setState(() {});
+    if (!_isEditing && _provider != 'custom') _scheduleFetchModels();
+  }
+
+  void _onBaseUrlChanged() {
+    if (_provider == 'custom') _scheduleFetchModels();
+  }
+
+  void _scheduleFetchModels() {
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(seconds: 1), () {
+      if (_apiKeyCtrl.text.trim().isNotEmpty) {
+        _onFetchModels();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounceTimer?.cancel();
+    _refreshedTimer?.cancel();
+    _apiKeyCtrl.dispose();
+    _baseUrlCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final notifier = ref.read(apiConfigNotifierProvider.notifier);
+    final modelListState = notifier.modelListState;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_isEditing ? l10n.apiconfigEdit : l10n.apiconfigAdd),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ── Provider ───────────────────────────────────────────────
+              if (_isEditing) ...[                
+                _ProviderDisplay(provider: _provider),
+              ] else ...[                
+                Text(
+                  l10n.apiconfigSelectProvider,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 10),
+                _ProviderPicker(
+                  selected: _provider,
+                  locked: false,
+                  onChanged: (v) {
+                    setState(() {
+                      _provider = v;
+                      _selectedModel = null;
+                      _existingModel = null;
+                    });
+                    notifier.resetModelList();
+                  },
+                ),
+              ],
+              const SizedBox(height: 20),
+
+              // ── API Key ────────────────────────────────────────────────
+              TextFormField(
+                controller: _apiKeyCtrl,
+                obscureText: _isKeyEditable && _obscureKey,
+                enabled: _isKeyEditable,
+                decoration: InputDecoration(
+                  labelText: !_isEditing
+                      ? l10n.apiconfigApiKey
+                      : _isKeyEditable
+                          ? l10n.apiconfigKeepKeyHint
+                          : l10n.apiconfigCurrentKey,
+                  hintText: !_isEditing ? l10n.apiconfigApiKeyHint : null,
+                  border: const OutlineInputBorder(),
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_isKeyEditable) ...[                        
+                        IconButton(
+                          icon: Icon(_obscureKey
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined),
+                          onPressed: () =>
+                              setState(() => _obscureKey = !_obscureKey),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.content_paste_rounded),
+                          tooltip: l10n.apiconfigPasteFromClipboard,
+                          onPressed: () async {
+                            final data = await Clipboard.getData('text/plain');
+                            if (data?.text != null && data!.text!.isNotEmpty) {
+                              _apiKeyCtrl.text = data.text!;
+                              _apiKeyCtrl.selection = TextSelection.collapsed(
+                                  offset: _apiKeyCtrl.text.length);
+                            }
+                          },
+                        ),
+                      ] else
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined),
+                          tooltip: l10n.apiconfigEdit,
+                          onPressed: () {
+                            setState(() {
+                              _isKeyEditable = true;
+                              _apiKeyCtrl.clear();
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                validator: (v) {
+                  if (_isEditing) return null; // key optional in edit mode
+                  return (v == null || v.trim().isEmpty)
+                      ? l10n.apiconfigApiKeyRequired
+                      : null;
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // ── Base URL (custom provider only) ──────────────────────────
+              if (_provider == 'custom') ...[
+                TextFormField(
+                  controller: _baseUrlCtrl,
+                  decoration: InputDecoration(
+                    labelText: l10n.apiconfigBaseUrl,
+                    hintText: l10n.apiconfigBaseUrlHint,
+                    border: const OutlineInputBorder(),
+                  ),
+                  validator: (v) {
+                    if (_provider == 'custom' &&
+                        (v == null || v.trim().isEmpty)) {
+                      return l10n.apiconfigBaseUrlRequired;
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              // ── Model section ────────────────────────────────────────
+              if (_isEditing || modelListState is! ModelListIdle) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Text(
+                      l10n.apiconfigSelectModel,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const Spacer(),
+                    if (modelListState is ModelListLoading)
+                      const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      IconButton(
+                        icon: Icon(
+                          _refreshedModels
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.refresh_rounded,
+                        ),
+                        iconSize: 20,
+                        color: _refreshedModels
+                            ? Theme.of(context).colorScheme.primary
+                            : null,
+                        tooltip: l10n.apiconfigValidateAndFetch,
+                        onPressed: (!_isEditing &&
+                                _apiKeyCtrl.text.trim().isEmpty)
+                            ? null
+                            : _onFetchModels,
+                      ),
+                  ],
+                ),
+                if (modelListState case ModelListError(:final message))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 4),
+                    child: Text(
+                      message,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontSize: 12),
+                    ),
+                  ),
+                if (modelListState case ModelListLoaded(:final models)) ...[
+                  const SizedBox(height: 8),
+                  _ModelGrid(
+                    models: models,
+                    selectedModel: _selectedModel,
+                    onChanged: (m) => setState(() => _selectedModel = m),
+                  ),
+                ],
+              ],
+              // ── Save button ───────────────────────────────────────────
+              if (_selectedModel != null) ...[
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: !_saving ? _onSave : null,
+                    child: _saving
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : Text(l10n.apiconfigSave),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onFetchModels() async {
+    // In create mode require a key; in edit mode with editable field require non-empty.
+    final key = _isKeyEditable ? _apiKeyCtrl.text.trim() : null;
+    if (!_isEditing && (key == null || key.isEmpty)) return;
+    if (_isEditing && _isKeyEditable && key!.isEmpty) return;
+
+    final notifier = ref.read(apiConfigNotifierProvider.notifier);
+    _refreshedTimer?.cancel();
+    setState(() => _refreshedModels = false); // triggers rebuild → shows spinner
+    await notifier.fetchModels(
+      provider: _provider,
+      apiKey: key, // null → Python uses the user's stored API key
+      baseUrl: _baseUrlCtrl.text.trim().isEmpty ? null : _baseUrlCtrl.text.trim(),
+    );
+    if (mounted) {
+      final ms = notifier.modelListState;
+      if (ms is ModelListLoaded) {
+        if (_existingModel != null &&
+            ms.models.any((m) => m.id == _existingModel)) {
+          setState(() => _selectedModel = _existingModel);
+        }
+        _refreshedTimer = Timer(const Duration(seconds: 3), () {
+          if (mounted) setState(() => _refreshedModels = false);
+        });
+        setState(() => _refreshedModels = true);
+      } else {
+        setState(() {});
+      }
+    }
+  }
+
+  Future<void> _onSave() async {
+    if (_selectedModel == null) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _saving = true);
+    final notifier = ref.read(apiConfigNotifierProvider.notifier);
+    // Only transmit key when user explicitly enabled editing and entered a new value.
+    final rawKey = _isKeyEditable ? _apiKeyCtrl.text.trim() : null;
+    final err = await notifier.save(
+      provider: _provider,
+      apiKey: (rawKey == null || rawKey.isEmpty) ? null : rawKey,
+      model: _selectedModel!,
+      baseUrl: _baseUrlCtrl.text.trim().isEmpty ? null : _baseUrlCtrl.text.trim(),
+    );
+    if (mounted) {
+      setState(() => _saving = false);
+      if (err != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      } else {
+        Navigator.of(context).pop();
+      }
+    }
+  }
+}
+
+// ── Provider display (edit mode — provider is immutable) ──────────────────────
+class _ProviderDisplay extends StatelessWidget {
+  const _ProviderDisplay({required this.provider});
+
+  final String provider;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = _providerColor(provider);
+    final label = switch (provider) {
+      'deepseek' => 'DeepSeek',
+      'openai' => 'OpenAI',
+      'anthropic' => 'Anthropic',
+      'custom' => 'Custom',
+      _ => provider,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color, width: 2),
+        color: color.withAlpha(20),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label[0],
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+          const Spacer(),
+          Icon(Icons.lock_outline_rounded, size: 16, color: color.withAlpha(150)),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Provider metadata ─────────────────────────────────────────────────────────
+
+const _kProviderList = [
+  ('deepseek', 'DeepSeek'),
+  ('openai', 'OpenAI'),
+  ('anthropic', 'Anthropic'),
+  ('custom', 'Custom'),
+];
+
+Color _providerColor(String provider) => switch (provider) {
+      'deepseek' => const Color(0xFF4A90E2),
+      'openai' => const Color(0xFF10A37F),
+      'anthropic' => const Color(0xFFD97706),
+      _ => const Color(0xFF6B7280),
+    };
+
+const int _kModelCollapseThreshold = 6;
+
+// ── Provider picker ───────────────────────────────────────────────────────────
+
+class _ProviderPicker extends StatelessWidget {
+  const _ProviderPicker({
+    required this.selected,
+    required this.onChanged,
+    this.locked = false,
+  });
+
+  final String selected;
+  final ValueChanged<String> onChanged;
+  final bool locked;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final cardWidth = (constraints.maxWidth - 8) / 2;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: _kProviderList.map((entry) {
+            final (key, label) = entry;
+            return SizedBox(
+              width: cardWidth,
+              child: _ProviderCard(
+                providerKey: key,
+                label: label,
+                selected: selected == key,
+                locked: locked,
+                onTap: () => onChanged(key),
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+}
+
+class _ProviderCard extends StatelessWidget {
+  const _ProviderCard({
+    required this.providerKey,
+    required this.label,
+    required this.selected,
+    required this.locked,
+    required this.onTap,
+  });
+
+  final String providerKey;
+  final String label;
+  final bool selected;
+  final bool locked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final color = _providerColor(providerKey);
+    final dimmed = locked && !selected;
+
+    return Opacity(
+      opacity: dimmed ? 0.4 : 1.0,
+      child: InkWell(
+        onTap: locked ? null : onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? color : colorScheme.outlineVariant,
+              width: selected ? 2 : 1,
+            ),
+            color: selected
+                ? color.withAlpha(20)
+                : colorScheme.surfaceContainerLowest,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  label[0],
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight:
+                        selected ? FontWeight.w600 : FontWeight.normal,
+                    color: selected ? color : null,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (selected)
+                Icon(Icons.check_circle_rounded, size: 16, color: color),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Model grid ────────────────────────────────────────────────────────────────
+
+class _ModelGrid extends StatefulWidget {
+  const _ModelGrid({
+    required this.models,
+    required this.selectedModel,
+    required this.onChanged,
+  });
+
+  final List<ModelInfo> models;
+  final String? selectedModel;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  State<_ModelGrid> createState() => _ModelGridState();
+}
+
+class _ModelGridState extends State<_ModelGrid> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+    final total = widget.models.length;
+    final showToggle = total > _kModelCollapseThreshold;
+    final visibleModels = (showToggle && !_expanded)
+        ? widget.models.sublist(0, _kModelCollapseThreshold)
+        : widget.models;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: visibleModels.map((m) {
+            final isSelected = widget.selectedModel == m.id;
+            return FilterChip(
+              label: Text(m.displayName),
+              selected: isSelected,
+              onSelected: (_) => widget.onChanged(m.id),
+              showCheckmark: false,
+              selectedColor: colorScheme.primaryContainer,
+              labelStyle: TextStyle(
+                color: isSelected
+                    ? colorScheme.onPrimaryContainer
+                    : colorScheme.onSurfaceVariant,
+                fontWeight:
+                    isSelected ? FontWeight.w600 : FontWeight.normal,
+              ),
+              side: BorderSide(
+                color: isSelected
+                    ? colorScheme.primary
+                    : colorScheme.outlineVariant,
+                width: isSelected ? 1.5 : 1,
+              ),
+            );
+          }).toList(),
+        ),
+        if (showToggle) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () => setState(() => _expanded = !_expanded),
+            icon: Icon(
+              _expanded ? Icons.expand_less : Icons.expand_more,
+              size: 18,
+            ),
+            label: Text(
+              _expanded
+                  ? l10n.apiconfigShowLess
+                  : l10n.apiconfigShowMore(total - _kModelCollapseThreshold),
+            ),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// ── Config list ───────────────────────────────────────────────────────────────
+
+class _ConfigList extends ConsumerWidget {
+  const _ConfigList({required this.configs, required this.onEdit});
+
+  final List<UserApiConfig> configs;
+  final void Function(BuildContext, UserApiConfig) onEdit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: configs.length,
+      separatorBuilder: (context, index) => const SizedBox(height: 8),
+      itemBuilder: (context, i) =>
+          _ConfigCard(config: configs[i], onEdit: onEdit),
+    );
+  }
+}
+
+class _ConfigCard extends ConsumerWidget {
+  const _ConfigCard({required this.config, required this.onEdit});
+
+  final UserApiConfig config;
+  final void Function(BuildContext, UserApiConfig) onEdit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final notifier = ref.read(apiConfigNotifierProvider.notifier);
+    final color = _providerColor(config.provider);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Header row: icon + name/model + active chip ───────────────
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    _providerLabel(config.provider)[0],
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _providerLabel(config.provider),
+                        style: theme.textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        config.model,
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+                if (config.active)
+                  Chip(
+                    label: Text(l10n.apiconfigActive),
+                    backgroundColor: colorScheme.primaryContainer,
+                    labelStyle:
+                        TextStyle(color: colorScheme.onPrimaryContainer),
+                    padding: EdgeInsets.zero,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // ── Masked API key ─────────────────────────────────────────────
+            Row(
+              children: [
+                Icon(Icons.key_rounded,
+                    size: 14, color: colorScheme.onSurfaceVariant),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    config.maskedApiKey,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // ── Base URL (custom only) ──────────────────────────────────────
+            if (config.baseUrl != null) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(Icons.link_rounded,
+                      size: 14, color: colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      config.baseUrl!,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: colorScheme.onSurfaceVariant),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+
+            // ── Needs-update warning ────────────────────────────────────────
+            if (config.needsUpdate)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded,
+                        size: 16, color: colorScheme.error),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        l10n.apiconfigNeedsUpdate,
+                        style:
+                            TextStyle(color: colorScheme.error, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+
+            // ── Action buttons ──────────────────────────────────────────────
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (!config.active)
+                  TextButton(
+                    onPressed: () async {
+                      final err = await notifier.activate(config.id);
+                      if (err != null && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(err)),
+                        );
+                      }
+                    },
+                    child: Text(l10n.apiconfigActivate),
+                  ),
+                if (config.active)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                        foregroundColor: colorScheme.onSurfaceVariant),
+                    onPressed: () => _confirmDeactivate(context, notifier),
+                    child: Text(l10n.apiconfigDeactivate),
+                  ),
+                TextButton.icon(
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: Text(l10n.apiconfigEdit),
+                  onPressed: () => onEdit(context, config),
+                ),
+                const SizedBox(width: 4),
+                TextButton(
+                  style: TextButton.styleFrom(
+                      foregroundColor: colorScheme.error),
+                  onPressed: () => _confirmDelete(context, notifier),
+                  child: Text(l10n.apiconfigDelete),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeactivate(
+      BuildContext context, ApiConfigNotifier notifier) async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.apiconfigDeactivateConfirm),
+        content: Text(l10n.apiconfigDeactivateConfirmBody),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(l10n.commonCancel)),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.apiconfigDeactivate),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      final err = await notifier.deactivate();
+      if (err != null && context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err)));
+      }
+    }
+  }
+
+  Future<void> _confirmDelete(
+      BuildContext context, ApiConfigNotifier notifier) async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.apiconfigDeleteConfirm),
+        content: Text(l10n.apiconfigDeleteConfirmBody(config.provider)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(l10n.commonCancel)),
+          TextButton(
+            style: TextButton.styleFrom(
+                foregroundColor: Theme.of(ctx).colorScheme.error),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.apiconfigDeleteConfirmYes),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      final err = await notifier.delete(config.id);
+      if (err != null && context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err)));
+      }
+    }
+  }
+
+  String _providerLabel(String provider) => switch (provider) {
+        'deepseek' => 'DeepSeek',
+        'openai' => 'OpenAI',
+        'anthropic' => 'Anthropic',
+        'custom' => 'Custom',
+        _ => provider,
+      };
+}
+
+// ── Empty state ───────────────────────────────────────────────────────────────
+
+class _EmptyView extends StatelessWidget {
+  const _EmptyView({required this.onAdd});
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.key_rounded, size: 56, color: colorScheme.outlineVariant),
+          const SizedBox(height: 16),
+          Text(l10n.apiconfigEmptyTitle,
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text(
+            l10n.apiconfigEmptySubtitle,
+            textAlign: TextAlign.center,
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add_rounded),
+            label: Text(l10n.apiconfigAdd),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Error state ───────────────────────────────────────────────────────────────
+
+class _ErrorView extends StatelessWidget {
+  const _ErrorView({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: onRetry, child: Text(l10n.commonRetry)),
+        ],
+      ),
+    );
+  }
+}

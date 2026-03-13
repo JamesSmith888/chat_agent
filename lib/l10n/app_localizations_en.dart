@@ -1,0 +1,614 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appName => 'AI Assistant';
+
+  @override
+  String get loginTitle => 'Sign in';
+
+  @override
+  String get loginSubtitle => 'Welcome back';
+
+  @override
+  String get loginButton => 'Sign in';
+
+  @override
+  String get loginNoAccount => 'New here? ';
+
+  @override
+  String get loginCreateAccount => 'Create account';
+
+  @override
+  String get registerTitle => 'Create account';
+
+  @override
+  String get registerSubtitle => 'Join AI Assistant';
+
+  @override
+  String get registerButton => 'Create account';
+
+  @override
+  String get registerHasAccount => 'Already have an account? ';
+
+  @override
+  String get registerSignIn => 'Sign in';
+
+  @override
+  String get fieldUsername => 'Username';
+
+  @override
+  String get fieldUsernameHint => 'At least 3 characters';
+
+  @override
+  String get fieldEmail => 'Email';
+
+  @override
+  String get fieldPassword => 'Password';
+
+  @override
+  String get fieldPasswordHint => 'At least 8 characters';
+
+  @override
+  String get fieldConfirmPassword => 'Confirm password';
+
+  @override
+  String get validationUsernameRequired => 'Username is required';
+
+  @override
+  String get validationUsernameTooShort =>
+      'Username must be at least 3 characters';
+
+  @override
+  String get validationUsernameTooLong =>
+      'Username must be at most 50 characters';
+
+  @override
+  String get validationEmailRequired => 'Email is required';
+
+  @override
+  String get validationEmailInvalid => 'Enter a valid email address';
+
+  @override
+  String get validationPasswordRequired => 'Password is required';
+
+  @override
+  String get validationPasswordTooShort =>
+      'Password must be at least 8 characters';
+
+  @override
+  String get validationConfirmPasswordRequired =>
+      'Please confirm your password';
+
+  @override
+  String get validationPasswordMismatch => 'Passwords do not match';
+
+  @override
+  String get chatTitle => 'AI Assistant';
+
+  @override
+  String get chatInputHint => 'Type a message...';
+
+  @override
+  String get chatWelcomeTitle => 'Hi, I\'m your AI Agent';
+
+  @override
+  String get chatWelcomeSubtitle =>
+      'You can ask me to use your configured Skills and tools (MCP) to complete tasks, or just chat with me.';
+
+  @override
+  String get chatErrorSend => 'Failed to send, please try again';
+
+  @override
+  String get chatLoginPrompt => 'Sign in to save your conversation history';
+
+  @override
+  String get chatLoginButton => 'Sign in / Register';
+
+  @override
+  String get chatAnonymousLimitTitle => 'Free limit reached';
+
+  @override
+  String get chatAnonymousLimitBody => 'Sign in for unlimited access';
+
+  @override
+  String get chatAnonymousLimitAction => 'Sign in';
+
+  @override
+  String chatAnonymousBannerRemaining(int count) {
+    return '$count free messages left';
+  }
+
+  @override
+  String get chatAnonymousBannerRegister => 'Create free account';
+
+  @override
+  String get chatNewConversation => 'New chat';
+
+  @override
+  String get chatHistory => 'History';
+
+  @override
+  String get chatHistoryEmpty => 'No conversations yet';
+
+  @override
+  String get chatDeleteConversation => 'Delete';
+
+  @override
+  String get chatDeleteConversationConfirm => 'Delete this conversation?';
+
+  @override
+  String get chatMessageActions => 'Message actions';
+
+  @override
+  String get chatMessageCopy => 'Copy';
+
+  @override
+  String get chatMessageCopied => 'Copied to clipboard';
+
+  @override
+  String get chatMessageCopyPlainText => 'Copy plain text';
+
+  @override
+  String get chatMessageCopyMarkdown => 'Copy Markdown';
+
+  @override
+  String get chatMessageEdit => 'Edit and resend';
+
+  @override
+  String get chatMessageEditing => 'Editing message';
+
+  @override
+  String get chatMessageEditCancel => 'Cancel editing';
+
+  @override
+  String get chatMessageRegenerate => 'Regenerate';
+
+  @override
+  String chatToolCallLabel(String toolName) {
+    return 'Tool call: $toolName';
+  }
+
+  @override
+  String get chatToolCallArgs => 'Arguments';
+
+  @override
+  String get chatToolCallResult => 'Result';
+
+  @override
+  String get chatToolCallRunning => 'Running...';
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsTheme => 'Theme';
+
+  @override
+  String get settingsThemeLight => 'Light';
+
+  @override
+  String get settingsThemeDark => 'Dark';
+
+  @override
+  String get settingsThemeSystem => 'System';
+
+  @override
+  String get settingsLanguage => 'Language';
+
+  @override
+  String get settingsAccount => 'Account';
+
+  @override
+  String get settingsLogin => 'Sign in / Register';
+
+  @override
+  String get settingsLogout => 'Sign out';
+
+  @override
+  String get settingsLogoutConfirm => 'Sign out?';
+
+  @override
+  String get settingsLogoutConfirmYes => 'Sign out';
+
+  @override
+  String get settingsLogoutConfirmNo => 'Cancel';
+
+  @override
+  String get settingsUsername => 'Username';
+
+  @override
+  String get settingsEmail => 'Email';
+
+  @override
+  String get commonCancel => 'Cancel';
+
+  @override
+  String get commonConfirm => 'Confirm';
+
+  @override
+  String get commonBack => 'Back';
+
+  @override
+  String get commonRetry => 'Retry';
+
+  @override
+  String get mcpSettingsTitle => 'MCP Tools';
+
+  @override
+  String get mcpAddServer => 'Add server';
+
+  @override
+  String get mcpServerName => 'Name';
+
+  @override
+  String get mcpServerNameHint => 'e.g. my-tool';
+
+  @override
+  String get mcpServerNameRequired => 'Please enter a server name';
+
+  @override
+  String get mcpServerUrl => 'Server URL';
+
+  @override
+  String get mcpServerUrlRequired => 'Please enter a server URL';
+
+  @override
+  String get mcpServerUrlInvalid => 'Please enter a valid URL';
+
+  @override
+  String get mcpDeleteServer => 'Delete';
+
+  @override
+  String get mcpDeleteConfirm => 'Delete server';
+
+  @override
+  String mcpDeleteConfirmBody(String name) {
+    return 'Delete \"$name\"?';
+  }
+
+  @override
+  String get mcpDeleteConfirmYes => 'Delete';
+
+  @override
+  String get mcpImportJson => 'Import JSON';
+
+  @override
+  String get mcpImportJsonHint =>
+      'Paste standard mcpServers JSON. Only remote HTTP servers (url field) are supported.';
+
+  @override
+  String get mcpImportPaste => 'Paste from clipboard';
+
+  @override
+  String get mcpImportConfirm => 'Import';
+
+  @override
+  String get mcpImportInvalidJson =>
+      'Invalid JSON format, please check and try again';
+
+  @override
+  String mcpImportSuccess(int imported, int skipped) {
+    return 'Imported $imported, skipped $skipped duplicates';
+  }
+
+  @override
+  String mcpImportCommandSkipped(int count) {
+    return '$count local command type(s) skipped (not supported on mobile)';
+  }
+
+  @override
+  String get mcpEmptyTitle => 'No MCP tools yet';
+
+  @override
+  String get mcpEmptySubtitle =>
+      'Add a remote MCP server to let the AI assistant use its tools';
+
+  @override
+  String get mcpManageTools => 'MCP';
+
+  @override
+  String mcpDetailTitle(String name) {
+    return '$name Details';
+  }
+
+  @override
+  String get mcpDetailLoading => 'Connecting to server...';
+
+  @override
+  String get mcpDetailErrorRetry => 'Connection failed, please retry';
+
+  @override
+  String get mcpDetailTools => 'Tools';
+
+  @override
+  String get mcpDetailResources => 'Resources';
+
+  @override
+  String get mcpDetailPrompts => 'Prompts';
+
+  @override
+  String get mcpDetailEmpty => 'None';
+
+  @override
+  String mcpDetailToolsCount(int count) {
+    return '$count tools';
+  }
+
+  @override
+  String mcpDetailResourcesCount(int count) {
+    return '$count resources';
+  }
+
+  @override
+  String mcpDetailPromptsCount(int count) {
+    return '$count prompts';
+  }
+
+  @override
+  String get mcpDetailNoDescription => 'No description';
+
+  @override
+  String get mcpDetailViewDetails => 'View details';
+
+  @override
+  String get settingsAbout => 'About';
+
+  @override
+  String get settingsVersion => 'Version';
+
+  @override
+  String get settingsCheckUpdate => 'Check for Updates';
+
+  @override
+  String settingsCheckUpdateNew(String version) {
+    return 'New version $version available';
+  }
+
+  @override
+  String get settingsUpdateAvailableTitle => 'Update Available';
+
+  @override
+  String settingsUpdateAvailableContent(String version) {
+    return 'Version $version is now available.';
+  }
+
+  @override
+  String get settingsUpdateViewRelease => 'View Release';
+
+  @override
+  String get settingsUpdateLater => 'Later';
+
+  @override
+  String get settingsCheckUpdateUpToDate => 'You\'re up to date';
+
+  @override
+  String get settingsCheckUpdateError => 'Check failed, please retry';
+
+  @override
+  String get skillsSettingsTitle => 'Agent Skills';
+
+  @override
+  String get skillsManageSkills => 'Agent Skills';
+
+  @override
+  String get skillsAddSkill => 'Add skill';
+
+  @override
+  String get skillsSkillName => 'Name';
+
+  @override
+  String get skillsSkillNameHint => 'e.g. code-review';
+
+  @override
+  String get skillsSkillNameRequired => 'Please enter a skill name';
+
+  @override
+  String get skillsSkillNameInvalid =>
+      'Only lowercase letters, digits, and hyphens; must start with a letter';
+
+  @override
+  String get skillsSkillDescription => 'Description';
+
+  @override
+  String get skillsSkillDescriptionHint =>
+      'Describe when and how to use this skill';
+
+  @override
+  String get skillsSkillDescriptionRequired => 'Please enter a description';
+
+  @override
+  String get skillsSkillBody => 'Instructions (Markdown)';
+
+  @override
+  String get skillsSkillBodyHint =>
+      'Detailed Markdown instructions for this skill...';
+
+  @override
+  String get skillsDeleteSkill => 'Delete';
+
+  @override
+  String get skillsDeleteConfirm => 'Delete skill';
+
+  @override
+  String skillsDeleteConfirmBody(String name) {
+    return 'Delete \"$name\"?';
+  }
+
+  @override
+  String get skillsDeleteConfirmYes => 'Delete';
+
+  @override
+  String get skillsEditSkill => 'Edit skill';
+
+  @override
+  String get skillsSave => 'Save';
+
+  @override
+  String get skillsEmptyTitle => 'No custom skills yet';
+
+  @override
+  String get skillsEmptySubtitle =>
+      'Add skills to let the AI assistant load specialised instructions on demand';
+
+  @override
+  String get skillsImportSkillMd => 'Import SKILL.md';
+
+  @override
+  String get skillsImportSkillMdHint =>
+      'Paste the contents of a SKILL.md file — name and description will be parsed automatically';
+
+  @override
+  String get skillsImportInvalidFormat =>
+      'Invalid format: ensure the file contains valid YAML frontmatter with name and description fields';
+
+  @override
+  String get skillsScriptNotSupported =>
+      'Skill instructions work fully; scripts/ execution is not yet implemented';
+
+  @override
+  String get apiconfigTitle => 'AI Model Config';
+
+  @override
+  String get apiconfigManage => 'AI Provider (API Key)';
+
+  @override
+  String get apiconfigAdd => 'Add config';
+
+  @override
+  String get apiconfigProvider => 'Provider';
+
+  @override
+  String get apiconfigApiKey => 'API Key';
+
+  @override
+  String get apiconfigApiKeyHint => 'Enter your API Key';
+
+  @override
+  String get apiconfigApiKeyRequired => 'Please enter an API Key';
+
+  @override
+  String get apiconfigPasteFromClipboard => 'Paste from clipboard';
+
+  @override
+  String get apiconfigBaseUrl => 'Custom API Base URL';
+
+  @override
+  String get apiconfigBaseUrlHint => 'e.g. https://api.example.com/v1';
+
+  @override
+  String get apiconfigBaseUrlRequired =>
+      'Base URL is required for a custom gateway';
+
+  @override
+  String get apiconfigValidateAndFetch => 'Validate key & fetch models';
+
+  @override
+  String get apiconfigModel => 'Model';
+
+  @override
+  String get apiconfigModelHint => 'Select a model';
+
+  @override
+  String get apiconfigModelRequired => 'Please select a model';
+
+  @override
+  String get apiconfigSave => 'Save & activate';
+
+  @override
+  String get apiconfigActive => 'Active';
+
+  @override
+  String get apiconfigActivate => 'Set active';
+
+  @override
+  String get apiconfigNeedsUpdate =>
+      'API Key is invalid or expired — please update it';
+
+  @override
+  String get apiconfigDelete => 'Delete';
+
+  @override
+  String get apiconfigDeleteConfirm => 'Delete config';
+
+  @override
+  String apiconfigDeleteConfirmBody(String provider) {
+    return 'Delete the \"$provider\" configuration?';
+  }
+
+  @override
+  String get apiconfigDeleteConfirmYes => 'Delete';
+
+  @override
+  String get apiconfigDeactivate => 'Use default';
+
+  @override
+  String get apiconfigDeactivateConfirm => 'Switch to platform default';
+
+  @override
+  String get apiconfigDeactivateConfirmBody =>
+      'Your API key will be deactivated. Future chats will use the platform default model. The config is kept and can be re-activated anytime.';
+
+  @override
+  String get apiconfigEdit => 'Edit config';
+
+  @override
+  String get apiconfigCurrentKey => 'Current key';
+
+  @override
+  String get apiconfigKeepKeyHint =>
+      'New API key (leave blank to keep existing)';
+
+  @override
+  String get apiconfigValidateWithNewKey => 'Validate & update model list';
+
+  @override
+  String chatApiConfigOwn(String provider) {
+    return 'Own•$provider';
+  }
+
+  @override
+  String get chatApiConfigDefault => 'Official default';
+
+  @override
+  String get apiconfigSelectProvider => 'Select provider';
+
+  @override
+  String get apiconfigSelectModel => 'Select a model';
+
+  @override
+  String apiconfigShowMore(int count) {
+    return 'Show $count more';
+  }
+
+  @override
+  String get apiconfigShowLess => 'Collapse';
+
+  @override
+  String get apiconfigEmptyTitle => 'No API key configured';
+
+  @override
+  String get apiconfigEmptySubtitle =>
+      'Add your own API key to use a specific provider and model';
+
+  @override
+  String get mcpHelpTitle => 'What is MCP?';
+
+  @override
+  String get mcpHelpContent =>
+      'MCP (Model Context Protocol) allows the AI to use external tools. For example, you can configure tools to read local files, search the web, or query databases, and the AI will automatically use them when needed to help you.';
+
+  @override
+  String get skillsHelpTitle => 'What are Agent Skills?';
+
+  @override
+  String get skillsHelpContent =>
+      'Agent Skills are predefined workflows or specific abilities for the AI. Think of them as scripts for complex tasks you often ask the AI to do. Once configured, you can trigger a skill with a single sentence, and the AI will automatically follow the script step by step.';
+}

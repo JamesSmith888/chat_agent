@@ -1,0 +1,291 @@
+{
+  "@@locale": "en",
+  "appName": "AI Assistant",
+  "loginTitle": "Sign in",
+  "loginSubtitle": "Welcome back",
+  "loginButton": "Sign in",
+  "loginNoAccount": "New here? ",
+  "loginCreateAccount": "Create account",
+  "registerTitle": "Create account",
+  "registerSubtitle": "Join AI Assistant",
+  "registerButton": "Create account",
+  "registerHasAccount": "Already have an account? ",
+  "registerSignIn": "Sign in",
+  "fieldUsername": "Username",
+  "fieldUsernameHint": "At least 3 characters",
+  "fieldEmail": "Email",
+  "fieldPassword": "Password",
+  "fieldPasswordHint": "At least 8 characters",
+  "fieldConfirmPassword": "Confirm password",
+  "validationUsernameRequired": "Username is required",
+  "validationUsernameTooShort": "Username must be at least 3 characters",
+  "validationUsernameTooLong": "Username must be at most 50 characters",
+  "validationEmailRequired": "Email is required",
+  "validationEmailInvalid": "Enter a valid email address",
+  "validationPasswordRequired": "Password is required",
+  "validationPasswordTooShort": "Password must be at least 8 characters",
+  "validationConfirmPasswordRequired": "Please confirm your password",
+  "validationPasswordMismatch": "Passwords do not match",
+  "chatTitle": "AI Assistant",
+  "chatInputHint": "Type a message...",
+  "chatWelcomeTitle": "Hi, I'm your AI Agent",
+  "chatWelcomeSubtitle": "You can ask me to use your configured Skills and tools (MCP) to complete tasks, or just chat with me.",
+  "chatErrorSend": "Failed to send, please try again",
+  "chatLoginPrompt": "Sign in to save your conversation history",
+  "chatLoginButton": "Sign in / Register",
+  "chatAnonymousLimitTitle": "Free limit reached",
+  "chatAnonymousLimitBody": "Sign in for unlimited access",
+  "chatAnonymousLimitAction": "Sign in",
+  "chatAnonymousBannerRemaining": "{count} free messages left",
+  "@chatAnonymousBannerRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatAnonymousBannerRegister": "Create free account",
+  "chatNewConversation": "New chat",
+  "chatHistory": "History",
+  "chatHistoryEmpty": "No conversations yet",
+  "chatDeleteConversation": "Delete",
+  "chatDeleteConversationConfirm": "Delete this conversation?",
+  "chatMessageActions": "Message actions",
+  "chatMessageCopy": "Copy",
+  "chatMessageCopied": "Copied to clipboard",
+  "chatMessageCopyPlainText": "Copy plain text",
+  "chatMessageCopyMarkdown": "Copy Markdown",
+  "chatMessageEdit": "Edit and resend",
+  "chatMessageEditing": "Editing message",
+  "chatMessageEditCancel": "Cancel editing",
+  "chatMessageRegenerate": "Regenerate",
+  "chatToolCallLabel": "Tool call: {toolName}",
+  "@chatToolCallLabel": {
+    "placeholders": {
+      "toolName": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolCallArgs": "Arguments",
+  "chatToolCallResult": "Result",
+  "chatToolCallRunning": "Running...",
+  "settingsTitle": "Settings",
+  "settingsTheme": "Theme",
+  "settingsThemeLight": "Light",
+  "settingsThemeDark": "Dark",
+  "settingsThemeSystem": "System",
+  "settingsLanguage": "Language",
+  "settingsAccount": "Account",
+  "settingsLogin": "Sign in / Register",
+  "settingsLogout": "Sign out",
+  "settingsLogoutConfirm": "Sign out?",
+  "settingsLogoutConfirmYes": "Sign out",
+  "settingsLogoutConfirmNo": "Cancel",
+  "settingsUsername": "Username",
+  "settingsEmail": "Email",
+  "commonCancel": "Cancel",
+  "commonConfirm": "Confirm",
+  "commonBack": "Back",
+  "commonRetry": "Retry",
+  "mcpSettingsTitle": "MCP Tools",
+  "mcpAddServer": "Add server",
+  "mcpServerName": "Name",
+  "mcpServerNameHint": "e.g. my-tool",
+  "mcpServerNameRequired": "Please enter a server name",
+  "mcpServerUrl": "Server URL",
+  "mcpServerUrlRequired": "Please enter a server URL",
+  "mcpServerUrlInvalid": "Please enter a valid URL",
+  "mcpDeleteServer": "Delete",
+  "mcpDeleteConfirm": "Delete server",
+  "mcpDeleteConfirmBody": "Delete \"{name}\"?",
+  "@mcpDeleteConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDeleteConfirmYes": "Delete",
+  "mcpImportJson": "Import JSON",
+  "mcpImportJsonHint": "Paste standard mcpServers JSON. Only remote HTTP servers (url field) are supported.",
+  "mcpImportPaste": "Paste from clipboard",
+  "mcpImportConfirm": "Import",
+  "mcpImportInvalidJson": "Invalid JSON format, please check and try again",
+  "mcpImportSuccess": "Imported {imported}, skipped {skipped} duplicates",
+  "@mcpImportSuccess": {
+    "placeholders": {
+      "imported": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpImportCommandSkipped": "{count} local command type(s) skipped (not supported on mobile)",
+  "@mcpImportCommandSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpEmptyTitle": "No MCP tools yet",
+  "mcpEmptySubtitle": "Add a remote MCP server to let the AI assistant use its tools",
+  "mcpManageTools": "MCP",
+  "mcpDetailTitle": "{name} Details",
+  "@mcpDetailTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDetailLoading": "Connecting to server...",
+  "mcpDetailErrorRetry": "Connection failed, please retry",
+  "mcpDetailTools": "Tools",
+  "mcpDetailResources": "Resources",
+  "mcpDetailPrompts": "Prompts",
+  "mcpDetailEmpty": "None",
+  "mcpDetailToolsCount": "{count} tools",
+  "@mcpDetailToolsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpDetailResourcesCount": "{count} resources",
+  "@mcpDetailResourcesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpDetailPromptsCount": "{count} prompts",
+  "@mcpDetailPromptsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpDetailNoDescription": "No description",
+  "mcpDetailViewDetails": "View details",
+  "settingsAbout": "About",
+  "settingsVersion": "Version",
+  "settingsCheckUpdate": "Check for Updates",
+  "settingsCheckUpdateNew": "New version {version} available",
+  "@settingsCheckUpdateNew": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateAvailableTitle": "Update Available",
+  "settingsUpdateAvailableContent": "Version {version} is now available.",
+  "@settingsUpdateAvailableContent": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUpdateViewRelease": "View Release",
+  "settingsUpdateLater": "Later",
+  "settingsCheckUpdateUpToDate": "You're up to date",
+  "settingsCheckUpdateError": "Check failed, please retry",
+  "skillsSettingsTitle": "Agent Skills",
+  "skillsManageSkills": "Agent Skills",
+  "skillsAddSkill": "Add skill",
+  "skillsSkillName": "Name",
+  "skillsSkillNameHint": "e.g. code-review",
+  "skillsSkillNameRequired": "Please enter a skill name",
+  "skillsSkillNameInvalid": "Only lowercase letters, digits, and hyphens; must start with a letter",
+  "skillsSkillDescription": "Description",
+  "skillsSkillDescriptionHint": "Describe when and how to use this skill",
+  "skillsSkillDescriptionRequired": "Please enter a description",
+  "skillsSkillBody": "Instructions (Markdown)",
+  "skillsSkillBodyHint": "Detailed Markdown instructions for this skill...",
+  "skillsDeleteSkill": "Delete",
+  "skillsDeleteConfirm": "Delete skill",
+  "skillsDeleteConfirmBody": "Delete \"{name}\"?",
+  "@skillsDeleteConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "skillsDeleteConfirmYes": "Delete",
+  "skillsEditSkill": "Edit skill",
+  "skillsSave": "Save",
+  "skillsEmptyTitle": "No custom skills yet",
+  "skillsEmptySubtitle": "Add skills to let the AI assistant load specialised instructions on demand",
+  "skillsImportSkillMd": "Import SKILL.md",
+  "skillsImportSkillMdHint": "Paste the contents of a SKILL.md file — name and description will be parsed automatically",
+  "skillsImportInvalidFormat": "Invalid format: ensure the file contains valid YAML frontmatter with name and description fields",
+  "skillsScriptNotSupported": "Skill instructions work fully; scripts/ execution is not yet implemented",
+  "apiconfigTitle": "AI Model Config",
+  "apiconfigManage": "AI Provider (API Key)",
+  "apiconfigAdd": "Add config",
+  "apiconfigProvider": "Provider",
+  "apiconfigApiKey": "API Key",
+  "apiconfigApiKeyHint": "Enter your API Key",
+  "apiconfigApiKeyRequired": "Please enter an API Key",
+  "apiconfigPasteFromClipboard": "Paste from clipboard",
+  "apiconfigBaseUrl": "Custom API Base URL",
+  "apiconfigBaseUrlHint": "e.g. https://api.example.com/v1",
+  "apiconfigBaseUrlRequired": "Base URL is required for a custom gateway",
+  "apiconfigValidateAndFetch": "Validate key & fetch models",
+  "apiconfigModel": "Model",
+  "apiconfigModelHint": "Select a model",
+  "apiconfigModelRequired": "Please select a model",
+  "apiconfigSave": "Save & activate",
+  "apiconfigActive": "Active",
+  "apiconfigActivate": "Set active",
+  "apiconfigNeedsUpdate": "API Key is invalid or expired — please update it",
+  "apiconfigDelete": "Delete",
+  "apiconfigDeleteConfirm": "Delete config",
+  "apiconfigDeleteConfirmBody": "Delete the \"{provider}\" configuration?",
+  "@apiconfigDeleteConfirmBody": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "apiconfigDeleteConfirmYes": "Delete",
+  "apiconfigDeactivate": "Use default",
+  "apiconfigDeactivateConfirm": "Switch to platform default",
+  "apiconfigDeactivateConfirmBody": "Your API key will be deactivated. Future chats will use the platform default model. The config is kept and can be re-activated anytime.",
+  "apiconfigEdit": "Edit config",
+  "apiconfigCurrentKey": "Current key",
+  "apiconfigKeepKeyHint": "New API key (leave blank to keep existing)",
+  "apiconfigValidateWithNewKey": "Validate & update model list",
+  "chatApiConfigOwn": "Own•{provider}",
+  "@chatApiConfigOwn": {
+    "placeholders": {
+      "provider": { "type": "String" }
+    }
+  },
+  "chatApiConfigDefault": "Official default",
+  "apiconfigSelectProvider": "Select provider",
+  "apiconfigSelectModel": "Select a model",
+  "apiconfigShowMore": "Show {count} more",
+  "@apiconfigShowMore": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "apiconfigShowLess": "Collapse",
+  "apiconfigEmptyTitle": "No API key configured",
+  "apiconfigEmptySubtitle": "Add your own API key to use a specific provider and model",
+  "mcpHelpTitle": "What is MCP?",
+  "mcpHelpContent": "MCP (Model Context Protocol) allows the AI to use external tools. For example, you can configure tools to read local files, search the web, or query databases, and the AI will automatically use them when needed to help you.",
+  "skillsHelpTitle": "What are Agent Skills?",
+  "skillsHelpContent": "Agent Skills are predefined workflows or specific abilities for the AI. Think of them as scripts for complex tasks you often ask the AI to do. Once configured, you can trigger a skill with a single sentence, and the AI will automatically follow the script step by step."
+}

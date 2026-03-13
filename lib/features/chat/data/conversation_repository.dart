@@ -1,0 +1,152 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../domain/chat_message.dart';
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+class Conversation {
+  Conversation({
+    required this.id,
+    required this.title,
+    required this.messages,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String title;
+  final List<ChatMessage> messages;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  Conversation copyWith({
+    String? title,
+    List<ChatMessage>? messages,
+    DateTime? updatedAt,
+  }) {
+    return Conversation(
+      id: id,
+      title: title ?? this.title,
+      messages: messages ?? this.messages,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'createdAt': createdAt.toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
+        'messages': messages.map(_messageToJson).toList(),
+      };
+
+  factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        createdAt: DateTime.parse(json['createdAt'] as String),
+        updatedAt: DateTime.parse(json['updatedAt'] as String),
+        messages: (json['messages'] as List<dynamic>)
+            .map((m) => _messageFromJson(m as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+Map<String, dynamic> _messageToJson(ChatMessage m) => {
+      'id': m.id,
+      'role': m.role.name,
+      'content': m.content,
+      'createdAt': m.createdAt.toIso8601String(),
+  'toolCalls': m.toolCalls.map(_toolCallToJson).toList(),
+    };
+
+Map<String, dynamic> _toolCallToJson(ToolCallItem item) => {
+  'toolCallId': item.toolCallId,
+  'toolName': item.toolName,
+  'args': item.args,
+  'result': item.result,
+    };
+
+ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
+      id: json['id'] as String,
+      role: MessageRole.values.byName(json['role'] as String),
+      content: json['content'] as String,
+      createdAt: DateTime.parse(json['createdAt'] as String),
+  toolCalls: ((json['toolCalls'] as List<dynamic>?) ?? const [])
+      .map((item) => _toolCallFromJson(item as Map<String, dynamic>))
+      .toList(),
+    );
+
+ToolCallItem _toolCallFromJson(Map<String, dynamic> json) => ToolCallItem(
+  toolCallId: json['toolCallId'] as String,
+  toolName: json['toolName'] as String,
+  args: json['args'] as String,
+  result: json['result'] as String?,
+    );
+
+// ---------------------------------------------------------------------------
+// Repository
+// ---------------------------------------------------------------------------
+
+const _kConversationsKey = 'conversations_v1';
+
+class ConversationRepository {
+  ConversationRepository(this._prefs);
+
+  final SharedPreferences _prefs;
+
+  List<Conversation> loadAll() {
+    final raw = _prefs.getString(_kConversationsKey);
+    if (raw == null) return [];
+    try {
+      final list = jsonDecode(raw) as List<dynamic>;
+      return list
+          .map((e) => Conversation.fromJson(e as Map<String, dynamic>))
+          .toList()
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> save(Conversation conversation) async {
+    final all = loadAll();
+    final index = all.indexWhere((c) => c.id == conversation.id);
+    if (index >= 0) {
+      all[index] = conversation;
+    } else {
+      all.insert(0, conversation);
+    }
+    await _persist(all);
+  }
+
+  Future<void> delete(String conversationId) async {
+    final all = loadAll()..removeWhere((c) => c.id == conversationId);
+    await _persist(all);
+  }
+
+  Future<void> _persist(List<Conversation> conversations) async {
+    await _prefs.setString(
+      _kConversationsKey,
+      jsonEncode(conversations.map((c) => c.toJson()).toList()),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Providers
+// ---------------------------------------------------------------------------
+
+final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
+  throw UnimplementedError('Override sharedPreferencesProvider in ProviderScope');
+});
+
+final conversationRepositoryProvider = Provider<ConversationRepository>((ref) {
+  final prefs = ref.watch(sharedPreferencesProvider);
+  return ConversationRepository(prefs);
+});

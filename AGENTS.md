@@ -1,0 +1,343 @@
+# AGENTS.md
+
+本文件是 AI 编码 Agent 处理 **chat_agent**（Flutter 移动端客户端）项目时的权威指导文档。
+开始任何修改前请先阅读本文件。每当架构、技术栈或规范发生变化时，必须同步更新本文件。
+
+关联项目各自拥有独立的 AGENTS.md，Agent 自动读取离被编辑文件最近的那份：
+- Python AI 服务：`/Users/xin.y/IdeaProjects/ai-chat-agent/AGENTS.md`
+- Java 业务服务：`/Users/xin.y/IdeaProjects/ai-chat-service/AGENTS.md`
+
+---
+
+## 项目概述
+
+面向移动端的 AI 聊天应用，内置自主 Agent。三个独立仓库协同构成完整系统：
+
+| 仓库 | 语言 | 职责 |
+|---|---|---|
+| `chat_agent`（本仓库） | Dart / Flutter | 移动端客户端（iOS & Android）。UI、本地状态、WebSocket/HTTP 通信 |
+| `ai-chat-agent` | Python | AI & Agent 层。**LangGraph 外层编排 + PydanticAI 内层 Agent**。LLM 编排、工具调用、RAG、Agent 循环 |
+| `ai-chat-service` | Java / Spring Boot | 业务层。用户管理、会话历史、认证、持久化 |
+
+---
+
+## 系统架构
+
+```
+Flutter（移动端）
+    |
+    |-- HTTP/REST ---------> ai-chat-service（Java，端口 8080）
+    |                              |
+    |-- SSE（流式聊天） ---> ai-chat-agent（Python，端口 8001）
+                                   |
+                              ai-chat-service（内部 REST，JWT 验证 / 消息持久化）
+```
+
+- 所有对外 API 使用 JSON over HTTPS
+- 实时聊天流式响应使用 **SSE**（Server-Sent Events），`POST /api/v1/chat/stream`（Flutter → Python）
+- SSE 事件格式（每条 `data:` 为一行 JSON）：`{"type":"text","content":"<delta>"}`、`{"type":"tool_call","tool_name":"...","tool_call_id":"...","args":"..."}`、`{"type":"tool_result","tool_call_id":"...","result":"..."}`、`{"type":"error","message":"..."}`，结束符 `[DONE]`；Flutter 据此渲染文本与工具调用卡片（默认折叠）
+- Python 调用 Java 内部 REST 接口验证 JWT、保存消息、加载历史记录
+- 认证：JWT 由 Java 签发；**已登录用户** 每次聊天请求携带 JWT，Python 转发给 Java 验证；**匿名用户** 不携带 JWT，Python 直接以 `user_id="anonymous"` 处理，不经过 Java
+
+### 匿名用户限制
+
+- 未登录用户最多发送 `AppConstants.anonymousMessageLimit`（默认 5）条消息
+- 超限后前端弹出登录引导对话框，输入框禁用
+- 限制次数通过 **服务端 API 持久化**（`ai-chat-service` 的 `/api/v1/quota` 接口），重启后恢复
+- 每台设备持有一个稳定的 UUID（`AppConstants.deviceIdKey`，存储在 `flutter_secure_storage`）作为匿名身份
+- 登录/注册成功后调用 `transfer` 接口将设备计数迁移至已认证会话，额度无缝继承
+- 次数上限通过 `AppConstants.anonymousMessageLimit` 统一配置
+
+---
+
+## 技术栈
+
+| 类别 | 包 / 版本 |
+|---|---|
+| 状态管理 | `flutter_riverpod ^2.6.1` + `riverpod_annotation ^2.6.1` |
+| 路由 | `go_router ^14.8.1` |
+| HTTP | `dio ^5.8.0+1` |
+| 安全存储 | `flutter_secure_storage ^9.2.4` |
+| 本地持久化 | `shared_preferences`，用于对话历史（非敏感数据） |
+| 数据模型 | `freezed_annotation ^2.4.4` + `json_annotation ^4.9.0` |
+| 代码生成 | `build_runner` + `freezed` + `json_serializable` + `riverpod_generator` |
+| 国际化 | `flutter_localizations`（SDK 内置）+ `intl`，ARB 文件放 `lib/l10n/`，默认中文 |
+| Markdown 渲染 | `flutter_markdown_plus`，仅用于 assistant 消息气泡 |
+| UUID 生成 | `uuid`，用于生成设备唯一标识符 |
+| 包信息 | `package_info_plus`，用于读取当前应用版本号 |
+| URL 跳转 | `url_launcher`，用于在外部浏览器打开更新链接 |
+
+---
+
+## 目录结构
+
+```
+chat_agent/
+├── AGENTS.md
+├── README.md
+├── l10n.yaml                            # flutter gen-l10n 配置
+├── pubspec.yaml
+├── lib/
+│   ├── main.dart                        # 入口：async main 初始化 SharedPreferences，ProviderScope 注入，MaterialApp.router（含 l10n 配置）
+│   ├── l10n/                            # 国际化生成文件（由 flutter gen-l10n 生成，勿手动修改）
+│   │   ├── app_zh.arb                   # 中文字符串（模板文件）
+│   │   ├── app_en.arb                   # 英文字符串
+│   │   └── app_localizations.dart       # 生成的 l10n 入口
+│   ├── core/
+│   │   ├── constants/
+│   │   │   └── app_constants.dart       # 路由路径、API 地址、token key、用户信息 key、匿名消息上限等常量
+│   │   ├── di/
+│   │   │   └── dio_client.dart          # Dio 实例 + AuthInterceptor + ErrorInterceptor
+│   │   ├── locale/
+│   │   │   └── locale_provider.dart     # LocaleNotifier，持久化到 SecureStorage
+│   │   ├── router/
+│   │   │   └── app_router.dart          # GoRouter 配置，默认 / 不强制登录
+│   │   └── theme/
+│   │       ├── app_theme.dart           # 亮/暗 ThemeData（Material3）
+│   │       └── theme_provider.dart      # ThemeNotifier，持久化到 SecureStorage
+│   ├── features/
+│   │   ├── auth/
+│   │   │   ├── data/
+│   │   │   │   └── auth_repository.dart          # Dio HTTP 调用 + token / 用户信息存储（SecureStorage）；含全局 authHasTokenProvider
+│   │   │   ├── domain/
+│   │   │   │   ├── user_model.dart               # freezed 用户模型
+│   │   │   │   └── auth_response.dart            # freezed 认证响应模型
+│   │   │   └── presentation/
+│   │   │       ├── login_notifier.dart            # 登录状态机（sealed AuthState）
+│   │   │       ├── register_notifier.dart         # 注册状态机（sealed RegisterState）
+│   │   │       └── pages/
+│   │   │           ├── login_page.dart            # 登录页面（中文，使用 l10n）
+│   │   │           └── register_page.dart         # 注册页面（中文，使用 l10n）
+│   │   ├── chat/
+│   │   │   ├── data/
+│   │   │   │   ├── chat_repository.dart          # SSE 流式请求封装，返回 Stream<ChatStreamEvent>（TextDeltaEvent/ToolCallEvent/ToolResultEvent/ErrorEvent）
+│   │   │   │   ├── conversation_repository.dart  # 本地对话历史持久化（SharedPreferences）；含 Conversation 模型，持久化工具调用条目
+│   │   │   │   └── quota_repository.dart         # 匿名额度服务端 API 封装（get / increment / transfer）
+│   │   │   ├── domain/
+│   │   │   │   └── chat_message.dart              # ChatMessage（role/content/streaming/toolCalls）、ToolCallItem（工具调用条目）
+│   │   │   └── presentation/
+│   │   │       ├── chat_notifier.dart             # ChatNotifier + ChatState（多会话、匿名计数服务端同步、历史持久化、工具调用事件累积、历史消息编辑后重发 / assistant 重新生成）
+│   │   │       └── pages/
+│   │   │           └── chat_page.dart             # 聊天主页（Drawer 历史、匿名额度 Banner、消息气泡 + 流式打字 + 工具调用卡片默认折叠；消息菜单支持复制 / 编辑 / 重新生成）；左上角 _ModelSelectorBadge：已登录且配置自有 API Key 时展示厂商+模型胶囊，点击展开模型下拉列表，选择后通过 apiConfigNotifierProvider.notifier.save() 乐观更新并持久化，同步刷新 ApiConfig 设置页选中状态
+│   │   ├── agent/                                 # Agent 控制面板、工具授权（待实现）
+│   │   ├── skills/                                # Agent Skills 管理
+│   │   │   ├── data/
+│   │   │   │   └── skill_repository.dart          # Dio HTTP 调用 Java Skills API（create / list / update / delete / toggle）
+│   │   │   ├── domain/
+│   │   │   │   └── user_skill.dart                # freezed UserSkill 模型（id/name/description/body/enabled/createdAt）
+│   │   │   └── presentation/
+│   │   │       ├── skill_notifier.dart            # SkillNotifier + SkillState（sealed：SkillLoading/SkillLoaded/SkillError）
+│   │   │       └── pages/
+│   │   │           └── skill_settings_page.dart   # Agent Skills 管理页（增删改查 + SKILL.md 导入 + 脚本执行说明横幅）
+│   │   ├── apiconfig/                             # 用户 API Key 配置
+│   │   │   ├── data/
+│   │   │   │   ├── apiconfig_repository.dart      # Dio HTTP 调用 Java ApiConfig API（save / list / activate / delete / active）
+│   │   │   │   └── model_list_repository.dart     # agentDio 调用 Python models/list（验证 key + 返回模型列表）
+│   │   │   ├── domain/
+│   │   │   │   ├── user_api_config.dart           # freezed UserApiConfig 模型（含 needsUpdate 标志）
+│   │   │   │   └── model_info.dart                # freezed ModelInfo（id/displayName）
+│   │   │   └── presentation/
+│   │   │       ├── apiconfig_notifier.dart        # ApiConfigNotifier + ApiConfigState（sealed）；ModelListState 子状态
+│   │   │       └── pages/
+│   │   │           └── apiconfig_settings_page.dart # API Key 配置页（编辑模式进入自动加载模型列表，供应商展示卡片不可变，API Key 输入框默认只读展示脉码、点笔刷进入编辑、刷新图标获取模型列表）
+│   │   ├── mcp/                                   # MCP 工具管理
+│   │   │   ├── data/
+│   │   │   │   └── mcp_repository.dart            # Dio HTTP 调用 Java MCP API（CRUD + 导入 + inspect）
+│   │   │   ├── domain/
+│   │   │   │   ├── mcp_server_config.dart         # freezed MCP 服务器配置模型
+│   │   │   │   └── mcp_server_detail.dart         # freezed MCP 详情模型（tools/resources/prompts）
+│   │   │   └── presentation/
+│   │   │       ├── mcp_notifier.dart              # McpNotifier + McpState（sealed）；McpInspectNotifier + McpInspectState
+│   │   │       └── pages/
+│   │   │           ├── mcp_settings_page.dart     # MCP 图形化配置页（增删改查 + JSON 导入，点击查看详情）
+│   │   │           └── mcp_server_detail_page.dart # MCP 详情页（tools/resources/prompts 三标签）
+│   │   └── settings/
+│   │       ├── data/
+│   │       │   └── update_repository.dart        # 检查更新：Gitee（默认）→ GitHub 降级，语义化版本比较；含 packageInfoProvider
+│   │       ├── domain/
+│   │       │   └── app_release.dart              # AppRelease 不可变数据类（tagName/releaseName/releaseNotes/releaseUrl/preRelease）
+│   │       └── presentation/
+│   │           ├── update_notifier.dart           # UpdateNotifier（sealed UpdateState：idle/checking/upToDate/available/error）
+│   │           └── pages/
+│   │           └── settings_page.dart        # 设置页（已登录/匿名；MCP 工具管理 + Agent Skills 管理入口；主题/语言；关于）
+│   └── shared/
+│       └── widgets/
+│           └── loading_button.dart               # 带加载态的通用按钮
+└── test/
+```
+
+---
+
+## 开发环境启动
+
+```bash
+flutter pub get
+flutter run                  # iOS 模拟器或 Android 模拟器
+flutter test                 # 所有测试
+flutter analyze              # Lint 检查
+
+# 代码生成（修改 freezed / json_serializable 模型后执行）
+dart run build_runner build --delete-conflicting-outputs
+
+# 国际化（修改 lib/l10n/app_zh.arb 或 app_en.arb 后执行）
+flutter gen-l10n
+```
+
+- Flutter SDK：**3.11+**
+- Dart SDK：**^3.11.1**
+
+---
+
+## 编码规范
+
+### 状态管理
+
+使用 **Riverpod**。Widget 中禁止包含业务逻辑，Notifier 与 UI 严格分离。
+Notifier 文件直接放在 `presentation/` 下，与同功能的 page 文件同层。
+
+### 目录规范
+
+`lib/features/<feature>/` 下分三层：
+- `data/`：Repository 实现、数据源（依赖 `core/di/dio_client.dart` 中的 `dioProvider`）
+- `domain/`：数据模型（freezed）、Repository 接口
+- `presentation/`：页面（`pages/` 子目录）、Widget、Notifier（直接放 `presentation/` 下，不新建 `notifiers/` 子目录）
+
+### 数据模型
+
+使用 `freezed` + `json_serializable`，所有数据类必须不可变。
+修改模型后必须重新运行 `build_runner`。
+
+### 国际化
+
+- 所有用户可见文本必须通过 `AppLocalizations.of(context)!` 获取，禁止在 Widget 中写死字符串
+- ARB 文件放在 `lib/l10n/`，`app_zh.arb` 为模板文件（中文），`app_en.arb` 为英文翻译
+- 修改 ARB 文件后执行 `flutter gen-l10n` 重新生成，生成的 `.dart` 文件不提交到版本控制（已在 .gitignore 中）
+- 新增文本时，两个 ARB 文件必须同步添加，key 使用小驼峰命名，按功能分组（`login*`、`chat*`、`settings*` 等）
+- 语言切换通过 `core/locale/locale_provider.dart` 的 `localeProvider` 管理，持久化到 SecureStorage
+- 导入路径使用相对路径：`import '../../l10n/app_localizations.dart'`（相对于文件位置调整层数）
+
+### 网络层
+
+- 所有 Dio 请求通过 `core/di/dio_client.dart` 中的 `dioProvider` 获取实例
+- `AuthInterceptor`：自动从 SecureStorage 读取 access token 并注入 `Authorization` header；**必须后于 `ErrorInterceptor` 注册**，因为 Dio 的 `onError` 逆序执行，确保 `AuthInterceptor.onError` 先于 `ErrorInterceptor.onError` 运行
+- `ErrorInterceptor`：将 HTTP 状态码统一转换为可读错误消息；**必须先于 `AuthInterceptor` 注册**
+- 禁止在 Widget 或 Notifier 中直接调用 HTTP，必须通过 Repository
+- 禁止在 Repository 之外直接实例化 `Dio`
+- **SSE 流式请求**：使用 `ResponseType.stream` + 独立 `Dio` 实例（`agentBaseUrl`），不走 `dioProvider`；在 `features/chat/data/chat_repository.dart` 中封装，返回 `Stream<ChatStreamEvent>`；调用目标为 `AppConstants.agentBaseUrl`（Python，端口 8001）。事件类型：`TextDeltaEvent`（文本 delta）、`ToolCallEvent`（MCP 工具调用）、`ToolResultEvent`（工具返回）、`ErrorEvent`（服务端错误）；客户端据此更新消息内容与工具调用卡片。
+- **agentDioProvider**：定义在 `core/di/dio_client.dart`，以 `AppConstants.agentBaseUrl` 为 baseUrl，挂载同套 `ErrorInterceptor` + `AuthInterceptor`（自动注入 JWT）；供 `features/apiconfig/data/model_list_repository.dart` 调用 Python `POST /api/v1/models/list`（`api_key` 可选：省略时 Python 使用用户已保存的激活配置）。
+- **匿名聊天**：无 token 时不携带 `Authorization` header，Python 侧以 `user_id="anonymous"` 处理，不经过 Java 验证
+
+#### JWT 自动续签（AuthInterceptor）
+
+`AuthInterceptor` 实现了透明的 token 刷新机制，**业务代码无需感知 token 过期**：
+
+1. 服务端返回 401 时，`AuthInterceptor.onError` 介入
+2. 读取本地 refresh token；若存在，调用 `/api/v1/auth/refresh` 换取新的 access token 和 refresh token
+3. 将新 token 写入 `flutter_secure_storage`，并以新 token 重试原始请求
+4. 若 refresh token 也已失效（续签请求返回错误），清除所有本地 token（`accessToken`、`refreshToken`、`username`、`email`），并调用 `onTokensCleared` 回调
+5. `onTokensCleared` 在 `main.dart` 的 `App.build` 里通过全局变量 `onTokensClearedHook` 注册，调用 `ref.invalidate(authHasTokenProvider)`，所有 watcher 立即感知用户已登出
+
+**注意**：
+- 续签流程使用独立的无拦截器 `Dio` 实例，避免循环触发 `AuthInterceptor`
+- `onTokensClearedHook` 是定义在 `core/di/dio_client.dart` 中的顶层变量，用于绕开 `dioProvider → authRepositoryProvider → authHasTokenProvider → dioProvider` 的循环依赖
+
+### 路由导航规范
+
+- 从 ChatPage 跳转到 login / register / settings，统一使用 `context.push()`，确保路由栈有历史记录
+- 子页面（login、register、settings）返回上一层统一使用 `context.pop()`，或 `context.canPop() ? context.pop() : context.go(homePath)` 作为兜底
+- 禁止在子页面内使用 `context.go()` 导航回首页（会清空栈，导致手势返回直接退出 App）
+- 登录/注册成功后必须先调用 `ref.invalidate(authHasTokenProvider)` 再执行导航，确保 ChatPage 的登录状态即时刷新
+
+### 登录状态管理
+
+- 全局登录状态通过 `authHasTokenProvider`（定义在 `features/auth/data/auth_repository.dart`）统一管理
+- 任何需要响应登录/注销变更的 Widget，watch `authHasTokenProvider` 而非创建私有 FutureProvider
+- 登录、注册、登出操作完成后，必须调用 `ref.invalidate(authHasTokenProvider)` 使所有订阅者刷新
+
+### 安全
+
+- 令牌（`access_token`、`refresh_token`）和用户信息（`username`、`email`）必须存储在 `flutter_secure_storage`，禁止使用 SharedPreferences 存储任何敏感数据
+- 设备匿名 ID（`device_id`）也存储在 `flutter_secure_storage`（key：`AppConstants.deviceIdKey`），首次启动自动生成 UUID v4
+- `secureStorageProvider` 在 `core/di/dio_client.dart` 中统一定义，全局共用同一实例
+- `SharedPreferences` 仅用于存储非敏感的本地数据（如对话历史），通过 `sharedPreferencesProvider` 注入，在 `main()` 中异步初始化后通过 `ProviderScope.overrides` 提供
+
+### 主题
+
+- 亮/暗/跟随系统三档，通过 `core/theme/theme_provider.dart` 的 `themeProvider` 管理
+- 用户选择持久化到 SecureStorage，key 为 `theme_mode`
+- 主题样式定义在 `core/theme/app_theme.dart`，风格参考 Google Material3
+
+---
+
+## 测试要求
+
+- 每个页面必须有 Widget 测试
+- 每个 Notifier 必须有单元测试
+- 运行 `flutter test` 必须全部通过后再提交
+
+---
+
+## 日志规范
+
+- 日志使用英文，不含特殊符号或 emoji
+- 线上不允许打印敏感信息（JWT、用户凭证）
+
+---
+
+## 安全规范
+
+- JWT 访问令牌有效期 15 分钟，刷新令牌有效期 7 天
+- 令牌存储在 `flutter_secure_storage`
+- 禁止将 LLM API Key 暴露给客户端
+- Agent 的设备操作功能为可选项，每次会话需要用户明确授权
+
+---
+
+## API 版本管理
+
+所有 REST 端点统一版本前缀：`/api/v1/...`
+破坏性变更需升级版本号，先废弃后删除。
+
+---
+
+## 如何保持本文件更新
+
+**发生以下任何变更时，必须同步更新本文件：**
+
+- 服务间通信协议变更（新增端点、Schema 变更、新增服务；含 **SSE 事件类型或字段**）
+- 技术栈引入新框架或依赖（需同步更新技术栈表格）
+- 目录结构或模块边界发生变化（需同步更新目录结构图）
+- 新增编码规范或设计模式
+- 新增环境变量
+- 安全模型变更
+
+将本文件视为活的文档，不允许与实际代码状态不一致。
+
+---
+
+## 嵌套 AGENTS.md 规范
+
+本项目遵循 [agents.md](https://agents.md/) 开放格式。所有子模块或目录层级的补充规范文档，必须遵守以下约定：
+
+- **文件名固定为 `AGENTS.md`**，禁止使用其他名称（如 `STANDARDS.md`、`RULES.md` 等）
+- 文件放置在对应目录下，Agent 会自动按目录树向上查找，读取距离被编辑文件最近的 `AGENTS.md`
+- 嵌套 `AGENTS.md` 只写该层级的**补充规范**，不重复父级已有内容
+- 内容使用**中文**，与项目主文档语言一致
+
+新增子模块时，如有额外约定（超出本文件范围），在对应目录下新建 `AGENTS.md` 补充说明。
+
+---
+
+## Git 提交规范
+
+提交信息使用英文，祈使语气：
+
+```
+add chat message streaming via websocket
+fix token refresh loop on 401 response
+refactor chat feature to use Riverpod notifier
+```
+
+### UI 与样式规范
+- 页面风格要求现代化，避免使用过时的 `AlertDialog` 作为复杂表单的输入框。
+- 新增/编辑页（如 MCP配置、Skills配置、API Key配置）统一使用满屏效果（`MaterialPageRoute(fullscreenDialog: true)`）。
