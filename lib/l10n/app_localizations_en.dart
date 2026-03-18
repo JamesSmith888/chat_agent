@@ -575,7 +575,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get chatApiConfigDefault => 'Official default';
+  String get chatApiConfigDefault => 'Default';
 
   @override
   String get apiconfigSelectProvider => 'Select provider';
@@ -611,4 +611,177 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get skillsHelpContent =>
       'Agent Skills are predefined workflows or specific abilities for the AI. Think of them as scripts for complex tasks you often ask the AI to do. Once configured, you can trigger a skill with a single sentence, and the AI will automatically follow the script step by step.';
+
+  @override
+  String get attachmentPickerTitle => 'Add attachment';
+
+  @override
+  String get attachmentPickerImage => 'Photo';
+
+  @override
+  String get attachmentPickerCamera => 'Camera';
+
+  @override
+  String get attachmentPickerDocument => 'Document';
+
+  @override
+  String get attachmentPickerAudio => 'Audio';
+
+  @override
+  String get attachmentSizeExceeded => 'File too large, skipped (max 20 MB)';
+
+  @override
+  String get settingsAiConfig => 'AI Configuration';
+
+  @override
+  String get settingsAppearance => 'Appearance';
+
+  @override
+  String get settingsDangerZone => 'Danger Zone';
+
+  @override
+  String get settingsPersonalization => 'Personalization';
+
+  @override
+  String get systemPromptTitle => 'Custom System Prompt';
+
+  @override
+  String get systemPromptManage => 'Custom System Prompt';
+
+  @override
+  String get systemPromptHelpTitle => 'What is a custom system prompt?';
+
+  @override
+  String get systemPromptHelpContent =>
+      'A custom system prompt is injected at the start of every conversation to shape the AI\'s tone, style, or persona. For example: \"Always reply concisely in English\" or \"You are a professional legal advisor\". Leave it blank to use the default behaviour.';
+
+  @override
+  String get systemPromptPageTitle => 'Custom System Prompt';
+
+  @override
+  String get systemPromptHint =>
+      'e.g. Always reply concisely in English. Use Markdown formatting...';
+
+  @override
+  String get systemPromptPlaceholder => 'Not set — using default behaviour';
+
+  @override
+  String get systemPromptSave => 'Save';
+
+  @override
+  String get systemPromptClear => 'Clear';
+
+  @override
+  String get systemPromptSaved => 'Saved';
+
+  @override
+  String get systemPromptCleared => 'Cleared';
+
+  @override
+  String systemPromptCharCount(int count, int max) {
+    return '$count / $max characters';
+  }
+
+  @override
+  String get onboardingWelcomeTitle => 'Welcome to AI Assistant';
+
+  @override
+  String get onboardingAiDisclosureTitle => 'About AI-Generated Content';
+
+  @override
+  String get onboardingAiDisclosureBody =>
+      'This app uses third-party AI services (e.g. DeepSeek, OpenAI) to generate responses. AI can make mistakes — do not rely on it for professional medical, legal, or financial decisions. Generated content does not represent the views of the developer.';
+
+  @override
+  String get onboardingAgeConfirm =>
+      'I confirm that I am 18 years of age or older';
+
+  @override
+  String get onboardingTermsPrefix => 'I have read and agree to the ';
+
+  @override
+  String get onboardingPrivacyPolicy => 'Privacy Policy';
+
+  @override
+  String get onboardingTermsAnd => ' and ';
+
+  @override
+  String get onboardingTermsOfService => 'Terms of Service';
+
+  @override
+  String get onboardingGetStarted => 'Get Started';
+
+  @override
+  String get settingsLegal => 'Privacy & Legal';
+
+  @override
+  String get settingsPrivacyPolicy => 'Privacy Policy';
+
+  @override
+  String get settingsTermsOfService => 'Terms of Service';
+
+  @override
+  String get settingsDeleteAccount => 'Delete account';
+
+  @override
+  String get settingsDeleteAccountConfirmTitle => 'Delete account';
+
+  @override
+  String get settingsDeleteAccountConfirmBody =>
+      'This will permanently delete your account and all associated data. This action cannot be undone. Enter your password to confirm:';
+
+  @override
+  String get settingsDeleteAccountPasswordHint => 'Enter your password';
+
+  @override
+  String get settingsDeleteAccountConfirmYes => 'Delete permanently';
+
+  @override
+  String get settingsDeleteAccountSuccess => 'Account deleted';
+
+  @override
+  String get interruptToolAuthTitle => 'Authorization Required';
+
+  @override
+  String get interruptApprove => 'Approve';
+
+  @override
+  String get interruptDeny => 'Deny';
+
+  @override
+  String get interruptRiskHigh => 'High Risk';
+
+  @override
+  String get interruptRiskMedium => 'Medium Risk';
+
+  @override
+  String get interruptRiskLow => 'Low Risk';
+
+  @override
+  String get interruptClarificationTitle => 'More Information Needed';
+
+  @override
+  String get interruptSubmit => 'Submit';
+
+  @override
+  String get interruptCancel => 'Cancel';
+
+  @override
+  String get interruptResuming => 'Resuming...';
+
+  @override
+  String get interruptCustomOptionHint => 'Or enter a custom value';
+
+  @override
+  String get interruptConfirmYes => 'Yes';
+
+  @override
+  String get interruptConfirmNo => 'No';
+
+  @override
+  String get mcpRequiresAuth => 'Requires Auth';
+
+  @override
+  String get mcpRequiresAuthHint =>
+      'When enabled, the AI will request your approval before calling tools on this server';
 }

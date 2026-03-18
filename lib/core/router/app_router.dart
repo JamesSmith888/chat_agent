@@ -4,30 +4,55 @@ import '../constants/app_constants.dart';
 import '../../../features/auth/data/auth_repository.dart';
 import '../../../features/auth/presentation/pages/login_page.dart';
 import '../../../features/auth/presentation/pages/register_page.dart';
+import '../../../features/chat/data/conversation_repository.dart';
 import '../../../features/chat/presentation/pages/chat_page.dart';
+import '../../../features/legal/presentation/pages/legal_page.dart';
 import '../../../features/mcp/presentation/pages/mcp_settings_page.dart';
+import '../../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../../features/skills/presentation/pages/skill_settings_page.dart';
 import '../../../features/apiconfig/presentation/pages/apiconfig_settings_page.dart';
 import '../../../features/settings/presentation/pages/settings_page.dart';
+import '../../../features/settings/presentation/pages/system_prompt_page.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: AppConstants.homePath,
     redirect: (context, state) async {
+      // Step 1: Require onboarding acceptance before any other screen.
+      final prefs = ref.read(sharedPreferencesProvider);
+      final onboardingDone =
+          prefs.getBool(AppConstants.onboardingSeenKey) ?? false;
+
+      if (!onboardingDone) {
+        if (state.matchedLocation != AppConstants.onboardingPath) {
+          return AppConstants.onboardingPath;
+        }
+        return null; // already on onboarding, stay there
+      }
+
+      // Step 2: Auth pages are only accessible when NOT logged in.
       final repo = ref.read(authRepositoryProvider);
       final hasToken = await repo.hasValidToken();
 
-      // Auth pages are only accessible when NOT logged in
       final isAuthRoute = state.matchedLocation == AppConstants.loginPath ||
           state.matchedLocation == AppConstants.registerPath;
 
       if (hasToken && isAuthRoute) {
         return AppConstants.homePath;
       }
-      // Home and other routes are always accessible (no login required)
+
+      // Redirect away from onboarding if already completed.
+      if (state.matchedLocation == AppConstants.onboardingPath) {
+        return AppConstants.homePath;
+      }
+
       return null;
     },
     routes: [
+      GoRoute(
+        path: AppConstants.onboardingPath,
+        builder: (context, state) => const OnboardingPage(),
+      ),
       GoRoute(
         path: AppConstants.homePath,
         builder: (context, state) => const ChatPage(),
@@ -55,6 +80,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppConstants.apiconfigSettingsPath,
         builder: (context, state) => const ApiConfigSettingsPage(),
+      ),
+      GoRoute(
+        path: AppConstants.systemPromptSettingsPath,
+        builder: (context, state) => const SystemPromptPage(),
+      ),
+      GoRoute(
+        path: AppConstants.privacyPolicyPath,
+        builder: (context, state) => const LegalPage.privacyPolicy(),
+      ),
+      GoRoute(
+        path: AppConstants.termsOfServicePath,
+        builder: (context, state) => const LegalPage.termsOfService(),
       ),
     ],
   );

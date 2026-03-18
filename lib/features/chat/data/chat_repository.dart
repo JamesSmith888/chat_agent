@@ -42,25 +42,119 @@ class ErrorEvent extends ChatStreamEvent {
   final String message;
 }
 
+/// A non-fatal warning from the server (e.g. attachments stripped for
+/// non-vision model). The stream continues after this event.
+class WarnEvent extends ChatStreamEvent {
+  WarnEvent(this.message);
+  final String message;
+}
+
+/// Token usage statistics reported at the end of each response.
+class UsageEvent extends ChatStreamEvent {
+  UsageEvent({
+    required this.totalTokens,
+    required this.requestTokens,
+    required this.responseTokens,
+  });
+  final int totalTokens;
+  final int requestTokens;
+  final int responseTokens;
+}
+
+/// The agent has paused and requires user input before continuing.
+///
+/// Sent as a final event before [DONE] when the agent calls
+/// ``request_authorization`` or ``ask_user``.  The client should:
+///   1. Display the appropriate UI (auth dialog or clarification form).
+///   2. Submit the user's response via ``ChatRepository.resumeChat()``.
+class InterruptEvent extends ChatStreamEvent {
+  InterruptEvent({
+    required this.interruptType,
+    required this.threadId,
+    this.toolName,
+    this.description,
+    this.riskLevel,
+    this.form,
+  });
+
+  /// ``"tool_authorization"`` or ``"clarification"``
+  final String interruptType;
+
+  /// LangGraph thread ID — must be passed back to ``resumeChat()``.
+  final String threadId;
+
+  // ── tool_authorization fields ──────────────────────────────────────────
+  final String? toolName;
+  final String? description;
+
+  /// ``"low"`` | ``"medium"`` | ``"high"``
+  final String? riskLevel;
+
+  // ── clarification fields ───────────────────────────────────────────────
+  /// Decoded form descriptor from the server.  Shape:
+  /// ``{title, description, fields: [{id, type, label, options?, allow_custom?, required?}]}``
+  final Map<String, dynamic>? form;
+
+  bool get isToolAuthorization => interruptType == 'tool_authorization';
+  bool get isClarification => interruptType == 'clarification';
+}
+
 class ChatRepository {
   ChatRepository(Ref ref) : _storage = _SecureStorageReader(ref);
 
   final _SecureStorageReader _storage;
 
-  /// Sends [prompt] with optional [history] to the Python agent and returns
-  /// a stream of [ChatStreamEvent]s. The stream closes when [DONE] is received.
+  /// Sends [prompt] with optional [history] and [attachments] to the Python
+  /// agent and returns a stream of [ChatStreamEvent]s.
   ///
-  /// Each item in [history] must have 'role' (user|assistant) and 'content'.
+  /// [threadId] is the stable conversation identifier (Flutter ``Conversation.id``,
+  /// UUID v4 generated client-side). Pass it on every turn so the server can
+  /// maintain the LangGraph checkpoint for interrupt/resume support.
+  ///
+  /// [attachments] is a list of pre-encoded dicts with keys:
+  ///   `type`, `data` (base64), `mime_type`, `name` (optional).
   Stream<ChatStreamEvent> streamChat({
     required String prompt,
+    required String threadId,
     List<Map<String, String>> history = const [],
+    List<Map<String, dynamic>> attachments = const [],
+    String? model,
+    String? systemPrompt,
     CancelToken? cancelToken,
   }) {
     final controller = StreamController<ChatStreamEvent>();
 
     _startStreaming(
       prompt: prompt,
+      threadId: threadId,
       history: history,
+      attachments: attachments,
+      model: model,
+      systemPrompt: systemPrompt,
+      controller: controller,
+      cancelToken: cancelToken,
+    );
+
+    return controller.stream;
+  }
+
+  /// Resumes a paused LangGraph thread after the user responds to an interrupt.
+  ///
+  /// [threadId] is the value received in [InterruptEvent.threadId].
+  /// [response] is the user's answer:
+  ///   - tool_authorization: ``{"approved": true/false}``
+  ///   - clarification: ``{"fields": {"field_id": value, ...}}``
+  ///                     or ``{"cancelled": true}``
+  Stream<ChatStreamEvent> resumeChat({
+    required String threadId,
+    required Map<String, dynamic> response,
+    CancelToken? cancelToken,
+  }) {
+    final controller = StreamController<ChatStreamEvent>();
+
+    _startResume(
+      threadId: threadId,
+      response: response,
       controller: controller,
       cancelToken: cancelToken,
     );
@@ -102,7 +196,11 @@ class ChatRepository {
 
   Future<void> _startStreaming({
     required String prompt,
+    required String threadId,
     required List<Map<String, String>> history,
+    List<Map<String, dynamic>> attachments = const [],
+    String? model,
+    String? systemPrompt,
     required StreamController<ChatStreamEvent> controller,
     CancelToken? cancelToken,
     bool retried = false,
@@ -144,7 +242,11 @@ class ChatRepository {
         '/api/v1/chat/stream',
         data: {
           'prompt': prompt,
+          'thread_id': threadId,
           'history': history,
+          if (attachments.isNotEmpty) 'attachments': attachments,
+          if (model != null && model.isNotEmpty) 'model': model,
+          if (systemPrompt != null && systemPrompt.isNotEmpty) 'system_prompt': systemPrompt,
         },
         cancelToken: cancelToken,
       );
@@ -207,6 +309,29 @@ class ChatRepository {
               controller.add(ErrorEvent(message));
               await controller.close();
               return;
+            } else if (eventType == 'usage') {
+              controller.add(UsageEvent(
+                totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
+                requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
+                responseTokens: (json['response_tokens'] as num?)?.toInt() ?? 0,
+              ));
+            } else if (eventType == 'warning') {
+              final message = json['message'] as String? ?? '';
+              debugPrint('[ChatRepository] SSE warning: $message');
+              controller.add(WarnEvent(message));
+            } else if (eventType == 'interrupt') {
+              // Graph paused — agent needs user input before continuing.
+              final interruptType = json['interrupt_type'] as String? ?? '';
+              final tid = json['thread_id'] as String? ?? '';
+              debugPrint('[ChatRepository] SSE interrupt: type=$interruptType thread=$tid');
+              controller.add(InterruptEvent(
+                interruptType: interruptType,
+                threadId: tid,
+                toolName: json['tool_name'] as String?,
+                description: json['description'] as String?,
+                riskLevel: json['risk_level'] as String?,
+                form: json['form'] as Map<String, dynamic>?,
+              ));
             } else if (json.containsKey('error')) {
               // Legacy error format
               final message = json['error'] as String? ?? 'Unknown error';
@@ -232,7 +357,11 @@ class ChatRepository {
           shouldCloseOnFinally = false;
           await _startStreaming(
             prompt: prompt,
+            threadId: threadId,
             history: history,
+            attachments: attachments,
+            model: model,
+            systemPrompt: systemPrompt,
             controller: controller,
             retried: true,
           );
@@ -240,6 +369,8 @@ class ChatRepository {
         }
         debugPrint('[ChatRepository] Token refresh failed — user must re-login');
         controller.addError('Session expired. Please log in again.');
+      } else if (e.response?.statusCode == 429) {
+        controller.add(ErrorEvent('服务繁忙，请稍后重试'));
       } else {
         controller.addError(e.message ?? 'Network error');
       }
@@ -250,6 +381,122 @@ class ChatRepository {
       if (shouldCloseOnFinally && !controller.isClosed) {
         await controller.close();
       }
+    }
+  }
+
+  /// Sends a resume request to the Python agent and emits SSE events into
+  /// [controller].  Used by [resumeChat] after the user responds to an interrupt.
+  Future<void> _startResume({
+    required String threadId,
+    required Map<String, dynamic> response,
+    required StreamController<ChatStreamEvent> controller,
+    CancelToken? cancelToken,
+  }) async {
+    debugPrint('[ChatRepository] _startResume called, threadId=$threadId');
+
+    final token = await _storage.readAccessToken();
+    if (token == null || token.isEmpty) {
+      controller.add(ErrorEvent('Authentication required to resume'));
+      await controller.close();
+      return;
+    }
+
+    final dio = Dio(BaseOptions(
+      baseUrl: AppConstants.agentBaseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(minutes: 5),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+        'Authorization': 'Bearer $token',
+      },
+      responseType: ResponseType.stream,
+    ));
+
+    try {
+      final resp = await dio.post<ResponseBody>(
+        AppConstants.chatResumePath,
+        data: {'thread_id': threadId, 'response': response},
+        cancelToken: cancelToken,
+      );
+
+      final stream = resp.data!.stream;
+      final buffer = StringBuffer();
+
+      await for (final chunk in stream) {
+        buffer.write(utf8.decode(chunk));
+        final raw = buffer.toString();
+        final events = raw.split('\n\n');
+        buffer
+          ..clear()
+          ..write(events.last);
+
+        for (final event in events.take(events.length - 1)) {
+          final line = event.trim();
+          if (!line.startsWith('data:')) continue;
+          final data = line.substring(5).trim();
+
+          if (data == '[DONE]') {
+            await controller.close();
+            return;
+          }
+
+          try {
+            final json = jsonDecode(data) as Map<String, dynamic>;
+            final eventType = json['type'] as String?;
+
+            if (eventType == 'text') {
+              final content = json['content'] as String? ?? '';
+              if (content.isNotEmpty) controller.add(TextDeltaEvent(content));
+            } else if (eventType == 'tool_call') {
+              controller.add(ToolCallEvent(
+                toolCallId: json['tool_call_id'] as String? ?? '',
+                toolName: json['tool_name'] as String? ?? '',
+                args: json['args'] as String? ?? '',
+              ));
+            } else if (eventType == 'tool_result') {
+              controller.add(ToolResultEvent(
+                toolCallId: json['tool_call_id'] as String? ?? '',
+                result: json['result'] as String? ?? '',
+              ));
+            } else if (eventType == 'usage') {
+              controller.add(UsageEvent(
+                totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
+                requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
+                responseTokens: (json['response_tokens'] as num?)?.toInt() ?? 0,
+              ));
+            } else if (eventType == 'warning') {
+              controller.add(WarnEvent(json['message'] as String? ?? ''));
+            } else if (eventType == 'interrupt') {
+              controller.add(InterruptEvent(
+                interruptType: json['interrupt_type'] as String? ?? '',
+                threadId: json['thread_id'] as String? ?? threadId,
+                toolName: json['tool_name'] as String?,
+                description: json['description'] as String?,
+                riskLevel: json['risk_level'] as String?,
+                form: json['form'] as Map<String, dynamic>?,
+              ));
+            } else if (eventType == 'error') {
+              controller.add(ErrorEvent(json['message'] as String? ?? 'Unknown error'));
+              await controller.close();
+              return;
+            }
+          } catch (_) {
+            // Malformed SSE event — skip
+          }
+        }
+      }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        controller.add(ErrorEvent('中断会话已过期，请重新发送消息'));
+      } else if (!CancelToken.isCancel(e)) {
+        controller.addError(e.message ?? 'Network error');
+      }
+    } catch (e, st) {
+      debugPrint('[ChatRepository] resume error: $e\n$st');
+      controller.addError(e.toString());
+    } finally {
+      if (!controller.isClosed) await controller.close();
     }
   }
 }

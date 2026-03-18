@@ -21,9 +21,11 @@ ModelInfo _$ModelInfoFromJson(Map<String, dynamic> json) {
 
 /// @nodoc
 mixin _$ModelInfo {
-  String get id => throw _privateConstructorUsedError;
+  String get id =>
+      throw _privateConstructorUsedError; // ignore: invalid_annotation_target
   @JsonKey(name: 'name')
   String get displayName => throw _privateConstructorUsedError;
+  bool get supportsVision => throw _privateConstructorUsedError;
 
   /// Serializes this ModelInfo to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -40,7 +42,11 @@ abstract class $ModelInfoCopyWith<$Res> {
   factory $ModelInfoCopyWith(ModelInfo value, $Res Function(ModelInfo) then) =
       _$ModelInfoCopyWithImpl<$Res, ModelInfo>;
   @useResult
-  $Res call({String id, @JsonKey(name: 'name') String displayName});
+  $Res call({
+    String id,
+    @JsonKey(name: 'name') String displayName,
+    bool supportsVision,
+  });
 }
 
 /// @nodoc
@@ -57,7 +63,11 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? id = null, Object? displayName = null}) {
+  $Res call({
+    Object? id = null,
+    Object? displayName = null,
+    Object? supportsVision = null,
+  }) {
     return _then(
       _value.copyWith(
             id: null == id
@@ -68,6 +78,10 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
                 ? _value.displayName
                 : displayName // ignore: cast_nullable_to_non_nullable
                       as String,
+            supportsVision: null == supportsVision
+                ? _value.supportsVision
+                : supportsVision // ignore: cast_nullable_to_non_nullable
+                      as bool,
           )
           as $Val,
     );
@@ -83,7 +97,11 @@ abstract class _$$ModelInfoImplCopyWith<$Res>
   ) = __$$ModelInfoImplCopyWithImpl<$Res>;
   @override
   @useResult
-  $Res call({String id, @JsonKey(name: 'name') String displayName});
+  $Res call({
+    String id,
+    @JsonKey(name: 'name') String displayName,
+    bool supportsVision,
+  });
 }
 
 /// @nodoc
@@ -99,7 +117,11 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? id = null, Object? displayName = null}) {
+  $Res call({
+    Object? id = null,
+    Object? displayName = null,
+    Object? supportsVision = null,
+  }) {
     return _then(
       _$ModelInfoImpl(
         id: null == id
@@ -110,6 +132,10 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
             ? _value.displayName
             : displayName // ignore: cast_nullable_to_non_nullable
                   as String,
+        supportsVision: null == supportsVision
+            ? _value.supportsVision
+            : supportsVision // ignore: cast_nullable_to_non_nullable
+                  as bool,
       ),
     );
   }
@@ -121,6 +147,7 @@ class _$ModelInfoImpl implements _ModelInfo {
   const _$ModelInfoImpl({
     required this.id,
     @JsonKey(name: 'name') required this.displayName,
+    this.supportsVision = true,
   });
 
   factory _$ModelInfoImpl.fromJson(Map<String, dynamic> json) =>
@@ -128,13 +155,17 @@ class _$ModelInfoImpl implements _ModelInfo {
 
   @override
   final String id;
+  // ignore: invalid_annotation_target
   @override
   @JsonKey(name: 'name')
   final String displayName;
+  @override
+  @JsonKey()
+  final bool supportsVision;
 
   @override
   String toString() {
-    return 'ModelInfo(id: $id, displayName: $displayName)';
+    return 'ModelInfo(id: $id, displayName: $displayName, supportsVision: $supportsVision)';
   }
 
   @override
@@ -144,12 +175,14 @@ class _$ModelInfoImpl implements _ModelInfo {
             other is _$ModelInfoImpl &&
             (identical(other.id, id) || other.id == id) &&
             (identical(other.displayName, displayName) ||
-                other.displayName == displayName));
+                other.displayName == displayName) &&
+            (identical(other.supportsVision, supportsVision) ||
+                other.supportsVision == supportsVision));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode => Object.hash(runtimeType, id, displayName);
+  int get hashCode => Object.hash(runtimeType, id, displayName, supportsVision);
 
   /// Create a copy of ModelInfo
   /// with the given fields replaced by the non-null parameter values.
@@ -169,16 +202,19 @@ abstract class _ModelInfo implements ModelInfo {
   const factory _ModelInfo({
     required final String id,
     @JsonKey(name: 'name') required final String displayName,
+    final bool supportsVision,
   }) = _$ModelInfoImpl;
 
   factory _ModelInfo.fromJson(Map<String, dynamic> json) =
       _$ModelInfoImpl.fromJson;
 
   @override
-  String get id;
+  String get id; // ignore: invalid_annotation_target
   @override
   @JsonKey(name: 'name')
   String get displayName;
+  @override
+  bool get supportsVision;
 
   /// Create a copy of ModelInfo
   /// with the given fields replaced by the non-null parameter values.

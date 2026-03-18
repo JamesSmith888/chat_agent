@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
@@ -10,6 +12,37 @@ import '../data/chat_repository.dart';
 import '../data/conversation_repository.dart';
 import '../data/quota_repository.dart';
 import '../domain/chat_message.dart';
+import '../../settings/presentation/pages/system_prompt_page.dart';
+
+/// Holds the data for an active agent interrupt (tool auth or clarification).
+class InterruptData {
+  const InterruptData({
+    required this.interruptType,
+    required this.threadId,
+    this.toolName,
+    this.description,
+    this.riskLevel,
+    this.form,
+  });
+
+  /// ``"tool_authorization"`` or ``"clarification"``
+  final String interruptType;
+
+  /// LangGraph thread ID needed to resume.
+  final String threadId;
+
+  final String? toolName;
+  final String? description;
+
+  /// ``"low"`` | ``"medium"`` | ``"high"``
+  final String? riskLevel;
+
+  /// Decoded form descriptor for clarification interrupts.
+  final Map<String, dynamic>? form;
+
+  bool get isToolAuthorization => interruptType == 'tool_authorization';
+  bool get isClarification => interruptType == 'clarification';
+}
 
 class ChatState {
   const ChatState({
@@ -18,13 +51,21 @@ class ChatState {
     this.messages = const [],
     this.isSending = false,
     this.anonymousMessageCount = 0,
+    this.officialModel,
+    this.officialModelSupportsVision = true,
     this.error,
+    this.warning,
+    this.lastUsageTotalTokens,
+    this.pendingInterrupt,
+    this.isResuming = false,
   });
 
   /// All persisted conversations (sorted newest first).
   final List<Conversation> conversations;
 
-  /// ID of the currently active conversation (null = not yet saved).
+  /// ID of the currently active conversation.
+  /// Generated as a UUID v4 at the start of each new conversation so it can
+  /// serve as the stable LangGraph ``thread_id`` for interrupt/resume.
   final String? activeConversationId;
 
   final List<ChatMessage> messages;
@@ -32,7 +73,32 @@ class ChatState {
 
   /// Number of messages sent without a logged-in account.
   final int anonymousMessageCount;
+
+  /// The user's preferred official (platform) model — stored in SharedPreferences.
+  /// Sent as `model_hint` in each chat request; server ignores it when the user
+  /// has their own active API key configured.
+  final String? officialModel;
+
+  /// Whether the selected official model supports multimodal (vision) input.
+  final bool officialModelSupportsVision;
+
   final String? error;
+
+  /// Non-fatal server warning (e.g. attachments stripped for non-vision model).
+  final String? warning;
+
+  /// Total tokens consumed by the latest completed response (null while streaming).
+  final int? lastUsageTotalTokens;
+
+  /// Set when the agent pauses and waits for user input.
+  /// Cleared when the user responds (via [respondToInterrupt]) or cancels.
+  final InterruptData? pendingInterrupt;
+
+  /// True while a resume request SSE stream is active.
+  final bool isResuming;
+
+  /// True when the input bar should be blocked (generating or awaiting interrupt).
+  bool get isInputBlocked => isSending || isResuming || pendingInterrupt != null;
 
   bool get isAnonymousLimitReached =>
       anonymousMessageCount >= AppConstants.anonymousMessageLimit;
@@ -48,7 +114,17 @@ class ChatState {
     List<ChatMessage>? messages,
     bool? isSending,
     int? anonymousMessageCount,
+    String? officialModel,
+    bool clearOfficialModel = false,
+    bool? officialModelSupportsVision,
     String? error,
+    String? warning,
+    bool clearWarning = false,
+    int? lastUsageTotalTokens,
+    bool clearLastUsage = false,
+    InterruptData? pendingInterrupt,
+    bool clearInterrupt = false,
+    bool? isResuming,
   }) {
     return ChatState(
       conversations: conversations ?? this.conversations,
@@ -59,13 +135,20 @@ class ChatState {
       isSending: isSending ?? this.isSending,
       anonymousMessageCount:
           anonymousMessageCount ?? this.anonymousMessageCount,
+      officialModel: clearOfficialModel ? null : officialModel ?? this.officialModel,
+      officialModelSupportsVision: officialModelSupportsVision ?? this.officialModelSupportsVision,
       error: error,
+      warning: clearWarning ? null : warning ?? this.warning,
+      lastUsageTotalTokens: clearLastUsage ? null : lastUsageTotalTokens ?? this.lastUsageTotalTokens,
+      pendingInterrupt: clearInterrupt ? null : pendingInterrupt ?? this.pendingInterrupt,
+      isResuming: isResuming ?? this.isResuming,
     );
   }
 }
 
 class ChatNotifier extends Notifier<ChatState> {
   CancelToken? _cancelToken;
+  static const _uuid = Uuid();
 
   @override
   ChatState build() {
@@ -73,7 +156,16 @@ class ChatNotifier extends Notifier<ChatState> {
     final conversations = ref.read(conversationRepositoryProvider).loadAll();
     // Load anonymous quota from server asynchronously
     _loadAnonymousCount();
-    return ChatState(conversations: conversations);
+    // Load persisted official model preference
+    final prefs = ref.read(sharedPreferencesProvider);
+    final officialModel = prefs.getString(AppConstants.officialModelKey);
+    final officialModelSupportsVision =
+        prefs.getBool(AppConstants.officialModelSupportsVisionKey) ?? true;
+    return ChatState(
+      conversations: conversations,
+      officialModel: officialModel,
+      officialModelSupportsVision: officialModelSupportsVision,
+    );
   }
 
   ChatRepository get _repo => ref.read(chatRepositoryProvider);
@@ -90,11 +182,27 @@ class ChatNotifier extends Notifier<ChatState> {
   }
 
   // ---------------------------------------------------------------------------
+  // Official model selection
+  // ---------------------------------------------------------------------------
+
+  /// Persist the user's preferred official (platform) model preference.
+  /// This is only used when the user has no own API key configured.
+  Future<void> selectOfficialModel(String modelId, {bool supportsVision = false}) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setString(AppConstants.officialModelKey, modelId);
+    await prefs.setBool(AppConstants.officialModelSupportsVisionKey, supportsVision);
+    state = state.copyWith(
+      officialModel: modelId,
+      officialModelSupportsVision: supportsVision,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Send message
   // ---------------------------------------------------------------------------
 
-  Future<void> sendMessage(String text) {
-    return _submitUserTurn(prompt: text);
+  Future<void> sendMessage(String text, {List<ChatAttachment> attachments = const []}) {
+    return _submitUserTurn(prompt: text, attachments: attachments);
   }
 
   Future<void> editUserMessageAndResend({
@@ -140,6 +248,9 @@ class ChatNotifier extends Notifier<ChatState> {
       baseMessages: baseMessages,
       messageId: promptMessage.id,
       createdAt: promptMessage.createdAt,
+      // Attachments from history have no bytes, so they cannot be re-encoded;
+      // only include them to be stored on the re-sent message for display.
+      attachments: promptMessage.attachments,
     );
   }
 
@@ -148,11 +259,12 @@ class ChatNotifier extends Notifier<ChatState> {
     List<ChatMessage>? baseMessages,
     String? messageId,
     DateTime? createdAt,
+    List<ChatAttachment> attachments = const [],
   }) async {
     final trimmedPrompt = prompt.trim();
-    if (trimmedPrompt.isEmpty || state.isSending) return;
+    if ((trimmedPrompt.isEmpty && attachments.isEmpty) || state.isSending) return;
     debugPrint(
-      '[ChatNotifier] submitUserTurn called, text_len=${trimmedPrompt.length}',
+      '[ChatNotifier] submitUserTurn called, text_len=${trimmedPrompt.length}, attachments=${attachments.length}',
     );
 
     final isLoggedIn = await _isLoggedIn();
@@ -166,6 +278,11 @@ class ChatNotifier extends Notifier<ChatState> {
       return;
     }
 
+    // Ensure we have a stable UUID for LangGraph thread_id before building state.
+    // Loaded conversations already carry their persisted UUID; new conversations
+    // get one now so the very first turn has a stable thread_id for interrupts.
+    final conversationId = state.activeConversationId ?? _uuid.v4();
+
     final previousAnonymousCount = state.anonymousMessageCount;
     final now = DateTime.now();
     final userMessage = ChatMessage(
@@ -173,6 +290,7 @@ class ChatNotifier extends Notifier<ChatState> {
       role: MessageRole.user,
       content: trimmedPrompt,
       createdAt: createdAt ?? now,
+      attachments: attachments,
     );
 
     final assistantId = '${userMessage.id}_response';
@@ -194,9 +312,13 @@ class ChatNotifier extends Notifier<ChatState> {
     int newCount = state.anonymousMessageCount + (isLoggedIn ? 0 : 1);
     state = state.copyWith(
       messages: nextMessages,
+      activeConversationId: conversationId,
       isSending: true,
       anonymousMessageCount: newCount,
       error: null,
+      clearWarning: true,
+      clearLastUsage: true,
+      clearInterrupt: true,
     );
 
     // Persist the count server-side for anonymous users
@@ -210,8 +332,10 @@ class ChatNotifier extends Notifier<ChatState> {
     final history = _buildHistory(nextMessages);
     await _streamResponse(
       prompt: trimmedPrompt,
+      threadId: conversationId,
       history: history,
       messageId: assistantId,
+      attachments: attachments,
     );
   }
 
@@ -280,8 +404,10 @@ class ChatNotifier extends Notifier<ChatState> {
 
   Future<void> _streamResponse({
     required String prompt,
+    required String threadId,
     required List<Map<String, String>> history,
     required String messageId,
+    List<ChatAttachment> attachments = const [],
   }) async {
     String accumulated = '';
     _cancelToken = CancelToken();
@@ -289,10 +415,18 @@ class ChatNotifier extends Notifier<ChatState> {
     final throttleWatch = Stopwatch()..start();
     int lastUpdate = 0;
 
+    // Read the custom system prompt once per streaming call.
+    final systemPrompt = ref.read(systemPromptProvider);
+
     try {
+      final encodedAttachments = _encodeAttachments(attachments);
       final stream = _repo.streamChat(
         prompt: prompt,
+        threadId: threadId,
         history: history,
+        attachments: encodedAttachments,
+        model: state.officialModel,
+        systemPrompt: systemPrompt.isNotEmpty ? systemPrompt : null,
         cancelToken: _cancelToken,
       );
       await for (final event in stream) {
@@ -310,15 +444,46 @@ class ChatNotifier extends Notifier<ChatState> {
               toolCallId: toolCallId,
               toolName: toolName,
               args: args,
+              textOffset: accumulated.length,
             ));
 
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(messageId, toolCallId, result);
 
+          case UsageEvent(:final totalTokens):
+            state = state.copyWith(lastUsageTotalTokens: totalTokens);
+
+          case WarnEvent(:final message):
+            debugPrint('[ChatNotifier] SSE warning event: $message');
+            state = state.copyWith(warning: message);
+
           case ErrorEvent(:final message):
             debugPrint('[ChatNotifier] SSE error event: $message');
             _updateAssistantMessage(messageId, accumulated, isStreaming: false);
             state = state.copyWith(error: message);
+            return;
+
+          case InterruptEvent(
+              :final interruptType,
+              :final threadId,
+              :final toolName,
+              :final description,
+              :final riskLevel,
+              :final form,
+            ):
+            debugPrint('[ChatNotifier] SSE interrupt: type=$interruptType thread=$threadId');
+            _updateAssistantMessage(messageId, accumulated, isStreaming: false);
+            state = state.copyWith(
+              pendingInterrupt: InterruptData(
+                interruptType: interruptType,
+                threadId: threadId,
+                toolName: toolName,
+                description: description,
+                riskLevel: riskLevel,
+                form: form,
+              ),
+            );
+            // Stream ends here; resume will be handled by respondToInterrupt()
             return;
         }
       }
@@ -343,6 +508,137 @@ class ChatNotifier extends Notifier<ChatState> {
       _cancelToken = null;
       state = state.copyWith(isSending: false);
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Interrupt / resume
+  // ---------------------------------------------------------------------------
+
+  /// Called when the user responds to an agent interrupt (tool auth or
+  /// clarification form).  Streams the resume response as a continuation of the
+  /// existing assistant message that was paused by the interrupt.
+  Future<void> respondToInterrupt(Map<String, dynamic> response) async {
+    final interrupt = state.pendingInterrupt;
+    if (interrupt == null) return;
+
+    // Find the last assistant message — the one that was paused by the
+    // interrupt — and continue streaming into it (instead of creating a
+    // separate message which would appear as two distinct assistant turns).
+    final lastAssistantIndex =
+        state.messages.lastIndexWhere((m) => m.isAssistant);
+    if (lastAssistantIndex == -1) return;
+    final existingMsg = state.messages[lastAssistantIndex];
+    final assistantId = existingMsg.id;
+
+    // Resume from where the previous stream left off.
+    String accumulated = existingMsg.content;
+    _updateAssistantMessage(assistantId, accumulated, isStreaming: true);
+
+    state = state.copyWith(
+      clearInterrupt: true,
+      isResuming: true,
+      clearWarning: true,
+      clearLastUsage: true,
+    );
+
+    _cancelToken = CancelToken();
+    final throttleWatch = Stopwatch()..start();
+    int lastUpdate = 0;
+
+    try {
+      final stream = _repo.resumeChat(
+        threadId: interrupt.threadId,
+        response: response,
+        cancelToken: _cancelToken,
+      );
+
+      await for (final event in stream) {
+        switch (event) {
+          case TextDeltaEvent(:final content):
+            accumulated += content;
+            if (throttleWatch.elapsedMilliseconds - lastUpdate > 32) {
+              _updateAssistantMessage(assistantId, accumulated, isStreaming: true);
+              lastUpdate = throttleWatch.elapsedMilliseconds;
+            }
+
+          case ToolCallEvent(:final toolCallId, :final toolName, :final args):
+            _addToolCall(assistantId, ToolCallItem(
+              toolCallId: toolCallId,
+              toolName: toolName,
+              args: args,
+              textOffset: accumulated.length,
+            ));
+
+          case ToolResultEvent(:final toolCallId, :final result):
+            _updateToolCallResult(assistantId, toolCallId, result);
+
+          case UsageEvent(:final totalTokens):
+            state = state.copyWith(lastUsageTotalTokens: totalTokens);
+
+          case WarnEvent(:final message):
+            state = state.copyWith(warning: message);
+
+          case ErrorEvent(:final message):
+            _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+            state = state.copyWith(error: message);
+            return;
+
+          case InterruptEvent(
+              :final interruptType,
+              :final threadId,
+              :final toolName,
+              :final description,
+              :final riskLevel,
+              :final form,
+            ):
+            _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+            state = state.copyWith(
+              pendingInterrupt: InterruptData(
+                interruptType: interruptType,
+                threadId: threadId,
+                toolName: toolName,
+                description: description,
+                riskLevel: riskLevel,
+                form: form,
+              ),
+            );
+            return;
+        }
+      }
+      _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+      await _persistCurrentConversation();
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) {
+        debugPrint('[ChatNotifier] Resume cancelled by user');
+      } else {
+        state = state.copyWith(error: e.message ?? 'Network error');
+      }
+      _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+      await _persistCurrentConversation();
+    } catch (e) {
+      _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+      state = state.copyWith(error: e.toString());
+      await _persistCurrentConversation();
+    } finally {
+      _cancelToken = null;
+      state = state.copyWith(isResuming: false);
+    }
+  }
+
+  /// Dismiss a pending interrupt without sending a response.
+  /// Marks the last streaming message as complete and clears the interrupt state.
+  void cancelInterrupt() {
+    final interrupt = state.pendingInterrupt;
+    if (interrupt == null) return;
+    debugPrint('[ChatNotifier] cancelInterrupt: clearing interrupt state');
+    state = state.copyWith(clearInterrupt: true);
+    // Mark any still-streaming assistant message as done
+    final updated = state.messages.map((m) {
+      if (m.isStreaming) return m.copyWith(isStreaming: false);
+      return m;
+    }).toList();
+    state = state.copyWith(messages: updated);
+    _persistCurrentConversation();
   }
 
   /// Save current messages to local storage.
@@ -429,6 +725,27 @@ class ChatNotifier extends Notifier<ChatState> {
 
   void clearError() {
     state = state.copyWith(error: null);
+  }
+
+  void clearWarning() {
+    state = state.copyWith(clearWarning: true);
+  }
+
+  /// Encodes [ChatAttachment]s with bytes into transport dicts.
+  /// Attachments without bytes (loaded from history) are silently skipped.
+  List<Map<String, dynamic>> _encodeAttachments(
+      List<ChatAttachment> attachments) {
+    final result = <Map<String, dynamic>>[];
+    for (final a in attachments) {
+      if (a.bytes == null) continue;
+      result.add({
+        'type': a.type.name,
+        'data': base64Encode(a.bytes!),
+        'mime_type': a.mimeType,
+        if (a.fileName != null) 'name': a.fileName,
+      });
+    }
+    return result;
   }
 
   /// Called after a successful login or registration.

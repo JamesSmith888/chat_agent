@@ -12,6 +12,17 @@ class AppConstants {
   static const String mcpSettingsPath = '/mcp-settings';
   static const String skillsSettingsPath = '/skills-settings';
   static const String apiconfigSettingsPath = '/apiconfig-settings';
+  static const String systemPromptSettingsPath = '/system-prompt-settings';
+
+  /// First-launch onboarding (age gate + AI disclosure).
+  static const String onboardingPath = '/onboarding';
+
+  // ── Agent API endpoints ──────────────────────────────────────────────────
+  /// SSE chat stream: POST ${agentBaseUrl}${chatStreamPath}
+  static const String chatStreamPath = '/api/v1/chat/stream';
+
+  /// Resume a paused HITL thread: POST ${agentBaseUrl}${chatResumePath}
+  static const String chatResumePath = '/api/v1/chat/resume';
 
   static const String accessTokenKey = 'access_token';
   static const String refreshTokenKey = 'refresh_token';
@@ -21,8 +32,34 @@ class AppConstants {
   /// Secure-storage key for the per-device anonymous identifier (UUID).
   static const String deviceIdKey = 'device_id';
 
+  /// SharedPreferences key — true once the user has accepted the onboarding
+  /// screen (age gate + AI disclosure + Privacy Policy / ToS).
+  static const String onboardingSeenKey = 'onboarding_seen';
+
+  /// SharedPreferences key for the user's selected official (platform) model.
+  static const String officialModelKey = 'official_model';
+
+  /// SharedPreferences key storing whether the selected official model supports vision.
+  static const String officialModelSupportsVisionKey = 'official_model_supports_vision';
+
+  /// SharedPreferences key for the user's custom system prompt.
+  static const String customSystemPromptKey = 'custom_system_prompt';
+
+  /// Max allowed length (characters) for the custom system prompt.
+  static const int systemPromptMaxLength = 4096;
+
   /// Max number of chat messages allowed for unauthenticated (anonymous) users.
   static const int anonymousMessageLimit = 5;
+
+  // ── Legal in-app routes ──────────────────────────────────────────────────
+  static const String privacyPolicyPath = '/privacy-policy';
+  static const String termsOfServicePath = '/terms-of-service';
+
+  // ── Legal URLs (needed for store listing Console submissions only) ───────
+  // TODO: Replace with public URLs once the app is deployed (e.g. GitHub Pages).
+  // These are NOT used for in-app navigation — the app opens the embedded pages instead.
+  static const String privacyPolicyUrl = 'https://your-domain.com/privacy-policy';
+  static const String termsOfServiceUrl = 'https://your-domain.com/terms';
 
   // ── App update ──────────────────────────────────────────────────────────────
   // TODO: Replace with the actual Gitee / GitHub owner and repository name.

@@ -57,11 +57,13 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
     final nameCtrl = TextEditingController();
     final urlCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
+    bool requiresAuth = false;
 
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (ctx) => Scaffold(
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setInnerState) => Scaffold(
           appBar: AppBar(
             title: Text(l10n.mcpAddServer),
             leading: IconButton(
@@ -102,7 +104,21 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 16),
+                  SwitchListTile(
+                    value: requiresAuth,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l10n.mcpRequiresAuth),
+                    subtitle: Text(
+                      l10n.mcpRequiresAuthHint,
+                      style: TextStyle(
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                    onChanged: (v) => setInnerState(() => requiresAuth = v),
+                  ),
+                  const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
@@ -119,6 +135,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
             ),
           ),
         ),
+        ),
       ),
     );
 
@@ -126,6 +143,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
       final error = await ref.read(mcpNotifierProvider.notifier).create(
             name: nameCtrl.text.trim(),
             url: urlCtrl.text.trim(),
+            requiresAuth: requiresAuth,
           );
       if (error != null && context.mounted) {
         _showSnackBar(context, error, isError: true);
@@ -305,14 +323,50 @@ class _ServerCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      server.name,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: server.enabled
-                            ? colorScheme.onSurface
-                            : colorScheme.onSurfaceVariant,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            server.name,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: server.enabled
+                                  ? colorScheme.onSurface
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        if (server.requiresAuth) ...[
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message: l10n.mcpRequiresAuthHint,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: colorScheme.tertiaryContainer,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.security_rounded,
+                                      size: 10,
+                                      color: colorScheme.onTertiaryContainer),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    l10n.mcpRequiresAuth,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colorScheme.onTertiaryContainer,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(

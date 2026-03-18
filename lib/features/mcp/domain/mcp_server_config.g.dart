@@ -13,6 +13,7 @@ _$McpServerConfigImpl _$$McpServerConfigImplFromJson(
   name: json['name'] as String,
   url: json['url'] as String,
   enabled: json['enabled'] as bool,
+  requiresAuth: json['requiresAuth'] as bool? ?? false,
   createdAt: DateTime.parse(json['createdAt'] as String),
 );
 
@@ -23,5 +24,6 @@ Map<String, dynamic> _$$McpServerConfigImplToJson(
   'name': instance.name,
   'url': instance.url,
   'enabled': instance.enabled,
+  'requiresAuth': instance.requiresAuth,
   'createdAt': instance.createdAt.toIso8601String(),
 };

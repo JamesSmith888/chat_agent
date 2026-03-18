@@ -560,7 +560,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get chatApiConfigDefault => '官方默认';
+  String get chatApiConfigDefault => '默认';
 
   @override
   String get apiconfigSelectProvider => '选择供应商';
@@ -595,4 +595,174 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get skillsHelpContent =>
       'Agent Skills 是给 AI 预先设定的特有技能或工作流程。通俗地说，你可以把一些你经常让 AI 做的复杂任务写成一个「剧本」，之后只需要一句话触发，AI 就会按照剧本自动思考并一步步执行。';
+
+  @override
+  String get attachmentPickerTitle => '添加附件';
+
+  @override
+  String get attachmentPickerImage => '图片';
+
+  @override
+  String get attachmentPickerCamera => '拍照';
+
+  @override
+  String get attachmentPickerDocument => '文档';
+
+  @override
+  String get attachmentPickerAudio => '音频';
+
+  @override
+  String get attachmentSizeExceeded => '文件过大，已跳过（最大 20 MB）';
+
+  @override
+  String get settingsAiConfig => 'AI 配置';
+
+  @override
+  String get settingsAppearance => '外观';
+
+  @override
+  String get settingsDangerZone => '危险区域';
+
+  @override
+  String get settingsPersonalization => '个性化';
+
+  @override
+  String get systemPromptTitle => '自定义提示词';
+
+  @override
+  String get systemPromptManage => '自定义提示词';
+
+  @override
+  String get systemPromptHelpTitle => '什么是自定义提示词？';
+
+  @override
+  String get systemPromptHelpContent =>
+      '自定义提示词会在每次对话开始前自动注入，用于调整 AI 的回复风格、语气或设定特定角色。例如：请始终用简洁的中文回答，或你是一个专业的法律顾问。留空则使用默认行为。';
+
+  @override
+  String get systemPromptPageTitle => '自定义提示词';
+
+  @override
+  String get systemPromptHint => '例如：请始终用简洁的中文回答，回复时使用 Markdown 格式...';
+
+  @override
+  String get systemPromptPlaceholder => '未设置，使用默认行为';
+
+  @override
+  String get systemPromptSave => '保存';
+
+  @override
+  String get systemPromptClear => '清除';
+
+  @override
+  String get systemPromptSaved => '已保存';
+
+  @override
+  String get systemPromptCleared => '已清除';
+
+  @override
+  String systemPromptCharCount(int count, int max) {
+    return '$count / $max 字符';
+  }
+
+  @override
+  String get onboardingWelcomeTitle => '欢迎使用 AI 助手';
+
+  @override
+  String get onboardingAiDisclosureTitle => 'AI 内容说明';
+
+  @override
+  String get onboardingAiDisclosureBody =>
+      '本应用通过第三方 AI 服务（如 DeepSeek、OpenAI 等）生成回复。AI 生成的内容可能不准确，请勿将其用于专业医疗、法律或金融决策。内容不代表开发者立场。';
+
+  @override
+  String get onboardingAgeConfirm => '我确认我已年满 18 周岁';
+
+  @override
+  String get onboardingTermsPrefix => '我已阅读并同意';
+
+  @override
+  String get onboardingPrivacyPolicy => '隐私政策';
+
+  @override
+  String get onboardingTermsAnd => '和';
+
+  @override
+  String get onboardingTermsOfService => '服务条款';
+
+  @override
+  String get onboardingGetStarted => '开始使用';
+
+  @override
+  String get settingsLegal => '隐私与法律';
+
+  @override
+  String get settingsPrivacyPolicy => '隐私政策';
+
+  @override
+  String get settingsTermsOfService => '服务条款';
+
+  @override
+  String get settingsDeleteAccount => '删除账号';
+
+  @override
+  String get settingsDeleteAccountConfirmTitle => '确认删除账号';
+
+  @override
+  String get settingsDeleteAccountConfirmBody =>
+      '此操作将永久删除你的账号及所有相关数据，且无法撤销。请输入密码以确认：';
+
+  @override
+  String get settingsDeleteAccountPasswordHint => '输入密码';
+
+  @override
+  String get settingsDeleteAccountConfirmYes => '永久删除';
+
+  @override
+  String get settingsDeleteAccountSuccess => '账号已删除';
+
+  @override
+  String get interruptToolAuthTitle => '操作授权申请';
+
+  @override
+  String get interruptApprove => '授权';
+
+  @override
+  String get interruptDeny => '拒绝';
+
+  @override
+  String get interruptRiskHigh => '高风险';
+
+  @override
+  String get interruptRiskMedium => '中风险';
+
+  @override
+  String get interruptRiskLow => '低风险';
+
+  @override
+  String get interruptClarificationTitle => '需要更多信息';
+
+  @override
+  String get interruptSubmit => '提交';
+
+  @override
+  String get interruptCancel => '取消';
+
+  @override
+  String get interruptResuming => '正在继续...';
+
+  @override
+  String get interruptCustomOptionHint => '或填写自定义内容';
+
+  @override
+  String get interruptConfirmYes => '是';
+
+  @override
+  String get interruptConfirmNo => '否';
+
+  @override
+  String get mcpRequiresAuth => '需要授权';
+
+  @override
+  String get mcpRequiresAuthHint => '启用后，AI 调用此服务器的工具前会先请求用户授权';
 }

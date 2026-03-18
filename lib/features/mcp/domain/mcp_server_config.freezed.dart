@@ -25,6 +25,7 @@ mixin _$McpServerConfig {
   String get name => throw _privateConstructorUsedError;
   String get url => throw _privateConstructorUsedError;
   bool get enabled => throw _privateConstructorUsedError;
+  bool get requiresAuth => throw _privateConstructorUsedError;
   DateTime get createdAt => throw _privateConstructorUsedError;
 
   /// Serializes this McpServerConfig to a JSON map.
@@ -49,6 +50,7 @@ abstract class $McpServerConfigCopyWith<$Res> {
     String name,
     String url,
     bool enabled,
+    bool requiresAuth,
     DateTime createdAt,
   });
 }
@@ -72,6 +74,7 @@ class _$McpServerConfigCopyWithImpl<$Res, $Val extends McpServerConfig>
     Object? name = null,
     Object? url = null,
     Object? enabled = null,
+    Object? requiresAuth = null,
     Object? createdAt = null,
   }) {
     return _then(
@@ -91,6 +94,10 @@ class _$McpServerConfigCopyWithImpl<$Res, $Val extends McpServerConfig>
             enabled: null == enabled
                 ? _value.enabled
                 : enabled // ignore: cast_nullable_to_non_nullable
+                      as bool,
+            requiresAuth: null == requiresAuth
+                ? _value.requiresAuth
+                : requiresAuth // ignore: cast_nullable_to_non_nullable
                       as bool,
             createdAt: null == createdAt
                 ? _value.createdAt
@@ -116,6 +123,7 @@ abstract class _$$McpServerConfigImplCopyWith<$Res>
     String name,
     String url,
     bool enabled,
+    bool requiresAuth,
     DateTime createdAt,
   });
 }
@@ -138,6 +146,7 @@ class __$$McpServerConfigImplCopyWithImpl<$Res>
     Object? name = null,
     Object? url = null,
     Object? enabled = null,
+    Object? requiresAuth = null,
     Object? createdAt = null,
   }) {
     return _then(
@@ -158,6 +167,10 @@ class __$$McpServerConfigImplCopyWithImpl<$Res>
             ? _value.enabled
             : enabled // ignore: cast_nullable_to_non_nullable
                   as bool,
+        requiresAuth: null == requiresAuth
+            ? _value.requiresAuth
+            : requiresAuth // ignore: cast_nullable_to_non_nullable
+                  as bool,
         createdAt: null == createdAt
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
@@ -175,6 +188,7 @@ class _$McpServerConfigImpl implements _McpServerConfig {
     required this.name,
     required this.url,
     required this.enabled,
+    this.requiresAuth = false,
     required this.createdAt,
   });
 
@@ -190,11 +204,14 @@ class _$McpServerConfigImpl implements _McpServerConfig {
   @override
   final bool enabled;
   @override
+  @JsonKey()
+  final bool requiresAuth;
+  @override
   final DateTime createdAt;
 
   @override
   String toString() {
-    return 'McpServerConfig(id: $id, name: $name, url: $url, enabled: $enabled, createdAt: $createdAt)';
+    return 'McpServerConfig(id: $id, name: $name, url: $url, enabled: $enabled, requiresAuth: $requiresAuth, createdAt: $createdAt)';
   }
 
   @override
@@ -206,6 +223,8 @@ class _$McpServerConfigImpl implements _McpServerConfig {
             (identical(other.name, name) || other.name == name) &&
             (identical(other.url, url) || other.url == url) &&
             (identical(other.enabled, enabled) || other.enabled == enabled) &&
+            (identical(other.requiresAuth, requiresAuth) ||
+                other.requiresAuth == requiresAuth) &&
             (identical(other.createdAt, createdAt) ||
                 other.createdAt == createdAt));
   }
@@ -213,7 +232,7 @@ class _$McpServerConfigImpl implements _McpServerConfig {
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode =>
-      Object.hash(runtimeType, id, name, url, enabled, createdAt);
+      Object.hash(runtimeType, id, name, url, enabled, requiresAuth, createdAt);
 
   /// Create a copy of McpServerConfig
   /// with the given fields replaced by the non-null parameter values.
@@ -238,6 +257,7 @@ abstract class _McpServerConfig implements McpServerConfig {
     required final String name,
     required final String url,
     required final bool enabled,
+    final bool requiresAuth,
     required final DateTime createdAt,
   }) = _$McpServerConfigImpl;
 
@@ -252,6 +272,8 @@ abstract class _McpServerConfig implements McpServerConfig {
   String get url;
   @override
   bool get enabled;
+  @override
+  bool get requiresAuth;
   @override
   DateTime get createdAt;
 

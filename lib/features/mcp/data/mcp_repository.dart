@@ -13,10 +13,11 @@ class McpRepository {
   Future<McpServerConfig> create({
     required String name,
     required String url,
+    bool requiresAuth = false,
   }) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/mcp/servers/create',
-      data: {'name': name, 'url': url},
+      data: {'name': name, 'url': url, if (requiresAuth) 'requiresAuth': true},
     );
     final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     return McpServerConfig.fromJson(data);

@@ -53,6 +53,16 @@
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
+	<!-- Privacy usage descriptions (required by App Store for runtime permission requests) -->
+	<key>NSCameraUsageDescription</key>
+	<string>This app uses the camera so you can take photos and attach them to your messages.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>This app accesses your photo library so you can attach images to your messages.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>This app saves images to your photo library when requested.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>This app accesses the microphone to let you attach audio files to your messages.</string>
+
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

@@ -16,6 +16,7 @@ _$UserApiConfigImpl _$$UserApiConfigImplFromJson(Map<String, dynamic> json) =>
       displayName: json['displayName'] as String?,
       active: json['active'] as bool,
       needsUpdate: json['needsUpdate'] as bool,
+      supportsVision: json['supportsVision'] as bool? ?? true,
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
     );
@@ -30,6 +31,7 @@ Map<String, dynamic> _$$UserApiConfigImplToJson(_$UserApiConfigImpl instance) =>
       'displayName': instance.displayName,
       'active': instance.active,
       'needsUpdate': instance.needsUpdate,
+      'supportsVision': instance.supportsVision,
       'createdAt': instance.createdAt.toIso8601String(),
       'updatedAt': instance.updatedAt.toIso8601String(),
     };

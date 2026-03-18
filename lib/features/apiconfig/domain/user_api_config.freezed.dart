@@ -29,6 +29,7 @@ mixin _$UserApiConfig {
   String? get displayName => throw _privateConstructorUsedError;
   bool get active => throw _privateConstructorUsedError;
   bool get needsUpdate => throw _privateConstructorUsedError;
+  bool get supportsVision => throw _privateConstructorUsedError;
   DateTime get createdAt => throw _privateConstructorUsedError;
   DateTime get updatedAt => throw _privateConstructorUsedError;
 
@@ -58,6 +59,7 @@ abstract class $UserApiConfigCopyWith<$Res> {
     String? displayName,
     bool active,
     bool needsUpdate,
+    bool supportsVision,
     DateTime createdAt,
     DateTime updatedAt,
   });
@@ -86,6 +88,7 @@ class _$UserApiConfigCopyWithImpl<$Res, $Val extends UserApiConfig>
     Object? displayName = freezed,
     Object? active = null,
     Object? needsUpdate = null,
+    Object? supportsVision = null,
     Object? createdAt = null,
     Object? updatedAt = null,
   }) {
@@ -123,6 +126,10 @@ class _$UserApiConfigCopyWithImpl<$Res, $Val extends UserApiConfig>
                 ? _value.needsUpdate
                 : needsUpdate // ignore: cast_nullable_to_non_nullable
                       as bool,
+            supportsVision: null == supportsVision
+                ? _value.supportsVision
+                : supportsVision // ignore: cast_nullable_to_non_nullable
+                      as bool,
             createdAt: null == createdAt
                 ? _value.createdAt
                 : createdAt // ignore: cast_nullable_to_non_nullable
@@ -155,6 +162,7 @@ abstract class _$$UserApiConfigImplCopyWith<$Res>
     String? displayName,
     bool active,
     bool needsUpdate,
+    bool supportsVision,
     DateTime createdAt,
     DateTime updatedAt,
   });
@@ -182,6 +190,7 @@ class __$$UserApiConfigImplCopyWithImpl<$Res>
     Object? displayName = freezed,
     Object? active = null,
     Object? needsUpdate = null,
+    Object? supportsVision = null,
     Object? createdAt = null,
     Object? updatedAt = null,
   }) {
@@ -219,6 +228,10 @@ class __$$UserApiConfigImplCopyWithImpl<$Res>
             ? _value.needsUpdate
             : needsUpdate // ignore: cast_nullable_to_non_nullable
                   as bool,
+        supportsVision: null == supportsVision
+            ? _value.supportsVision
+            : supportsVision // ignore: cast_nullable_to_non_nullable
+                  as bool,
         createdAt: null == createdAt
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
@@ -244,6 +257,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
     this.displayName,
     required this.active,
     required this.needsUpdate,
+    this.supportsVision = true,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -268,13 +282,16 @@ class _$UserApiConfigImpl implements _UserApiConfig {
   @override
   final bool needsUpdate;
   @override
+  @JsonKey()
+  final bool supportsVision;
+  @override
   final DateTime createdAt;
   @override
   final DateTime updatedAt;
 
   @override
   String toString() {
-    return 'UserApiConfig(id: $id, provider: $provider, maskedApiKey: $maskedApiKey, model: $model, baseUrl: $baseUrl, displayName: $displayName, active: $active, needsUpdate: $needsUpdate, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'UserApiConfig(id: $id, provider: $provider, maskedApiKey: $maskedApiKey, model: $model, baseUrl: $baseUrl, displayName: $displayName, active: $active, needsUpdate: $needsUpdate, supportsVision: $supportsVision, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 
   @override
@@ -294,6 +311,8 @@ class _$UserApiConfigImpl implements _UserApiConfig {
             (identical(other.active, active) || other.active == active) &&
             (identical(other.needsUpdate, needsUpdate) ||
                 other.needsUpdate == needsUpdate) &&
+            (identical(other.supportsVision, supportsVision) ||
+                other.supportsVision == supportsVision) &&
             (identical(other.createdAt, createdAt) ||
                 other.createdAt == createdAt) &&
             (identical(other.updatedAt, updatedAt) ||
@@ -312,6 +331,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
     displayName,
     active,
     needsUpdate,
+    supportsVision,
     createdAt,
     updatedAt,
   );
@@ -340,6 +360,7 @@ abstract class _UserApiConfig implements UserApiConfig {
     final String? displayName,
     required final bool active,
     required final bool needsUpdate,
+    final bool supportsVision,
     required final DateTime createdAt,
     required final DateTime updatedAt,
   }) = _$UserApiConfigImpl;
@@ -363,6 +384,8 @@ abstract class _UserApiConfig implements UserApiConfig {
   bool get active;
   @override
   bool get needsUpdate;
+  @override
+  bool get supportsVision;
   @override
   DateTime get createdAt;
   @override

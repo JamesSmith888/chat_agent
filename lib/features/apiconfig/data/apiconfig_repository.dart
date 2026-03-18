@@ -35,6 +35,7 @@ class ApiConfigRepository {
     required String model,
     String? baseUrl,
     String? displayName,
+    bool supportsVision = true,
   }) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/apiconfig/save',
@@ -44,6 +45,7 @@ class ApiConfigRepository {
         'model': model,
         if (baseUrl != null && baseUrl.isNotEmpty) 'baseUrl': baseUrl,
         if (displayName != null && displayName.isNotEmpty) 'displayName': displayName,
+        'supportsVision': supportsVision,
       },
     );
     final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;

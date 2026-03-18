@@ -49,9 +49,9 @@ class McpNotifier extends StateNotifier<McpState> {
     }
   }
 
-  Future<String?> create({required String name, required String url}) async {
+  Future<String?> create({required String name, required String url, bool requiresAuth = false}) async {
     try {
-      final created = await _repo.create(name: name, url: url);
+      final created = await _repo.create(name: name, url: url, requiresAuth: requiresAuth);
       final current = state;
       if (current is McpLoaded) {
         state = McpLoaded([...current.servers, created]);

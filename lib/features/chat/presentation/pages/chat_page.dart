@@ -1,8 +1,13 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mime/mime.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../auth/data/auth_repository.dart';
@@ -14,6 +19,8 @@ import '../../../apiconfig/presentation/apiconfig_notifier.dart';
 import '../../data/conversation_repository.dart';
 import '../../domain/chat_message.dart';
 import '../chat_notifier.dart';
+import '../widgets/clarification_form.dart';
+import '../widgets/tool_auth_card.dart';
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
@@ -31,6 +38,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   final _focusNode = FocusNode();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   String? _editingMessageId;
+  final List<ChatAttachment> _pendingAttachments = [];
 
   @override
   void dispose() {
@@ -40,15 +48,31 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     super.dispose();
   }
 
+  void _addAttachments(List<ChatAttachment> attachments) {
+    setState(() {
+      for (final a in attachments) {
+        if (_pendingAttachments.length >= 10) break;
+        _pendingAttachments.add(a);
+      }
+    });
+  }
+
+  void _removeAttachment(ChatAttachment attachment) {
+    setState(() => _pendingAttachments.removeWhere((a) => a.id == attachment.id));
+  }
+
   Future<void> _sendMessage() async {
     final chatState = ref.read(chatProvider);
     if (chatState.isSending) return;
 
     final text = _inputController.text.trim();
-    if (text.isEmpty) return;
+    final attachments = List<ChatAttachment>.from(_pendingAttachments);
+
+    if (text.isEmpty && attachments.isEmpty) return;
 
     final editingMessageId = _editingMessageId;
     _inputController.clear();
+    if (_pendingAttachments.isNotEmpty) setState(() => _pendingAttachments.clear());
 
     if (_editingMessageId != null) {
       setState(() => _editingMessageId = null);
@@ -57,10 +81,24 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             text: text,
           );
     } else {
-      await ref.read(chatProvider.notifier).sendMessage(text);
+      await ref.read(chatProvider.notifier).sendMessage(text, attachments: attachments);
     }
 
     _scrollToBottom();
+  }
+
+  Future<void> _showAttachmentPicker(BuildContext context) async {
+    final l10n = AppLocalizations.of(context)!;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => _AttachmentPickerSheet(
+        l10n: l10n,
+        onPicked: (attachments) {
+          Navigator.of(ctx).pop();
+          _addAttachments(attachments);
+        },
+      ),
+    );
   }
 
   void _startEditingMessage(ChatMessage message) {
@@ -72,7 +110,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 
   void _cancelEditingMessage() {
-    setState(() => _editingMessageId = null);
+    setState(() {
+      _editingMessageId = null;
+      _pendingAttachments.clear();
+    });
     _inputController.clear();
   }
 
@@ -164,7 +205,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final isLoggedIn = hasToken.valueOrNull ?? false;
     final activeConfig = ref.watch(_activeApiConfigProvider);
 
-    ref.listen(chatProvider, (_, next) {
+    ref.listen(chatProvider, (prev, next) {
       if (next.messages.isNotEmpty) _scrollToBottom();
       if (next.error != null) {
         if (next.error == 'anonymous_limit_reached') {
@@ -189,11 +230,29 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           );
         }
       }
+      if (next.warning != null && next.warning != prev?.warning) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(next.warning!),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+        ref.read(chatProvider.notifier).clearWarning();
+      }
     });
 
     final isDisabled = !hasToken.isLoading &&
         !isLoggedIn &&
         chatState.isAnonymousLimitReached;
+
+    // Block input while sending, resuming, or awaiting interrupt response
+    final isInputBlocked = chatState.isInputBlocked || isDisabled;
+
+    final canAttach = _editingMessageId == null &&
+        (activeConfig.valueOrNull != null
+            ? (activeConfig.valueOrNull?.supportsVision ?? false)
+            : chatState.officialModelSupportsVision);
 
     return Scaffold(
       key: _scaffoldKey,
@@ -238,18 +297,25 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           scrollController: _scrollController,
                           onUserAction: _handleUserMessageAction,
                           onAssistantAction: _handleAssistantMessageAction,
+                          lastUsageTotalTokens: chatState.lastUsageTotalTokens,
+                          pendingInterrupt: chatState.pendingInterrupt,
+                          isResuming: chatState.isResuming,
                         ),
                 ),
                 _InputBar(
                   controller: _inputController,
                   focusNode: _focusNode,
-                  isSending: chatState.isSending,
-                  isDisabled: isDisabled,
+                  isSending: chatState.isSending || chatState.isResuming,
+                  isDisabled: isInputBlocked,
                   onSend: _sendMessage,
                   onStop: () => ref.read(chatProvider.notifier).cancelGeneration(),
                   isEditing: _editingMessageId != null,
                   onCancelEdit: _cancelEditingMessage,
                   l10n: l10n,
+                  canAttach: canAttach,
+                  pendingAttachments: _pendingAttachments,
+                  onPickAttachments: () => _showAttachmentPicker(context),
+                  onRemoveAttachment: _removeAttachment,
                 ),
               ],
             ),
@@ -425,26 +491,55 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
   // Optimistic local override so the badge never disappears during save.
   String? _localModel;
 
+  bool get _isOfficialMode => widget.activeConfig == null;
+
   @override
   void initState() {
     super.initState();
-    final config = widget.activeConfig;
-    if (widget.isLoggedIn && config != null) {
-      _loadModels(config.provider, config.baseUrl);
+    if (!widget.isLoggedIn) return;
+    if (_isOfficialMode) {
+      _loadPlatformModels();
+    } else {
+      _loadModels(widget.activeConfig!.provider, widget.activeConfig!.baseUrl);
     }
   }
 
   @override
   void didUpdateWidget(_ModelSelectorBadge old) {
     super.didUpdateWidget(old);
+    if (!widget.isLoggedIn) return;
     final config = widget.activeConfig;
     final oldConfig = old.activeConfig;
+    // Switched between official and own-key mode
+    if ((config == null) != (oldConfig == null)) {
+      _models = [];
+      _localModel = null;
+      if (config == null) {
+        _loadPlatformModels();
+      } else {
+        _loadModels(config.provider, config.baseUrl);
+      }
+      return;
+    }
+    // Own-key mode: provider or baseUrl changed
     if (config != null &&
         (oldConfig == null ||
             oldConfig.provider != config.provider ||
             oldConfig.baseUrl != config.baseUrl)) {
       _models = [];
+      _localModel = null;
       _loadModels(config.provider, config.baseUrl);
+    }
+  }
+
+  Future<void> _loadPlatformModels() async {
+    try {
+      final models = await ref
+          .read(modelListRepositoryProvider)
+          .listModels(provider: 'platform');
+      if (mounted) setState(() => _models = models);
+    } catch (_) {
+      // silent fail
     }
   }
 
@@ -455,43 +550,60 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
           .listModels(provider: provider, baseUrl: baseUrl);
       if (mounted) setState(() => _models = models);
     } catch (_) {
-      // silent fail — badge will render without dropdown
+      // silent fail
     }
   }
 
   Future<void> _changeModel(String modelId) async {
-    final config = widget.activeConfig;
-    final currentModel = _localModel ?? config?.model;
-    if (config == null || modelId == currentModel || _isSaving) return;
-    // Optimistically update the displayed model immediately so the badge
-    // never disappears while the network request is in-flight.
+    if (_isSaving) return;
+    final currentModel = _localModel ??
+        (_isOfficialMode
+            ? ref.read(chatProvider).officialModel
+            : widget.activeConfig?.model);
+    if (modelId == currentModel) return;
+
     setState(() {
       _localModel = modelId;
       _isSaving = true;
     });
+
     try {
-      // Use the notifier so it reloads the list after saving — this keeps
-      // the API config settings page in sync (active indicator stays correct).
-      final error = await ref.read(apiConfigNotifierProvider.notifier).save(
-            provider: config.provider,
-            model: modelId,
-            baseUrl: config.baseUrl,
-            displayName: config.displayName,
-          );
-      if (error != null && mounted) {
-        setState(() => _localModel = null); // revert on failure
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(error),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+      final selectedInfo = _models.firstWhere(
+        (m) => m.id == modelId,
+        orElse: () => ModelInfo(id: modelId, displayName: modelId),
+      );
+
+      if (_isOfficialMode) {
+        // Official mode: persist locally via ChatNotifier
+        await ref.read(chatProvider.notifier).selectOfficialModel(
+              modelId,
+              supportsVision: selectedInfo.supportsVision,
+            );
+      } else {
+        // Own-key mode: save to user API config
+        final config = widget.activeConfig!;
+        final error = await ref.read(apiConfigNotifierProvider.notifier).save(
+              provider: config.provider,
+              model: modelId,
+              baseUrl: config.baseUrl,
+              displayName: config.displayName,
+              supportsVision: selectedInfo.supportsVision,
+            );
+        if (error != null && mounted) {
+          setState(() => _localModel = null);
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(error),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+        }
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _localModel = null); // revert on failure
+        setState(() => _localModel = null);
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
@@ -508,17 +620,27 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.isLoggedIn || widget.activeConfig == null) {
-      return const SizedBox.shrink();
-    }
+    if (!widget.isLoggedIn) return const SizedBox.shrink();
 
-    final config = widget.activeConfig!;
-    final displayModel = _localModel ?? config.model;
+    final chatState = ref.watch(chatProvider);
     final colorScheme = Theme.of(context).colorScheme;
     final bg = colorScheme.secondaryContainer.withValues(alpha: 0.85);
     final fg = colorScheme.onSecondaryContainer;
-    final providerLabel = _providerDisplayName(config.provider);
     final canSelect = _models.isNotEmpty && !_isSaving;
+
+    final String displayModel;
+    final String prefixLabel;
+    final IconData prefixIcon;
+
+    if (_isOfficialMode) {
+      displayModel = _localModel ?? chatState.officialModel ?? widget.l10n.chatApiConfigDefault;
+      prefixLabel = widget.l10n.chatApiConfigDefault;
+      prefixIcon = Icons.auto_awesome_rounded;
+    } else {
+      displayModel = _localModel ?? widget.activeConfig!.model;
+      prefixLabel = _providerDisplayName(widget.activeConfig!.provider);
+      prefixIcon = Icons.key_rounded;
+    }
 
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -529,11 +651,13 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.key_rounded, size: 12, color: fg),
+          Icon(prefixIcon, size: 12, color: fg),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              '$providerLabel · $displayModel',
+              _isOfficialMode
+                  ? displayModel
+                  : '$prefixLabel · $displayModel',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -556,6 +680,9 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
       return Align(alignment: Alignment.centerLeft, child: chip);
     }
 
+    final currentDisplayModel = _localModel ??
+        (_isOfficialMode ? chatState.officialModel : widget.activeConfig?.model);
+
     return Align(
       alignment: Alignment.centerLeft,
       child: PopupMenuButton<String>(
@@ -567,7 +694,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
         itemBuilder: (ctx) {
           final theme = Theme.of(ctx);
           return _models.map((m) {
-            final isSelected = m.id == displayModel;
+            final isSelected = m.id == currentDisplayModel;
             return PopupMenuItem<String>(
               value: m.id,
               height: 40,
@@ -609,6 +736,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
         'deepseek' => 'DeepSeek',
         'openai' => 'OpenAI',
         'anthropic' => 'Anthropic',
+        'google' => 'Google',
         _ => provider,
       };
 }
@@ -875,6 +1003,9 @@ class _MessageList extends StatelessWidget {
     required this.scrollController,
     required this.onUserAction,
     required this.onAssistantAction,
+    this.lastUsageTotalTokens,
+    this.pendingInterrupt,
+    this.isResuming = false,
   });
 
   final List<ChatMessage> messages;
@@ -882,19 +1013,69 @@ class _MessageList extends StatelessWidget {
   final Future<void> Function(ChatMessage, _UserMessageAction) onUserAction;
   final Future<void> Function(ChatMessage, _AssistantMessageAction)
       onAssistantAction;
+  final int? lastUsageTotalTokens;
+  final InterruptData? pendingInterrupt;
+  final bool isResuming;
 
   @override
   Widget build(BuildContext context) {
+    // Extra items: messages + optional interrupt card + optional resuming indicator
+    final interruptCard = pendingInterrupt;
+    final extraCount = (interruptCard != null ? 1 : 0) + (isResuming ? 1 : 0);
+    final totalCount = messages.length + extraCount;
+
     return ListView.builder(
       controller: scrollController,
       padding: const EdgeInsets.fromLTRB(16, 60, 16, 12),
-      itemCount: messages.length,
+      itemCount: totalCount,
       itemBuilder: (context, index) {
-        final message = messages[index];
-        return _MessageBubble(
-          message: message,
-          onUserAction: onUserAction,
-          onAssistantAction: onAssistantAction,
+        if (index < messages.length) {
+          final message = messages[index];
+          final isLastAssistant = index == messages.length - 1 &&
+              message.isAssistant &&
+              !message.isStreaming &&
+              interruptCard == null &&
+              !isResuming;
+          return _MessageBubble(
+            message: message,
+            onUserAction: onUserAction,
+            onAssistantAction: onAssistantAction,
+            tokenCount: isLastAssistant ? lastUsageTotalTokens : null,
+          );
+        }
+
+        final offsetIndex = index - messages.length;
+
+        // Interrupt card comes first
+        if (interruptCard != null && offsetIndex == 0) {
+          return interruptCard.isToolAuthorization
+              ? ToolAuthCard(interrupt: interruptCard)
+              : ClarificationForm(interrupt: interruptCard);
+        }
+
+        // Resuming indicator (shown while awaiting resume response)
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  AppLocalizations.of(context)!.interruptResuming,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
+          ),
         );
       },
     );
@@ -906,12 +1087,14 @@ class _MessageBubble extends StatelessWidget {
     required this.message,
     required this.onUserAction,
     required this.onAssistantAction,
+    this.tokenCount,
   });
 
   final ChatMessage message;
   final Future<void> Function(ChatMessage, _UserMessageAction) onUserAction;
   final Future<void> Function(ChatMessage, _AssistantMessageAction)
       onAssistantAction;
+  final int? tokenCount;
 
   @override
   Widget build(BuildContext context) {
@@ -938,88 +1121,150 @@ class _MessageBubble extends StatelessWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (message.toolCalls.isNotEmpty) ...[
-                  ...message.toolCalls.map(
-                    (tc) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: _ToolCallCard(toolCall: tc),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                ],
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: message.isStreaming && message.content.isEmpty
-                      ? _TypingIndicator(color: colorScheme.onSurfaceVariant)
-                      : MarkdownBody(
-                          data: message.content,
-                          selectable: !message.isStreaming,
-                          styleSheet:
-                              MarkdownStyleSheet.fromTheme(theme).copyWith(
-                            p: theme.textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurface,
-                              height: 1.5,
-                            ),
-                            code: theme.textTheme.bodySmall?.copyWith(
-                              fontFamily: 'monospace',
-                              color: colorScheme.primary,
-                              backgroundColor: Colors.transparent,
-                            ),
-                            codeblockDecoration: BoxDecoration(
-                              color: colorScheme.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            codeblockPadding: const EdgeInsets.all(12),
-                            blockquoteDecoration: BoxDecoration(
-                              border: Border(
-                                left: BorderSide(
-                                  color: colorScheme.primary,
-                                  width: 3,
-                                ),
-                              ),
-                            ),
-                            blockquotePadding: const EdgeInsets.only(
-                                left: 12, top: 4, bottom: 4),
-                            h1: theme.textTheme.titleLarge?.copyWith(
-                              color: colorScheme.onSurface,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            h2: theme.textTheme.titleMedium?.copyWith(
-                              color: colorScheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            h3: theme.textTheme.titleSmall?.copyWith(
-                              color: colorScheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            listBullet: theme.textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurface,
-                            ),
-                            tableBody: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurface,
-                            ),
-                            tableHead: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            tableBorder: TableBorder.all(
-                              color: colorScheme.outlineVariant,
-                              width: 1,
-                            ),
-                          ),
-                        ),
-                ),
+                ..._buildInterleavedContent(context, message, theme, colorScheme),
                 const SizedBox(height: 4),
                 _MessageActionButton(
                   isStreaming: message.isStreaming,
                   onAssistantSelected: (action) =>
                       onAssistantAction(message, action),
+                  tokenCount: tokenCount,
                 ),
               ],
             ),
       ),
     );
   }
+}
+
+/// Builds an interleaved list of text segments and tool-call cards, ordered by
+/// the real execution timeline.  Each [ToolCallItem.textOffset] records how
+/// many characters of text the agent had produced *before* invoking that tool.
+/// We split the full text at those offsets so the cards appear inline.
+List<Widget> _buildInterleavedContent(
+  BuildContext context,
+  ChatMessage message,
+  ThemeData theme,
+  ColorScheme colorScheme,
+) {
+  // Streaming with no content yet → show typing indicator.
+  if (message.isStreaming && message.content.isEmpty && message.toolCalls.isEmpty) {
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: _TypingIndicator(color: colorScheme.onSurfaceVariant),
+      ),
+    ];
+  }
+
+  // No tool calls → render a single markdown block (fast path).
+  if (message.toolCalls.isEmpty) {
+    return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: _buildMarkdown(message.content, message.isStreaming, theme, colorScheme),
+      ),
+    ];
+  }
+
+  // Sort tool calls by textOffset to respect execution order.
+  final sortedCalls = [...message.toolCalls]
+    ..sort((a, b) => a.textOffset.compareTo(b.textOffset));
+
+  final widgets = <Widget>[];
+  int cursor = 0;
+
+  for (final tc in sortedCalls) {
+    // Text segment before this tool call.
+    final offset = tc.textOffset.clamp(0, message.content.length);
+    if (offset > cursor) {
+      final segment = message.content.substring(cursor, offset);
+      if (segment.trim().isNotEmpty) {
+        widgets.add(Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: _buildMarkdown(segment, false, theme, colorScheme),
+        ));
+      }
+      cursor = offset;
+    }
+    // Tool call card.
+    widgets.add(Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: _ToolCallCard(toolCall: tc),
+    ));
+  }
+
+  // Remaining text after the last tool call.
+  if (cursor < message.content.length) {
+    final remaining = message.content.substring(cursor);
+    if (remaining.trim().isNotEmpty) {
+      widgets.add(Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: _buildMarkdown(remaining, message.isStreaming, theme, colorScheme),
+      ));
+    }
+  }
+
+  return widgets;
+}
+
+Widget _buildMarkdown(
+  String data,
+  bool isStreaming,
+  ThemeData theme,
+  ColorScheme colorScheme,
+) {
+  return MarkdownBody(
+    data: data,
+    selectable: !isStreaming,
+    styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+      p: theme.textTheme.bodyMedium?.copyWith(
+        color: colorScheme.onSurface,
+        height: 1.5,
+      ),
+      code: theme.textTheme.bodySmall?.copyWith(
+        fontFamily: 'monospace',
+        color: colorScheme.primary,
+        backgroundColor: Colors.transparent,
+      ),
+      codeblockDecoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      codeblockPadding: const EdgeInsets.all(12),
+      blockquoteDecoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: colorScheme.primary, width: 3),
+        ),
+      ),
+      blockquotePadding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
+      h1: theme.textTheme.titleLarge?.copyWith(
+        color: colorScheme.onSurface,
+        fontWeight: FontWeight.w700,
+      ),
+      h2: theme.textTheme.titleMedium?.copyWith(
+        color: colorScheme.onSurface,
+        fontWeight: FontWeight.w600,
+      ),
+      h3: theme.textTheme.titleSmall?.copyWith(
+        color: colorScheme.onSurface,
+        fontWeight: FontWeight.w600,
+      ),
+      listBullet: theme.textTheme.bodyMedium?.copyWith(
+        color: colorScheme.onSurface,
+      ),
+      tableBody: theme.textTheme.bodySmall?.copyWith(
+        color: colorScheme.onSurface,
+      ),
+      tableHead: theme.textTheme.bodySmall?.copyWith(
+        color: colorScheme.onSurface,
+        fontWeight: FontWeight.w600,
+      ),
+      tableBorder: TableBorder.all(
+        color: colorScheme.outlineVariant,
+        width: 1,
+      ),
+    ),
+  );
 }
 
 class _UserMessageSurface extends StatelessWidget {
@@ -1080,7 +1325,18 @@ class _UserMessageSurface extends StatelessWidget {
           onTap: () => _showMenu(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Text(message.content, style: textStyle),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (message.attachments.isNotEmpty) ...[
+                  _AttachmentBubbleGrid(attachments: message.attachments),
+                  if (message.content.isNotEmpty) const SizedBox(height: 8),
+                ],
+                if (message.content.isNotEmpty)
+                  Text(message.content, style: textStyle),
+              ],
+            ),
           ),
         ),
       ),
@@ -1101,53 +1357,104 @@ class _ToolCallCard extends StatefulWidget {
   State<_ToolCallCard> createState() => _ToolCallCardState();
 }
 
-class _MessageActionButton extends StatelessWidget {
+class _MessageActionButton extends StatefulWidget {
   const _MessageActionButton({
     required this.isStreaming,
     required this.onAssistantSelected,
+    this.tokenCount,
   });
 
   final bool isStreaming;
   final ValueChanged<_AssistantMessageAction> onAssistantSelected;
+  final int? tokenCount;
+
+  @override
+  State<_MessageActionButton> createState() => _MessageActionButtonState();
+}
+
+class _MessageActionButtonState extends State<_MessageActionButton> {
+  bool _copied = false;
+
+  Future<void> _quickCopy() async {
+    widget.onAssistantSelected(_AssistantMessageAction.copyPlainText);
+    setState(() => _copied = true);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (mounted) setState(() => _copied = false);
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
+    final iconColor = colorScheme.onSurfaceVariant;
 
-    return PopupMenuButton<Object>(
-      tooltip: l10n.chatMessageActions,
-      color: colorScheme.surfaceContainerHigh,
-      onSelected: (value) {
-        if (value is _AssistantMessageAction) {
-          onAssistantSelected(value);
-        }
-      },
-      itemBuilder: (context) {
-        return [
-          PopupMenuItem<_AssistantMessageAction>(
-            value: _AssistantMessageAction.copyPlainText,
-            child: Text(l10n.chatMessageCopyPlainText),
+    if (widget.isStreaming) return const SizedBox.shrink();
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Quick copy button
+        IconButton(
+          icon: Icon(
+            _copied ? Icons.check_rounded : Icons.copy_rounded,
+            size: 15,
+            color: _copied ? colorScheme.primary : iconColor,
           ),
-          PopupMenuItem<_AssistantMessageAction>(
-            value: _AssistantMessageAction.copyMarkdown,
-            child: Text(l10n.chatMessageCopyMarkdown),
-          ),
-          if (!isStreaming)
-            PopupMenuItem<_AssistantMessageAction>(
-              value: _AssistantMessageAction.regenerate,
-              child: Text(l10n.chatMessageRegenerate),
-            ),
-        ];
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        child: Icon(
-          Icons.more_horiz_rounded,
-          size: 18,
-          color: colorScheme.onSurfaceVariant,
+          tooltip: l10n.chatMessageCopyPlainText,
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.all(4),
+          constraints: const BoxConstraints(),
+          onPressed: _quickCopy,
         ),
-      ),
+        const SizedBox(width: 2),
+        // Regenerate button
+        IconButton(
+          icon: Icon(Icons.refresh_rounded, size: 15, color: iconColor),
+          tooltip: l10n.chatMessageRegenerate,
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.all(4),
+          constraints: const BoxConstraints(),
+          onPressed: () =>
+              widget.onAssistantSelected(_AssistantMessageAction.regenerate),
+        ),
+        const SizedBox(width: 2),
+        // More (copy markdown, etc.)
+        PopupMenuButton<_AssistantMessageAction>(
+          tooltip: l10n.chatMessageActions,
+          color: colorScheme.surfaceContainerHigh,
+          onSelected: widget.onAssistantSelected,
+          itemBuilder: (context) => [
+            PopupMenuItem<_AssistantMessageAction>(
+              value: _AssistantMessageAction.copyPlainText,
+              child: Text(l10n.chatMessageCopyPlainText),
+            ),
+            PopupMenuItem<_AssistantMessageAction>(
+              value: _AssistantMessageAction.copyMarkdown,
+              child: Text(l10n.chatMessageCopyMarkdown),
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            child: Icon(
+              Icons.more_horiz_rounded,
+              size: 15,
+              color: iconColor,
+            ),
+          ),
+        ),
+        if (widget.tokenCount != null) ...
+          [
+            const SizedBox(width: 6),
+            Text(
+              '${widget.tokenCount} tokens',
+              style: TextStyle(
+                fontSize: 10,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                letterSpacing: 0.2,
+              ),
+            ),
+          ],
+      ],
     );
   }
 }
@@ -1389,6 +1696,10 @@ class _InputBar extends StatelessWidget {
     required this.isEditing,
     required this.onCancelEdit,
     required this.l10n,
+    required this.canAttach,
+    required this.pendingAttachments,
+    required this.onPickAttachments,
+    required this.onRemoveAttachment,
   });
 
   final TextEditingController controller;
@@ -1400,6 +1711,10 @@ class _InputBar extends StatelessWidget {
   final bool isEditing;
   final VoidCallback onCancelEdit;
   final AppLocalizations l10n;
+  final bool canAttach;
+  final List<ChatAttachment> pendingAttachments;
+  final VoidCallback onPickAttachments;
+  final ValueChanged<ChatAttachment> onRemoveAttachment;
 
   @override
   Widget build(BuildContext context) {
@@ -1450,9 +1765,26 @@ class _InputBar extends StatelessWidget {
                   ],
                 ),
               ),
+            // Attachment preview strip
+            if (pendingAttachments.isNotEmpty) ...[
+              _AttachmentPreviewStrip(
+                attachments: pendingAttachments,
+                onRemove: onRemoveAttachment,
+              ),
+              const SizedBox(height: 6),
+            ],
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                if (canAttach)
+                  IconButton(
+                    icon: const Icon(Icons.attach_file_rounded),
+                    onPressed: isDisabled || isSending ? null : onPickAttachments,
+                    iconSize: 22,
+                    tooltip: l10n.attachmentPickerTitle,
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  ),
                 Expanded(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 120),
@@ -1510,8 +1842,383 @@ class _InputBar extends StatelessWidget {
   }
 }
 
-String _markdownToPlainText(String markdown) {
-  var text = markdown;
+// ---------------------------------------------------------------------------
+// Attachment preview strip (input bar, pre-send)
+// ---------------------------------------------------------------------------
+
+class _AttachmentPreviewStrip extends StatelessWidget {
+  const _AttachmentPreviewStrip({
+    required this.attachments,
+    required this.onRemove,
+  });
+
+  final List<ChatAttachment> attachments;
+  final ValueChanged<ChatAttachment> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 64,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        itemCount: attachments.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 6),
+        itemBuilder: (_, i) {
+          final a = attachments[i];
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              _AttachmentThumb(attachment: a, size: 56),
+              Positioned(
+                top: -4,
+                right: -4,
+                child: GestureDetector(
+                  onTap: () => onRemove(a),
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: colorScheme.error,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.close, size: 12, color: colorScheme.onError),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Attachment bubble grid (user message, post-send)
+// ---------------------------------------------------------------------------
+
+class _AttachmentBubbleGrid extends StatelessWidget {
+  const _AttachmentBubbleGrid({required this.attachments});
+
+  final List<ChatAttachment> attachments;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: attachments.map((a) => _AttachmentThumb(attachment: a, size: 80)).toList(),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Reusable attachment thumbnail (image preview or file chip)
+// ---------------------------------------------------------------------------
+
+class _AttachmentThumb extends StatelessWidget {
+  const _AttachmentThumb({required this.attachment, required this.size});
+
+  final ChatAttachment attachment;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    if (attachment.type == AttachmentType.image &&
+        attachment.filePath.isNotEmpty) {
+      final file = File(attachment.filePath);
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: file.existsSync()
+              ? Image.file(file, fit: BoxFit.cover)
+              : Container(
+                  color: colorScheme.surfaceContainerHigh,
+                  child: Icon(Icons.image_rounded,
+                      color: colorScheme.onSurfaceVariant),
+                ),
+        ),
+      );
+    }
+
+    // Non-image attachment chip
+    final icon = switch (attachment.type) {
+      AttachmentType.document => Icons.description_rounded,
+      AttachmentType.audio => Icons.audiotrack_rounded,
+      AttachmentType.video => Icons.videocam_rounded,
+      _ => Icons.attach_file_rounded,
+    };
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: size * 0.35, color: colorScheme.onSurfaceVariant),
+          if (attachment.fileName != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Text(
+                attachment.fileName!,
+                style: Theme.of(context)
+                    .textTheme
+                    .labelSmall
+                    ?.copyWith(fontSize: 9),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Attachment picker sheet (modal bottom sheet)
+// ---------------------------------------------------------------------------
+
+class _AttachmentPickerSheet extends StatelessWidget {
+  const _AttachmentPickerSheet({
+    required this.l10n,
+    required this.onPicked,
+  });
+
+  final AppLocalizations l10n;
+  final ValueChanged<List<ChatAttachment>> onPicked;
+
+  static const int _maxFileSizeBytes = 20 * 1024 * 1024; // 20 MB
+
+  String _id() => DateTime.now().microsecondsSinceEpoch.toString();
+
+  Future<void> _pickImages(BuildContext context) async {
+    final picker = ImagePicker();
+    final images = await picker.pickMultiImage(
+      imageQuality: 80,
+      maxWidth: 1920,
+      maxHeight: 1920,
+    );
+    final result = <ChatAttachment>[];
+    for (final img in images) {
+      final bytes = await img.readAsBytes();
+      if (bytes.length > _maxFileSizeBytes) continue;
+      final mimeType =
+          img.mimeType ?? lookupMimeType(img.name) ?? 'image/jpeg';
+      result.add(ChatAttachment(
+        id: _id(),
+        type: AttachmentType.image,
+        filePath: img.path,
+        mimeType: mimeType,
+        fileSize: bytes.length,
+        fileName: img.name,
+        bytes: bytes,
+      ));
+    }
+    if (result.isNotEmpty) onPicked(result);
+  }
+
+  Future<void> _pickCamera(BuildContext context) async {
+    final picker = ImagePicker();
+    final img = await picker.pickImage(
+      source: ImageSource.camera,
+      imageQuality: 80,
+      maxWidth: 1920,
+      maxHeight: 1920,
+    );
+    if (img == null) return;
+    final bytes = await img.readAsBytes();
+    if (bytes.length > _maxFileSizeBytes) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.attachmentSizeExceeded)),
+        );
+      }
+      return;
+    }
+    final mimeType = img.mimeType ?? lookupMimeType(img.name) ?? 'image/jpeg';
+    onPicked([
+      ChatAttachment(
+        id: _id(),
+        type: AttachmentType.image,
+        filePath: img.path,
+        mimeType: mimeType,
+        fileSize: bytes.length,
+        fileName: img.name,
+        bytes: bytes,
+      ),
+    ]);
+  }
+
+  Future<void> _pickDocuments(BuildContext context) async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf', 'doc', 'docx', 'txt', 'md', 'csv', 'xls', 'xlsx'],
+      withData: true,
+      allowMultiple: true,
+    );
+    if (result == null) return;
+    final files = result.files
+        .where((f) => f.bytes != null && f.bytes!.length <= _maxFileSizeBytes)
+        .toList();
+    if (result.files.length != files.length && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.attachmentSizeExceeded)),
+      );
+    }
+    final attachments = files.map((f) {
+      final mime = lookupMimeType(f.name) ?? 'application/octet-stream';
+      return ChatAttachment(
+        id: _id(),
+        type: AttachmentType.document,
+        filePath: f.path ?? '',
+        mimeType: mime,
+        fileSize: f.size,
+        fileName: f.name,
+        bytes: f.bytes,
+      );
+    }).toList();
+    if (attachments.isNotEmpty) onPicked(attachments);
+  }
+
+  Future<void> _pickAudio(BuildContext context) async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.audio,
+      withData: true,
+      allowMultiple: false,
+    );
+    if (result == null || result.files.isEmpty) return;
+    final f = result.files.first;
+    if (f.bytes == null || f.bytes!.length > _maxFileSizeBytes) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.attachmentSizeExceeded)),
+        );
+      }
+      return;
+    }
+    final mime = lookupMimeType(f.name) ?? 'audio/mpeg';
+    onPicked([
+      ChatAttachment(
+        id: _id(),
+        type: AttachmentType.audio,
+        filePath: f.path ?? '',
+        mimeType: mime,
+        fileSize: f.size,
+        fileName: f.name,
+        bytes: f.bytes,
+      ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.attachmentPickerTitle,
+              style:
+                  theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _PickerOption(
+                  icon: Icons.photo_library_rounded,
+                  label: l10n.attachmentPickerImage,
+                  color: colorScheme.primary,
+                  onTap: () => _pickImages(context),
+                ),
+                _PickerOption(
+                  icon: Icons.camera_alt_rounded,
+                  label: l10n.attachmentPickerCamera,
+                  color: colorScheme.secondary,
+                  onTap: () => _pickCamera(context),
+                ),
+                _PickerOption(
+                  icon: Icons.description_rounded,
+                  label: l10n.attachmentPickerDocument,
+                  color: colorScheme.tertiary,
+                  onTap: () => _pickDocuments(context),
+                ),
+                _PickerOption(
+                  icon: Icons.audiotrack_rounded,
+                  label: l10n.attachmentPickerAudio,
+                  color: const Color(0xFF9C27B0),
+                  onTap: () => _pickAudio(context),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PickerOption extends StatelessWidget {
+  const _PickerOption({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: color.withAlpha(24),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 28, color: color),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _markdownToPlainText(String markdown) {  var text = markdown;
 
   text = text.replaceAllMapped(
     RegExp(r'```[a-zA-Z0-9_-]*\n([\s\S]*?)```'),

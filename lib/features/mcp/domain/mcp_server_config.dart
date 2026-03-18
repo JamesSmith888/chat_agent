@@ -10,6 +10,7 @@ class McpServerConfig with _$McpServerConfig {
     required String name,
     required String url,
     required bool enabled,
+    @Default(false) bool requiresAuth,
     required DateTime createdAt,
   }) = _McpServerConfig;
 

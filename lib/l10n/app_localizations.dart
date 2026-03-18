@@ -1139,7 +1139,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatApiConfigDefault.
   ///
   /// In zh, this message translates to:
-  /// **'官方默认'**
+  /// **'默认'**
   String get chatApiConfigDefault;
 
   /// No description provided for @apiconfigSelectProvider.
@@ -1201,6 +1201,336 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Agent Skills 是给 AI 预先设定的特有技能或工作流程。通俗地说，你可以把一些你经常让 AI 做的复杂任务写成一个「剧本」，之后只需要一句话触发，AI 就会按照剧本自动思考并一步步执行。'**
   String get skillsHelpContent;
+
+  /// No description provided for @attachmentPickerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加附件'**
+  String get attachmentPickerTitle;
+
+  /// No description provided for @attachmentPickerImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片'**
+  String get attachmentPickerImage;
+
+  /// No description provided for @attachmentPickerCamera.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍照'**
+  String get attachmentPickerCamera;
+
+  /// No description provided for @attachmentPickerDocument.
+  ///
+  /// In zh, this message translates to:
+  /// **'文档'**
+  String get attachmentPickerDocument;
+
+  /// No description provided for @attachmentPickerAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频'**
+  String get attachmentPickerAudio;
+
+  /// No description provided for @attachmentSizeExceeded.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件过大，已跳过（最大 20 MB）'**
+  String get attachmentSizeExceeded;
+
+  /// No description provided for @settingsAiConfig.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 配置'**
+  String get settingsAiConfig;
+
+  /// No description provided for @settingsAppearance.
+  ///
+  /// In zh, this message translates to:
+  /// **'外观'**
+  String get settingsAppearance;
+
+  /// No description provided for @settingsDangerZone.
+  ///
+  /// In zh, this message translates to:
+  /// **'危险区域'**
+  String get settingsDangerZone;
+
+  /// No description provided for @settingsPersonalization.
+  ///
+  /// In zh, this message translates to:
+  /// **'个性化'**
+  String get settingsPersonalization;
+
+  /// No description provided for @systemPromptTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义提示词'**
+  String get systemPromptTitle;
+
+  /// No description provided for @systemPromptManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义提示词'**
+  String get systemPromptManage;
+
+  /// No description provided for @systemPromptHelpTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'什么是自定义提示词？'**
+  String get systemPromptHelpTitle;
+
+  /// No description provided for @systemPromptHelpContent.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义提示词会在每次对话开始前自动注入，用于调整 AI 的回复风格、语气或设定特定角色。例如：请始终用简洁的中文回答，或你是一个专业的法律顾问。留空则使用默认行为。'**
+  String get systemPromptHelpContent;
+
+  /// No description provided for @systemPromptPageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义提示词'**
+  String get systemPromptPageTitle;
+
+  /// No description provided for @systemPromptHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如：请始终用简洁的中文回答，回复时使用 Markdown 格式...'**
+  String get systemPromptHint;
+
+  /// No description provided for @systemPromptPlaceholder.
+  ///
+  /// In zh, this message translates to:
+  /// **'未设置，使用默认行为'**
+  String get systemPromptPlaceholder;
+
+  /// No description provided for @systemPromptSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get systemPromptSave;
+
+  /// No description provided for @systemPromptClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除'**
+  String get systemPromptClear;
+
+  /// No description provided for @systemPromptSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存'**
+  String get systemPromptSaved;
+
+  /// No description provided for @systemPromptCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清除'**
+  String get systemPromptCleared;
+
+  /// No description provided for @systemPromptCharCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} / {max} 字符'**
+  String systemPromptCharCount(int count, int max);
+
+  /// No description provided for @onboardingWelcomeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'欢迎使用 AI 助手'**
+  String get onboardingWelcomeTitle;
+
+  /// No description provided for @onboardingAiDisclosureTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 内容说明'**
+  String get onboardingAiDisclosureTitle;
+
+  /// No description provided for @onboardingAiDisclosureBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'本应用通过第三方 AI 服务（如 DeepSeek、OpenAI 等）生成回复。AI 生成的内容可能不准确，请勿将其用于专业医疗、法律或金融决策。内容不代表开发者立场。'**
+  String get onboardingAiDisclosureBody;
+
+  /// No description provided for @onboardingAgeConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'我确认我已年满 18 周岁'**
+  String get onboardingAgeConfirm;
+
+  /// No description provided for @onboardingTermsPrefix.
+  ///
+  /// In zh, this message translates to:
+  /// **'我已阅读并同意'**
+  String get onboardingTermsPrefix;
+
+  /// No description provided for @onboardingPrivacyPolicy.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐私政策'**
+  String get onboardingPrivacyPolicy;
+
+  /// No description provided for @onboardingTermsAnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'和'**
+  String get onboardingTermsAnd;
+
+  /// No description provided for @onboardingTermsOfService.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务条款'**
+  String get onboardingTermsOfService;
+
+  /// No description provided for @onboardingGetStarted.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始使用'**
+  String get onboardingGetStarted;
+
+  /// No description provided for @settingsLegal.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐私与法律'**
+  String get settingsLegal;
+
+  /// No description provided for @settingsPrivacyPolicy.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐私政策'**
+  String get settingsPrivacyPolicy;
+
+  /// No description provided for @settingsTermsOfService.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务条款'**
+  String get settingsTermsOfService;
+
+  /// No description provided for @settingsDeleteAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除账号'**
+  String get settingsDeleteAccount;
+
+  /// No description provided for @settingsDeleteAccountConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除账号'**
+  String get settingsDeleteAccountConfirmTitle;
+
+  /// No description provided for @settingsDeleteAccountConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'此操作将永久删除你的账号及所有相关数据，且无法撤销。请输入密码以确认：'**
+  String get settingsDeleteAccountConfirmBody;
+
+  /// No description provided for @settingsDeleteAccountPasswordHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入密码'**
+  String get settingsDeleteAccountPasswordHint;
+
+  /// No description provided for @settingsDeleteAccountConfirmYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'永久删除'**
+  String get settingsDeleteAccountConfirmYes;
+
+  /// No description provided for @settingsDeleteAccountSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'账号已删除'**
+  String get settingsDeleteAccountSuccess;
+
+  /// No description provided for @interruptToolAuthTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作授权申请'**
+  String get interruptToolAuthTitle;
+
+  /// No description provided for @interruptApprove.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权'**
+  String get interruptApprove;
+
+  /// No description provided for @interruptDeny.
+  ///
+  /// In zh, this message translates to:
+  /// **'拒绝'**
+  String get interruptDeny;
+
+  /// No description provided for @interruptRiskHigh.
+  ///
+  /// In zh, this message translates to:
+  /// **'高风险'**
+  String get interruptRiskHigh;
+
+  /// No description provided for @interruptRiskMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'中风险'**
+  String get interruptRiskMedium;
+
+  /// No description provided for @interruptRiskLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'低风险'**
+  String get interruptRiskLow;
+
+  /// No description provided for @interruptClarificationTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要更多信息'**
+  String get interruptClarificationTitle;
+
+  /// No description provided for @interruptSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交'**
+  String get interruptSubmit;
+
+  /// No description provided for @interruptCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get interruptCancel;
+
+  /// No description provided for @interruptResuming.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在继续...'**
+  String get interruptResuming;
+
+  /// No description provided for @interruptCustomOptionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'或填写自定义内容'**
+  String get interruptCustomOptionHint;
+
+  /// No description provided for @interruptConfirmYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'是'**
+  String get interruptConfirmYes;
+
+  /// No description provided for @interruptConfirmNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'否'**
+  String get interruptConfirmNo;
+
+  /// No description provided for @mcpRequiresAuth.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要授权'**
+  String get mcpRequiresAuth;
+
+  /// No description provided for @mcpRequiresAuthHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用后，AI 调用此服务器的工具前会先请求用户授权'**
+  String get mcpRequiresAuthHint;
 }
 
 class _AppLocalizationsDelegate

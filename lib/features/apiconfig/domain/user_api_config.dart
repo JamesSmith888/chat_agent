@@ -14,6 +14,7 @@ class UserApiConfig with _$UserApiConfig {
     String? displayName,
     required bool active,
     required bool needsUpdate,
+    @Default(true) bool supportsVision,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) = _UserApiConfig;

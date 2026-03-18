@@ -272,7 +272,7 @@
       "provider": { "type": "String" }
     }
   },
-  "chatApiConfigDefault": "Official default",
+  "chatApiConfigDefault": "Default",
   "apiconfigSelectProvider": "Select provider",
   "apiconfigSelectModel": "Select a model",
   "apiconfigShowMore": "Show {count} more",
@@ -287,5 +287,72 @@
   "mcpHelpTitle": "What is MCP?",
   "mcpHelpContent": "MCP (Model Context Protocol) allows the AI to use external tools. For example, you can configure tools to read local files, search the web, or query databases, and the AI will automatically use them when needed to help you.",
   "skillsHelpTitle": "What are Agent Skills?",
-  "skillsHelpContent": "Agent Skills are predefined workflows or specific abilities for the AI. Think of them as scripts for complex tasks you often ask the AI to do. Once configured, you can trigger a skill with a single sentence, and the AI will automatically follow the script step by step."
+  "skillsHelpContent": "Agent Skills are predefined workflows or specific abilities for the AI. Think of them as scripts for complex tasks you often ask the AI to do. Once configured, you can trigger a skill with a single sentence, and the AI will automatically follow the script step by step.",
+
+  "attachmentPickerTitle": "Add attachment",
+  "attachmentPickerImage": "Photo",
+  "attachmentPickerCamera": "Camera",
+  "attachmentPickerDocument": "Document",
+  "attachmentPickerAudio": "Audio",
+  "attachmentSizeExceeded": "File too large, skipped (max 20 MB)",
+
+  "settingsAiConfig": "AI Configuration",
+  "settingsAppearance": "Appearance",
+  "settingsDangerZone": "Danger Zone",
+  "settingsPersonalization": "Personalization",
+  "systemPromptTitle": "Custom System Prompt",
+  "systemPromptManage": "Custom System Prompt",
+  "systemPromptHelpTitle": "What is a custom system prompt?",
+  "systemPromptHelpContent": "A custom system prompt is injected at the start of every conversation to shape the AI's tone, style, or persona. For example: \"Always reply concisely in English\" or \"You are a professional legal advisor\". Leave it blank to use the default behaviour.",
+  "systemPromptPageTitle": "Custom System Prompt",
+  "systemPromptHint": "e.g. Always reply concisely in English. Use Markdown formatting...",
+  "systemPromptPlaceholder": "Not set — using default behaviour",
+  "systemPromptSave": "Save",
+  "systemPromptClear": "Clear",
+  "systemPromptSaved": "Saved",
+  "systemPromptCleared": "Cleared",
+  "systemPromptCharCount": "{count} / {max} characters",
+  "@systemPromptCharCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
+
+  "onboardingWelcomeTitle": "Welcome to AI Assistant",
+  "onboardingAiDisclosureTitle": "About AI-Generated Content",
+  "onboardingAiDisclosureBody": "This app uses third-party AI services (e.g. DeepSeek, OpenAI) to generate responses. AI can make mistakes — do not rely on it for professional medical, legal, or financial decisions. Generated content does not represent the views of the developer.",
+  "onboardingAgeConfirm": "I confirm that I am 18 years of age or older",
+  "onboardingTermsPrefix": "I have read and agree to the ",
+  "onboardingPrivacyPolicy": "Privacy Policy",
+  "onboardingTermsAnd": " and ",
+  "onboardingTermsOfService": "Terms of Service",
+  "onboardingGetStarted": "Get Started",
+
+  "settingsLegal": "Privacy & Legal",
+  "settingsPrivacyPolicy": "Privacy Policy",
+  "settingsTermsOfService": "Terms of Service",
+  "settingsDeleteAccount": "Delete account",
+  "settingsDeleteAccountConfirmTitle": "Delete account",
+  "settingsDeleteAccountConfirmBody": "This will permanently delete your account and all associated data. This action cannot be undone. Enter your password to confirm:",
+  "settingsDeleteAccountPasswordHint": "Enter your password",
+  "settingsDeleteAccountConfirmYes": "Delete permanently",
+  "settingsDeleteAccountSuccess": "Account deleted",
+
+  "interruptToolAuthTitle": "Authorization Required",
+  "interruptApprove": "Approve",
+  "interruptDeny": "Deny",
+  "interruptRiskHigh": "High Risk",
+  "interruptRiskMedium": "Medium Risk",
+  "interruptRiskLow": "Low Risk",
+  "interruptClarificationTitle": "More Information Needed",
+  "interruptSubmit": "Submit",
+  "interruptCancel": "Cancel",
+  "interruptResuming": "Resuming...",
+  "interruptCustomOptionHint": "Or enter a custom value",
+  "interruptConfirmYes": "Yes",
+  "interruptConfirmNo": "No",
+
+  "mcpRequiresAuth": "Requires Auth",
+  "mcpRequiresAuthHint": "When enabled, the AI will request your approval before calling tools on this server"
 }

@@ -63,6 +63,7 @@ Map<String, dynamic> _messageToJson(ChatMessage m) => {
       'content': m.content,
       'createdAt': m.createdAt.toIso8601String(),
   'toolCalls': m.toolCalls.map(_toolCallToJson).toList(),
+  'attachments': m.attachments.map(_attachmentToJson).toList(),
     };
 
 Map<String, dynamic> _toolCallToJson(ToolCallItem item) => {
@@ -70,6 +71,7 @@ Map<String, dynamic> _toolCallToJson(ToolCallItem item) => {
   'toolName': item.toolName,
   'args': item.args,
   'result': item.result,
+  'textOffset': item.textOffset,
     };
 
 ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
@@ -80,6 +82,9 @@ ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
   toolCalls: ((json['toolCalls'] as List<dynamic>?) ?? const [])
       .map((item) => _toolCallFromJson(item as Map<String, dynamic>))
       .toList(),
+  attachments: ((json['attachments'] as List<dynamic>?) ?? const [])
+      .map((item) => _attachmentFromJson(item as Map<String, dynamic>))
+      .toList(),
     );
 
 ToolCallItem _toolCallFromJson(Map<String, dynamic> json) => ToolCallItem(
@@ -87,7 +92,28 @@ ToolCallItem _toolCallFromJson(Map<String, dynamic> json) => ToolCallItem(
   toolName: json['toolName'] as String,
   args: json['args'] as String,
   result: json['result'] as String?,
+  textOffset: (json['textOffset'] as int?) ?? 0,
     );
+
+/// Attachment metadata serialization — bytes are intentionally excluded.
+Map<String, dynamic> _attachmentToJson(ChatAttachment a) => {
+  'id': a.id,
+  'type': a.type.name,
+  'filePath': a.filePath,
+  'mimeType': a.mimeType,
+  'fileSize': a.fileSize,
+  'fileName': a.fileName,
+};
+
+ChatAttachment _attachmentFromJson(Map<String, dynamic> json) => ChatAttachment(
+  id: json['id'] as String,
+  type: AttachmentType.values.byName(json['type'] as String),
+  filePath: json['filePath'] as String,
+  mimeType: json['mimeType'] as String,
+  fileSize: json['fileSize'] as int,
+  fileName: json['fileName'] as String?,
+  // bytes intentionally not persisted
+);
 
 // ---------------------------------------------------------------------------
 // Repository

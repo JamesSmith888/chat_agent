@@ -10,7 +10,12 @@ _$ModelInfoImpl _$$ModelInfoImplFromJson(Map<String, dynamic> json) =>
     _$ModelInfoImpl(
       id: json['id'] as String,
       displayName: json['name'] as String,
+      supportsVision: json['supportsVision'] as bool? ?? true,
     );
 
 Map<String, dynamic> _$$ModelInfoImplToJson(_$ModelInfoImpl instance) =>
-    <String, dynamic>{'id': instance.id, 'name': instance.displayName};
+    <String, dynamic>{
+      'id': instance.id,
+      'name': instance.displayName,
+      'supportsVision': instance.supportsVision,
+    };

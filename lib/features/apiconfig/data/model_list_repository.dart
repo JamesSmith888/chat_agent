@@ -10,7 +10,9 @@ class ModelListRepository {
   final Dio _agentDio;
 
   /// Fetches the available models for the given [provider].
-  /// [apiKey] is optional — when null the server uses the user's stored active config.
+  /// Pass [provider] = `'platform'` to list the server's own configured models
+  /// (no [apiKey] required — the server uses its own key).
+  /// [apiKey] is optional for other providers — when null the server uses the user's stored active config.
   /// [baseUrl] is required for the `custom` provider.
   ///
   /// Returns a list of [ModelInfo] on success, or throws on network / auth error.

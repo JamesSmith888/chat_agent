@@ -100,6 +100,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
   late String _provider;
   String? _selectedModel;
   String? _existingModel; // auto-selected when models load in edit mode
+  ModelInfo? _selectedModelInfo; // full info for supportsVision tracking
   bool _saving = false;
   bool _obscureKey = true;
   bool _isKeyEditable = true; // false in edit mode until user taps the edit icon
@@ -339,7 +340,10 @@ class _SavePageState extends ConsumerState<_SavePage> {
                   _ModelGrid(
                     models: models,
                     selectedModel: _selectedModel,
-                    onChanged: (m) => setState(() => _selectedModel = m),
+                    onChanged: (m) => setState(() {
+                      _selectedModel = m?.id;
+                      _selectedModelInfo = m;
+                    }),
                   ),
                 ],
               ],
@@ -385,7 +389,11 @@ class _SavePageState extends ConsumerState<_SavePage> {
       if (ms is ModelListLoaded) {
         if (_existingModel != null &&
             ms.models.any((m) => m.id == _existingModel)) {
-          setState(() => _selectedModel = _existingModel);
+          final match = ms.models.firstWhere((m) => m.id == _existingModel);
+          setState(() {
+            _selectedModel = _existingModel;
+            _selectedModelInfo = match;
+          });
         }
         _refreshedTimer = Timer(const Duration(seconds: 3), () {
           if (mounted) setState(() => _refreshedModels = false);
@@ -409,6 +417,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
       apiKey: (rawKey == null || rawKey.isEmpty) ? null : rawKey,
       model: _selectedModel!,
       baseUrl: _baseUrlCtrl.text.trim().isEmpty ? null : _baseUrlCtrl.text.trim(),
+      supportsVision: _selectedModelInfo?.supportsVision ?? true,
     );
     if (mounted) {
       setState(() => _saving = false);
@@ -435,6 +444,7 @@ class _ProviderDisplay extends StatelessWidget {
       'deepseek' => 'DeepSeek',
       'openai' => 'OpenAI',
       'anthropic' => 'Anthropic',
+      'google' => 'Google',
       'custom' => 'Custom',
       _ => provider,
     };
@@ -486,6 +496,7 @@ const _kProviderList = [
   ('deepseek', 'DeepSeek'),
   ('openai', 'OpenAI'),
   ('anthropic', 'Anthropic'),
+  ('google', 'Google'),
   ('custom', 'Custom'),
 ];
 
@@ -493,6 +504,7 @@ Color _providerColor(String provider) => switch (provider) {
       'deepseek' => const Color(0xFF4A90E2),
       'openai' => const Color(0xFF10A37F),
       'anthropic' => const Color(0xFFD97706),
+      'google' => const Color(0xFF4285F4),
       _ => const Color(0xFF6B7280),
     };
 
@@ -630,7 +642,7 @@ class _ModelGrid extends StatefulWidget {
 
   final List<ModelInfo> models;
   final String? selectedModel;
-  final ValueChanged<String?> onChanged;
+  final ValueChanged<ModelInfo?> onChanged;
 
   @override
   State<_ModelGrid> createState() => _ModelGridState();
@@ -660,7 +672,7 @@ class _ModelGridState extends State<_ModelGrid> {
             return FilterChip(
               label: Text(m.displayName),
               selected: isSelected,
-              onSelected: (_) => widget.onChanged(m.id),
+              onSelected: (_) => widget.onChanged(m),
               showCheckmark: false,
               selectedColor: colorScheme.primaryContainer,
               labelStyle: TextStyle(
@@ -960,6 +972,7 @@ class _ConfigCard extends ConsumerWidget {
         'deepseek' => 'DeepSeek',
         'openai' => 'OpenAI',
         'anthropic' => 'Anthropic',
+        'google' => 'Google',
         'custom' => 'Custom',
         _ => provider,
       };

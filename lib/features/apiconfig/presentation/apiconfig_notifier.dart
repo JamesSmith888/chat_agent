@@ -100,6 +100,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
     required String model,
     String? baseUrl,
     String? displayName,
+    bool supportsVision = true,
   }) async {
     try {
       await _repo.save(
@@ -108,6 +109,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
         model: model,
         baseUrl: baseUrl,
         displayName: displayName,
+        supportsVision: supportsVision,
       );
       // Reload to get the updated list (other configs now deactivated).
       final configs = await _repo.list();

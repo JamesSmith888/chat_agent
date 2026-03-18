@@ -42,6 +42,16 @@ class AuthRepository {
     await _storage.delete(key: AppConstants.emailKey);
   }
 
+  /// Permanently deletes the authenticated user's account.
+  /// Requires [password] confirmation. On success, clears all local tokens.
+  Future<void> deleteAccount(String password) async {
+    await _dio.post(
+      '${AppConstants.apiPrefix}/auth/delete-account',
+      data: {'password': password},
+    );
+    await logout();
+  }
+
   Future<bool> hasValidToken() async {
     final token = await _storage.read(key: AppConstants.accessTokenKey);
     return token != null && token.isNotEmpty;

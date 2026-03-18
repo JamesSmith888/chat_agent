@@ -35,7 +35,7 @@ Flutter（移动端）
 
 - 所有对外 API 使用 JSON over HTTPS
 - 实时聊天流式响应使用 **SSE**（Server-Sent Events），`POST /api/v1/chat/stream`（Flutter → Python）
-- SSE 事件格式（每条 `data:` 为一行 JSON）：`{"type":"text","content":"<delta>"}`、`{"type":"tool_call","tool_name":"...","tool_call_id":"...","args":"..."}`、`{"type":"tool_result","tool_call_id":"...","result":"..."}`、`{"type":"error","message":"..."}`，结束符 `[DONE]`；Flutter 据此渲染文本与工具调用卡片（默认折叠）
+- SSE 事件格式（每条 `data:` 为一行 JSON）：`{"type":"text","content":"<delta>"}`、`{"type":"tool_call","tool_name":"...","tool_call_id":"...","args":"..."}`、`{"type":"tool_result","tool_call_id":"...","result":"..."}`、`{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23}`（token 用量统计）、`{"type":"warning","message":"..."}`（非致命警告，如附件被剥离）、`{"type":"error","message":"..."}`，结束符 `[DONE]`；Flutter 据此渲染文本与工具调用卡片（默认折叠）；收到 `warning` 事件时以 Snackbar 展示提示，收到 `error` 后关闭流
 - Python 调用 Java 内部 REST 接口验证 JWT、保存消息、加载历史记录
 - 认证：JWT 由 Java 签发；**已登录用户** 每次聊天请求携带 JWT，Python 转发给 Java 验证；**匿名用户** 不携带 JWT，Python 直接以 `user_id="anonymous"` 处理，不经过 Java
 
@@ -66,6 +66,7 @@ Flutter（移动端）
 | UUID 生成 | `uuid`，用于生成设备唯一标识符 |
 | 包信息 | `package_info_plus`，用于读取当前应用版本号 |
 | URL 跳转 | `url_launcher`，用于在外部浏览器打开更新链接 |
+| 附件选择 | `image_picker ^1.1.2`（图片/相机）、`file_picker ^8.1.2`（文档/音频）、`mime ^2.0.0`（MIME 类型推断）|
 
 ---
 
@@ -91,14 +92,14 @@ chat_agent/
 │   │   ├── locale/
 │   │   │   └── locale_provider.dart     # LocaleNotifier，持久化到 SecureStorage
 │   │   ├── router/
-│   │   │   └── app_router.dart          # GoRouter 配置，默认 / 不强制登录
+│   │   │   └── app_router.dart          # GoRouter 配置；首次启动重定向至 /onboarding（age gate + AI disclosure）；完成后按登录状态路由
 │   │   └── theme/
 │   │       ├── app_theme.dart           # 亮/暗 ThemeData（Material3）
 │   │       └── theme_provider.dart      # ThemeNotifier，持久化到 SecureStorage
 │   ├── features/
 │   │   ├── auth/
 │   │   │   ├── data/
-│   │   │   │   └── auth_repository.dart          # Dio HTTP 调用 + token / 用户信息存储（SecureStorage）；含全局 authHasTokenProvider
+│   │   │   │   └── auth_repository.dart          # Dio HTTP 调用 + token / 用户信息存储（SecureStorage）；含 login/register/logout/deleteAccount；含全局 authHasTokenProvider
 │   │   │   ├── domain/
 │   │   │   │   ├── user_model.dart               # freezed 用户模型
 │   │   │   │   └── auth_response.dart            # freezed 认证响应模型
@@ -110,16 +111,20 @@ chat_agent/
 │   │   │           └── register_page.dart         # 注册页面（中文，使用 l10n）
 │   │   ├── chat/
 │   │   │   ├── data/
-│   │   │   │   ├── chat_repository.dart          # SSE 流式请求封装，返回 Stream<ChatStreamEvent>（TextDeltaEvent/ToolCallEvent/ToolResultEvent/ErrorEvent）
+│   │   │   │   ├── chat_repository.dart          # SSE 流式请求封装，返回 Stream<ChatStreamEvent>（TextDeltaEvent/ToolCallEvent/ToolResultEvent/WarnEvent/UsageEvent/InterruptEvent/ErrorEvent）；含 streamChat(threadId,...) + resumeChat(threadId, response)
 │   │   │   │   ├── conversation_repository.dart  # 本地对话历史持久化（SharedPreferences）；含 Conversation 模型，持久化工具调用条目
 │   │   │   │   └── quota_repository.dart         # 匿名额度服务端 API 封装（get / increment / transfer）
 │   │   │   ├── domain/
-│   │   │   │   └── chat_message.dart              # ChatMessage（role/content/streaming/toolCalls）、ToolCallItem（工具调用条目）
+│   │   │   │   └── chat_message.dart              # ChatMessage（role/content/streaming/toolCalls/attachments）、ToolCallItem（工具调用条目）、ChatAttachment（附件）、AttachmentType
+│   │   │   └── attachment.dart                # ChatAttachment + AttachmentType（由 chat_message.dart re-export）
 │   │   │   └── presentation/
-│   │   │       ├── chat_notifier.dart             # ChatNotifier + ChatState（多会话、匿名计数服务端同步、历史持久化、工具调用事件累积、历史消息编辑后重发 / assistant 重新生成）
+│   │   │       ├── chat_notifier.dart             # ChatNotifier + ChatState（多会话、匿名计数服务端同步、历史持久化、工具调用事件累积、历史消息编辑后重发 / assistant 重新生成、附件编码传输、WarnEvent 处理）；含 InterruptData 类 + pendingInterrupt/isResuming 状态 + isInputBlocked getter + respondToInterrupt()/cancelInterrupt()；使用 UUID v4 生成新对话 thread_id
+│   │   │       ├── widgets/
+│   │   │       │   ├── tool_auth_card.dart         # 工具授权卡片（内联）：显示工具名、风险等级徽章（高/中/低）、描述；授权/拒绝按钮；interrupt_type=tool_authorization
+│   │   │       │   └── clarification_form.dart    # 动态澄清表单（内联）：single_select/multi_select/text/confirm 字段类型；使用 RadioGroup<String>；提交/取消按钮；interrupt_type=clarification
 │   │   │       └── pages/
-│   │   │           └── chat_page.dart             # 聊天主页（Drawer 历史、匿名额度 Banner、消息气泡 + 流式打字 + 工具调用卡片默认折叠；消息菜单支持复制 / 编辑 / 重新生成）；左上角 _ModelSelectorBadge：已登录且配置自有 API Key 时展示厂商+模型胶囊，点击展开模型下拉列表，选择后通过 apiConfigNotifierProvider.notifier.save() 乐观更新并持久化，同步刷新 ApiConfig 设置页选中状态
-│   │   ├── agent/                                 # Agent 控制面板、工具授权（待实现）
+│   │   │           └── chat_page.dart             # 聊天主页（Drawer 历史、匿名额度 Banner、消息气泡 + 流式打字 + 工具调用卡片默认折叠；消息菜单支持复制 / 编辑 / 重新生成；附件按钮在 supportsVision=true 时可见；warning Snackbar）；待中断时在消息列表末尾内联渲染 ToolAuthCard 或 ClarificationForm；输入框在中断/发送/恢复期间禁用（isInputBlocked）；左上角 _ModelSelectorBadge：登录用户始终可见；无自有 API Key 时显示平台模型选择器（官方模式，调用 `provider=platform` 接口，选择结果存入 ChatState/SharedPreferences）；有自有 API Key 时显示该 Key 对应的模型列表（选择后调用 apiConfigNotifier.save()）
+│   │   ├── agent/                                 # Agent 控制面板（工具授权卡片 + 澄清表单已迁移至 chat/presentation/widgets/）
 │   │   ├── skills/                                # Agent Skills 管理
 │   │   │   ├── data/
 │   │   │   │   └── skill_repository.dart          # Dio HTTP 调用 Java Skills API（create / list / update / delete / toggle）
@@ -134,22 +139,22 @@ chat_agent/
 │   │   │   │   ├── apiconfig_repository.dart      # Dio HTTP 调用 Java ApiConfig API（save / list / activate / delete / active）
 │   │   │   │   └── model_list_repository.dart     # agentDio 调用 Python models/list（验证 key + 返回模型列表）
 │   │   │   ├── domain/
-│   │   │   │   ├── user_api_config.dart           # freezed UserApiConfig 模型（含 needsUpdate 标志）
-│   │   │   │   └── model_info.dart                # freezed ModelInfo（id/displayName）
+│   │   │   │   ├── user_api_config.dart           # freezed UserApiConfig 模型（含 needsUpdate、supportsVision 标志）
+│   │   │   │   └── model_info.dart                # freezed ModelInfo（id/displayName/supportsVision）
 │   │   │   └── presentation/
-│   │   │       ├── apiconfig_notifier.dart        # ApiConfigNotifier + ApiConfigState（sealed）；ModelListState 子状态
+│   │   │       ├── apiconfig_notifier.dart        # ApiConfigNotifier + ApiConfigState（sealed）；ModelListState 子状态；save() 支持 supportsVision 参数；save() 支持 supportsVision 参数
 │   │   │       └── pages/
-│   │   │           └── apiconfig_settings_page.dart # API Key 配置页（编辑模式进入自动加载模型列表，供应商展示卡片不可变，API Key 输入框默认只读展示脉码、点笔刷进入编辑、刷新图标获取模型列表）
+│   │   │           └── apiconfig_settings_page.dart # API Key 配置页（编辑模式进入自动加载模型列表，供应商展示卡片不可变，API Key 输入框默认只读展示脉码；支持 deepseek/openai/anthropic/google/custom 五个供应商；保存时携带 supportsVision）
 │   │   ├── mcp/                                   # MCP 工具管理
 │   │   │   ├── data/
-│   │   │   │   └── mcp_repository.dart            # Dio HTTP 调用 Java MCP API（CRUD + 导入 + inspect）
+│   │   │   │   └── mcp_repository.dart            # Dio HTTP 调用 Java MCP API（CRUD + 导入 + inspect）；create() 携带 requiresAuth 参数
 │   │   │   ├── domain/
-│   │   │   │   ├── mcp_server_config.dart         # freezed MCP 服务器配置模型
+│   │   │   │   ├── mcp_server_config.dart         # freezed MCP 服务器配置模型；含 requiresAuth 字段（@Default(false)）
 │   │   │   │   └── mcp_server_detail.dart         # freezed MCP 详情模型（tools/resources/prompts）
 │   │   │   └── presentation/
-│   │   │       ├── mcp_notifier.dart              # McpNotifier + McpState（sealed）；McpInspectNotifier + McpInspectState
+│   │   │       ├── mcp_notifier.dart              # McpNotifier + McpState（sealed）；McpInspectNotifier + McpInspectState；create() 携带 requiresAuth
 │   │   │       └── pages/
-│   │   │           ├── mcp_settings_page.dart     # MCP 图形化配置页（增删改查 + JSON 导入，点击查看详情）
+│   │   │           ├── mcp_settings_page.dart     # MCP 图形化配置页（增删改查 + JSON 导入，点击查看详情）；新增对话框含 requiresAuth SwitchListTile；服务器卡片有"需要授权"徽章
 │   │   │           └── mcp_server_detail_page.dart # MCP 详情页（tools/resources/prompts 三标签）
 │   │   └── settings/
 │   │       ├── data/
@@ -159,7 +164,13 @@ chat_agent/
 │   │       └── presentation/
 │   │           ├── update_notifier.dart           # UpdateNotifier（sealed UpdateState：idle/checking/upToDate/available/error）
 │   │           └── pages/
-│   │           └── settings_page.dart        # 设置页（已登录/匿名；MCP 工具管理 + Agent Skills 管理入口；主题/语言；关于）
+│   │           └── settings_page.dart        # 设置页（已登录/匿名；主题/语言；Privacy & Legal（隐私政策+服务条款链接）；关于；账号管理 + 危险区域）
+│                                          # 分区结构：账号（用户信息+退出） → AI 配置（自定义提示词+MCP+Skills+API Key，仅登录可见）
+│                                          # → 外观（主题+语言合并，SegmentedButton 紧凑布局） → 隐私与法律 → 关于 → 危险区域（删除账号，沉底，仅登录可见）
+│   ├── onboarding/                            # 首次启动引导流程（合规要求）
+│   │   └── presentation/
+│   │       └── pages/
+│   │           └── onboarding_page.dart       # Age gate（18+ 确认）+ AI 内容披露 + Privacy Policy / ToS 同意；双 checkbox 通过后写入 SharedPreferences onboarding_seen=true
 │   └── shared/
 │       └── widgets/
 │           └── loading_button.dart               # 带加载态的通用按钮
@@ -223,8 +234,11 @@ Notifier 文件直接放在 `presentation/` 下，与同功能的 page 文件同
 - `ErrorInterceptor`：将 HTTP 状态码统一转换为可读错误消息；**必须先于 `AuthInterceptor` 注册**
 - 禁止在 Widget 或 Notifier 中直接调用 HTTP，必须通过 Repository
 - 禁止在 Repository 之外直接实例化 `Dio`
-- **SSE 流式请求**：使用 `ResponseType.stream` + 独立 `Dio` 实例（`agentBaseUrl`），不走 `dioProvider`；在 `features/chat/data/chat_repository.dart` 中封装，返回 `Stream<ChatStreamEvent>`；调用目标为 `AppConstants.agentBaseUrl`（Python，端口 8001）。事件类型：`TextDeltaEvent`（文本 delta）、`ToolCallEvent`（MCP 工具调用）、`ToolResultEvent`（工具返回）、`ErrorEvent`（服务端错误）；客户端据此更新消息内容与工具调用卡片。
-- **agentDioProvider**：定义在 `core/di/dio_client.dart`，以 `AppConstants.agentBaseUrl` 为 baseUrl，挂载同套 `ErrorInterceptor` + `AuthInterceptor`（自动注入 JWT）；供 `features/apiconfig/data/model_list_repository.dart` 调用 Python `POST /api/v1/models/list`（`api_key` 可选：省略时 Python 使用用户已保存的激活配置）。
+- **SSE 流式请求**：使用 `ResponseType.stream` + 独立 `Dio` 实例（`agentBaseUrl`），不走 `dioProvider`；在 `features/chat/data/chat_repository.dart` 中封装，返回 `Stream<ChatStreamEvent>`；调用目标为 `AppConstants.agentBaseUrl`（Python，端口 8001）。事件类型：`TextDeltaEvent`（文本 delta）、`ToolCallEvent`（MCP 工具调用）、`ToolResultEvent`（工具返回）、`WarnEvent`（非致命警告）、`UsageEvent`（token 用量）、`InterruptEvent`（Agent 暂停等待用户输入）、`ErrorEvent`（服务端错误）；客户端据此更新消息内容与工具调用卡片。
+- **Human-in-the-loop**：收到 `InterruptEvent` 后，`ChatNotifier` 将该事件转化为 `InterruptData`，存入 `ChatState.pendingInterrupt`；聊天页展示 ToolAuthCard 或 ClarificationForm；用户响应后调用 `respondToInterrupt(response)`，进而调用 `ChatRepository.resumeChat(threadId, response)` 返回新 SSE 流。
+- **thread_id**：`ChatState.activeConversationId`（UUID v4）就是 LangGraph `thread_id`；新对话在 `_submitUserTurn` 内生成并固化，返回对话从持久化 ID 加载；每次请求携带相同 UUID，LangGraph 可恢复中断状态。
+- **resumeChat**：`ChatRepository.resumeChat(threadId, response)` 发 POST 到 `AppConstants.chatResumePath`，返回类型相同的 SSE 流，包括可能的新 `InterruptEvent`（流中暗含的中断）。
+- **agentDioProvider**：定义在 `core/di/dio_client.dart`，以 `AppConstants.agentBaseUrl` 为 baseUrl，挂载同套 `ErrorInterceptor` + `AuthInterceptor`（自动注入 JWT）；供 `features/apiconfig/data/model_list_repository.dart` 调用 Python `POST /api/v1/models/list`（`api_key` 可选：省略时 Python 使用用户已保存的激活配置；`provider="platform"` 时服务端使用自有 API Key 返回平台模型列表，无需用户 api_key）。
 - **匿名聊天**：无 token 时不携带 `Authorization` header，Python 侧以 `user_id="anonymous"` 处理，不经过 Java 验证
 
 #### JWT 自动续签（AuthInterceptor）
@@ -259,7 +273,8 @@ Notifier 文件直接放在 `presentation/` 下，与同功能的 page 文件同
 - 令牌（`access_token`、`refresh_token`）和用户信息（`username`、`email`）必须存储在 `flutter_secure_storage`，禁止使用 SharedPreferences 存储任何敏感数据
 - 设备匿名 ID（`device_id`）也存储在 `flutter_secure_storage`（key：`AppConstants.deviceIdKey`），首次启动自动生成 UUID v4
 - `secureStorageProvider` 在 `core/di/dio_client.dart` 中统一定义，全局共用同一实例
-- `SharedPreferences` 仅用于存储非敏感的本地数据（如对话历史），通过 `sharedPreferencesProvider` 注入，在 `main()` 中异步初始化后通过 `ProviderScope.overrides` 提供
+- `SharedPreferences` 仅用于存储非敏感的本地数据（如对话历史、onboarding 完成状态），通过 `sharedPreferencesProvider` 注入，在 `main()` 中异步初始化后通过 `ProviderScope.overrides` 提供
+- Onboarding 完成状态存储在 `SharedPreferences` key `AppConstants.onboardingSeenKey`（`onboarding_seen`），路由层读取，首次启动强制跳转至 `/onboarding`
 
 ### 主题
 
@@ -341,3 +356,11 @@ refactor chat feature to use Riverpod notifier
 ### UI 与样式规范
 - 页面风格要求现代化，避免使用过时的 `AlertDialog` 作为复杂表单的输入框。
 - 新增/编辑页（如 MCP配置、Skills配置、API Key配置）统一使用满屏效果（`MaterialPageRoute(fullscreenDialog: true)`）。
+
+### 设置页信息架构规范
+设置页分区遵循"职责单一、危险操作隔离"原则：
+- **账号**：仅放用户身份信息 + 退出登录，不混入功能配置
+- **AI 配置**（仅登录可见）：自定义提示词 / MCP / Agent Skills / API Key 等所有 AI 能力配置
+- **外观**：主题与语言合并为一个 Card，使用 `SegmentedButton` 紧凑展示，不单独成区
+- **危险区域**：删除账号等破坏性操作沉底独立展示，使用 `error` 色调标记，仅登录可见
+- 新增功能性配置项 → 放入"AI 配置"分区；新增账号管理操作 → 放入"账号"分区；破坏性操作 → 放入"危险区域"

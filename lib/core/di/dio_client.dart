@@ -15,12 +15,20 @@ class AuthInterceptor extends Interceptor {
   final Dio _dio;
   final VoidCallback? onTokensCleared;
 
+  /// In-memory cache so we only hit the Keychain / EncryptedSharedPreferences
+  /// once per interceptor lifetime instead of on every HTTP request.
+  /// Cleared on logout or failed refresh; updated after a successful refresh.
+  String? _cachedToken;
+
   @override
   Future<void> onRequest(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    final token = await _storage.read(key: AppConstants.accessTokenKey);
+    // Read from secure storage only on the first call; reuse the cached value
+    // afterwards to avoid the ~100-500 ms Keychain / ESP overhead per request.
+    _cachedToken ??= await _storage.read(key: AppConstants.accessTokenKey);
+    final token = _cachedToken;
     if (token != null && token.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $token';
     }
@@ -59,6 +67,8 @@ class AuthInterceptor extends Interceptor {
               key: AppConstants.accessTokenKey, value: newAccessToken);
           await _storage.write(
               key: AppConstants.refreshTokenKey, value: newRefreshToken);
+          // Update in-memory cache so subsequent requests use the new token.
+          _cachedToken = newAccessToken;
 
           // Retry the original request with the new token.
           final options = err.requestOptions;
@@ -79,6 +89,7 @@ class AuthInterceptor extends Interceptor {
   }
 
   Future<void> _clearTokens() async {
+    _cachedToken = null;
     await _storage.delete(key: AppConstants.accessTokenKey);
     await _storage.delete(key: AppConstants.refreshTokenKey);
     await _storage.delete(key: AppConstants.usernameKey);

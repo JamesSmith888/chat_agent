@@ -28,7 +28,7 @@ class FakeChatNotifier extends ChatNotifier {
   ChatState build() => initialState;
 
   @override
-  Future<void> sendMessage(String text) async {
+  Future<void> sendMessage(String text, {List<ChatAttachment> attachments = const []}) async {
     sentText = text;
   }
 
