@@ -138,7 +138,7 @@ chat_agent/
 │   │   │           └── skill_settings_page.dart   # Agent Skills 管理页（增删改查 + SKILL.md 导入 + 脚本执行说明横幅）
 │   │   ├── apiconfig/                             # 用户 API Key 配置
 │   │   │   ├── data/
-│   │   │   │   ├── apiconfig_repository.dart      # Dio HTTP 调用 Java ApiConfig API（save / list / activate / delete / active）
+│   │   │   │   ├── apiconfig_repository.dart      # Dio HTTP 调用 Java ApiConfig API（save / list / activate / delete / active）；每次写操作（save/activate/delete/deactivate）后 fire-and-forget 调用 Python `POST /api/v1/apiconfig/invalidate-cache` 清除 Agent 侧缓存
 │   │   │   │   └── model_list_repository.dart     # agentDio 调用 Python models/list（验证 key + 返回模型列表）
 │   │   │   ├── domain/
 │   │   │   │   ├── user_api_config.dart           # freezed UserApiConfig 模型（含 needsUpdate、supportsVision 标志）

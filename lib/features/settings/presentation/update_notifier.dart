@@ -67,6 +67,12 @@ class UpdateNotifier extends Notifier<UpdateState> {
     if (msg.contains('timeout')) {
       return 'Request timed out. Please try again';
     }
+    if (msg.contains('404') ||
+        msg.contains('not found') ||
+        msg.contains('403') ||
+        msg.contains('forbidden')) {
+      return 'Release repository not accessible. Please ensure the repo is public on Gitee';
+    }
     return 'Failed to check for updates. Please try again';
   }
 }

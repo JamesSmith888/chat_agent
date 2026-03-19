@@ -46,3 +46,6 @@ app.*.map.json
 
 # Local machine configuration (not for version control)
 android/local.properties
+
+# Environment config files (contain server IPs)
+env/

@@ -4,6 +4,10 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
 import '../domain/user_api_config.dart';
 
+// Python agent cache-invalidation endpoint (full URL, overrides Dio baseUrl).
+const _invalidateCacheUrl =
+    '${AppConstants.agentBaseUrl}/api/v1/apiconfig/invalidate-cache';
+
 class ApiConfigRepository {
   ApiConfigRepository(this._dio);
 
@@ -49,6 +53,7 @@ class ApiConfigRepository {
       },
     );
     final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    _invalidateAgentCache();
     return UserApiConfig.fromJson(data);
   }
 
@@ -58,6 +63,7 @@ class ApiConfigRepository {
       data: {'id': id},
     );
     final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    _invalidateAgentCache();
     return UserApiConfig.fromJson(data);
   }
 
@@ -66,10 +72,19 @@ class ApiConfigRepository {
       '${AppConstants.apiPrefix}/apiconfig/delete',
       data: {'id': id},
     );
+    _invalidateAgentCache();
   }
 
   Future<void> deactivate() async {
     await _dio.post('${AppConstants.apiPrefix}/apiconfig/deactivate');
+    _invalidateAgentCache();
+  }
+
+  /// Fire-and-forget: notify the Python agent to evict this user's API config cache.
+  /// Uses the same [_dio] instance so [AuthInterceptor] injects the JWT.
+  /// Errors are silently swallowed — a stale cache is better than a crash.
+  void _invalidateAgentCache() {
+    _dio.post(_invalidateCacheUrl).ignore();
   }
 }
 
