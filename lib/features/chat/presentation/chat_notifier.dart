@@ -56,6 +56,8 @@ class ChatState {
     this.error,
     this.warning,
     this.lastUsageTotalTokens,
+    this.contextWindow,
+    this.lastRequestTokens,
     this.pendingInterrupt,
     this.isResuming = false,
   });
@@ -90,6 +92,16 @@ class ChatState {
   /// Total tokens consumed by the latest completed response (null while streaming).
   final int? lastUsageTotalTokens;
 
+  /// Context window size (max input tokens) of the current model.
+  /// Populated from the first UsageEvent received in a conversation.
+  /// Null when the model is unknown (custom/local providers).
+  final int? contextWindow;
+
+  /// Input (request) tokens consumed by the latest completed response.
+  /// This equals the total context currently held by the LLM for this thread
+  /// (history + system prompt + current turn). Used for the progress indicator.
+  final int? lastRequestTokens;
+
   /// Set when the agent pauses and waits for user input.
   /// Cleared when the user responds (via [respondToInterrupt]) or cancels.
   final InterruptData? pendingInterrupt;
@@ -122,6 +134,9 @@ class ChatState {
     bool clearWarning = false,
     int? lastUsageTotalTokens,
     bool clearLastUsage = false,
+    int? contextWindow,
+    bool clearContextWindow = false,
+    int? lastRequestTokens,
     InterruptData? pendingInterrupt,
     bool clearInterrupt = false,
     bool? isResuming,
@@ -140,6 +155,8 @@ class ChatState {
       error: error,
       warning: clearWarning ? null : warning ?? this.warning,
       lastUsageTotalTokens: clearLastUsage ? null : lastUsageTotalTokens ?? this.lastUsageTotalTokens,
+      contextWindow: clearContextWindow ? null : contextWindow ?? this.contextWindow,
+      lastRequestTokens: clearLastUsage ? null : lastRequestTokens ?? this.lastRequestTokens,
       pendingInterrupt: clearInterrupt ? null : pendingInterrupt ?? this.pendingInterrupt,
       isResuming: isResuming ?? this.isResuming,
     );
@@ -358,6 +375,8 @@ class ChatNotifier extends Notifier<ChatState> {
     state = state.copyWith(
       messages: [],
       clearActiveConversationId: true,
+      clearContextWindow: true,
+      clearLastUsage: true,
       error: null,
     );
   }
@@ -414,6 +433,7 @@ class ChatNotifier extends Notifier<ChatState> {
 
     final throttleWatch = Stopwatch()..start();
     int lastUpdate = 0;
+    UsageInfo? pendingUsage;
 
     // Read the custom system prompt once per streaming call.
     final systemPrompt = ref.read(systemPromptProvider);
@@ -450,8 +470,20 @@ class ChatNotifier extends Notifier<ChatState> {
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(messageId, toolCallId, result);
 
-          case UsageEvent(:final totalTokens):
-            state = state.copyWith(lastUsageTotalTokens: totalTokens);
+          case UsageEvent(:final totalTokens, :final requestTokens, :final responseTokens, :final contextWindow):
+            pendingUsage = UsageInfo(
+              totalTokens: totalTokens,
+              requestTokens: requestTokens,
+              responseTokens: responseTokens,
+              contextWindow: contextWindow,
+            );
+            state = state.copyWith(
+              lastUsageTotalTokens: totalTokens,
+              lastRequestTokens: requestTokens,
+              // Persist contextWindow for the lifetime of the conversation;
+              // only update if server sends a non-null value.
+              contextWindow: contextWindow ?? state.contextWindow,
+            );
 
           case WarnEvent(:final message):
             debugPrint('[ChatNotifier] SSE warning event: $message');
@@ -488,7 +520,7 @@ class ChatNotifier extends Notifier<ChatState> {
         }
       }
       debugPrint('[ChatNotifier] Stream completed, len=${accumulated.length}');
-      _updateAssistantMessage(messageId, accumulated, isStreaming: false);
+      _updateAssistantMessage(messageId, accumulated, isStreaming: false, usage: pendingUsage);
       await _persistCurrentConversation();
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) {
@@ -533,6 +565,7 @@ class ChatNotifier extends Notifier<ChatState> {
     // Resume from where the previous stream left off.
     String accumulated = existingMsg.content;
     _updateAssistantMessage(assistantId, accumulated, isStreaming: true);
+    UsageInfo? pendingUsage;
 
     state = state.copyWith(
       clearInterrupt: true,
@@ -572,8 +605,18 @@ class ChatNotifier extends Notifier<ChatState> {
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(assistantId, toolCallId, result);
 
-          case UsageEvent(:final totalTokens):
-            state = state.copyWith(lastUsageTotalTokens: totalTokens);
+          case UsageEvent(:final totalTokens, :final requestTokens, :final responseTokens, :final contextWindow):
+            pendingUsage = UsageInfo(
+              totalTokens: totalTokens,
+              requestTokens: requestTokens,
+              responseTokens: responseTokens,
+              contextWindow: contextWindow,
+            );
+            state = state.copyWith(
+              lastUsageTotalTokens: totalTokens,
+              lastRequestTokens: requestTokens,
+              contextWindow: contextWindow ?? state.contextWindow,
+            );
 
           case WarnEvent(:final message):
             state = state.copyWith(warning: message);
@@ -605,7 +648,7 @@ class ChatNotifier extends Notifier<ChatState> {
             return;
         }
       }
-      _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+      _updateAssistantMessage(assistantId, accumulated, isStreaming: false, usage: pendingUsage);
       await _persistCurrentConversation();
     } on DioException catch (e) {
       if (CancelToken.isCancel(e)) {
@@ -667,9 +710,8 @@ class ChatNotifier extends Notifier<ChatState> {
     );
 
     await _convRepo.save(conversation);
-    final updated = _convRepo.loadAll();
     state = state.copyWith(
-      conversations: updated,
+      conversations: _convRepo.loadAll(),
       activeConversationId: id,
     );
   }
@@ -687,39 +729,41 @@ class ChatNotifier extends Notifier<ChatState> {
     String messageId,
     String content, {
     required bool isStreaming,
+    UsageInfo? usage,
   }) {
-    final updated = state.messages.map((m) {
-      if (m.id == messageId) {
-        return m.copyWith(content: content, isStreaming: isStreaming);
-      }
-      return m;
-    }).toList();
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = messages[index].copyWith(
+      content: content,
+      isStreaming: isStreaming,
+      usage: usage,
+    );
     state = state.copyWith(messages: updated);
   }
 
   void _addToolCall(String messageId, ToolCallItem toolCall) {
-    final updated = state.messages.map((m) {
-      if (m.id == messageId) {
-        return m.copyWith(toolCalls: [...m.toolCalls, toolCall]);
-      }
-      return m;
-    }).toList();
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final msg = messages[index];
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = msg.copyWith(toolCalls: [...msg.toolCalls, toolCall]);
     state = state.copyWith(messages: updated);
   }
 
   void _updateToolCallResult(String messageId, String toolCallId, String result) {
-    final updated = state.messages.map((m) {
-      if (m.id == messageId) {
-        final updatedCalls = m.toolCalls.map((tc) {
-          if (tc.toolCallId == toolCallId) {
-            return tc.withResult(result);
-          }
-          return tc;
-        }).toList();
-        return m.copyWith(toolCalls: updatedCalls);
-      }
-      return m;
-    }).toList();
+    final messages = state.messages;
+    final msgIndex = messages.lastIndexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = messages[msgIndex];
+    final tcIndex = msg.toolCalls.indexWhere((tc) => tc.toolCallId == toolCallId);
+    if (tcIndex == -1) return;
+    final updatedCalls = List<ToolCallItem>.of(msg.toolCalls);
+    updatedCalls[tcIndex] = msg.toolCalls[tcIndex].withResult(result);
+    final updated = List<ChatMessage>.of(messages);
+    updated[msgIndex] = msg.copyWith(toolCalls: updatedCalls);
     state = state.copyWith(messages: updated);
   }
 

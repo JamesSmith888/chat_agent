@@ -4,6 +4,7 @@ import '../constants/app_constants.dart';
 import '../../../features/auth/data/auth_repository.dart';
 import '../../../features/auth/presentation/pages/login_page.dart';
 import '../../../features/auth/presentation/pages/register_page.dart';
+import '../../../features/auth/presentation/pages/change_password_page.dart';
 import '../../../features/chat/data/conversation_repository.dart';
 import '../../../features/chat/presentation/pages/chat_page.dart';
 import '../../../features/legal/presentation/pages/legal_page.dart';
@@ -11,6 +12,7 @@ import '../../../features/mcp/presentation/pages/mcp_settings_page.dart';
 import '../../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../../features/skills/presentation/pages/skill_settings_page.dart';
 import '../../../features/apiconfig/presentation/pages/apiconfig_settings_page.dart';
+import '../../../features/memory/presentation/pages/memory_page.dart';
 import '../../../features/settings/presentation/pages/settings_page.dart';
 import '../../../features/settings/presentation/pages/system_prompt_page.dart';
 
@@ -66,6 +68,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const RegisterPage(),
       ),
       GoRoute(
+        path: AppConstants.changePasswordPath,
+        builder: (context, state) => const ChangePasswordPage(),
+      ),
+      GoRoute(
         path: AppConstants.settingsPath,
         builder: (context, state) => const SettingsPage(),
       ),
@@ -80,6 +86,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppConstants.apiconfigSettingsPath,
         builder: (context, state) => const ApiConfigSettingsPage(),
+      ),
+      GoRoute(
+        path: AppConstants.memorySettingsPath,
+        builder: (context, state) => const MemoryPage(),
       ),
       GoRoute(
         path: AppConstants.systemPromptSettingsPath,

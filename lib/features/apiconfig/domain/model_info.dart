@@ -10,6 +10,7 @@ class ModelInfo with _$ModelInfo {
     // ignore: invalid_annotation_target
     @JsonKey(name: 'name') required String displayName,
     @Default(true) bool supportsVision,
+    int? contextWindow,
   }) = _ModelInfo;
 
   factory ModelInfo.fromJson(Map<String, dynamic> json) =>

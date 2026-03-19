@@ -59,6 +59,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
     final formKey = GlobalKey<FormState>();
     bool requiresAuth = false;
 
+    try {
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -149,12 +150,17 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
         _showSnackBar(context, error, isError: true);
       }
     }
+    } finally {
+      nameCtrl.dispose();
+      urlCtrl.dispose();
+    }
   }
 
   Future<void> _showImportDialog(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
     final textCtrl = TextEditingController();
 
+    try {
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -248,6 +254,9 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
         context,
         l10n.mcpImportSuccess(imported, skipped) + commandNote,
       );
+    }
+    } finally {
+      textCtrl.dispose();
     }
   }
 

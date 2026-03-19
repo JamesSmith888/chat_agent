@@ -26,6 +26,7 @@ mixin _$ModelInfo {
   @JsonKey(name: 'name')
   String get displayName => throw _privateConstructorUsedError;
   bool get supportsVision => throw _privateConstructorUsedError;
+  int? get contextWindow => throw _privateConstructorUsedError;
 
   /// Serializes this ModelInfo to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -46,6 +47,7 @@ abstract class $ModelInfoCopyWith<$Res> {
     String id,
     @JsonKey(name: 'name') String displayName,
     bool supportsVision,
+    int? contextWindow,
   });
 }
 
@@ -67,6 +69,7 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
     Object? id = null,
     Object? displayName = null,
     Object? supportsVision = null,
+    Object? contextWindow = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -82,6 +85,10 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
                 ? _value.supportsVision
                 : supportsVision // ignore: cast_nullable_to_non_nullable
                       as bool,
+            contextWindow: freezed == contextWindow
+                ? _value.contextWindow
+                : contextWindow // ignore: cast_nullable_to_non_nullable
+                      as int?,
           )
           as $Val,
     );
@@ -101,6 +108,7 @@ abstract class _$$ModelInfoImplCopyWith<$Res>
     String id,
     @JsonKey(name: 'name') String displayName,
     bool supportsVision,
+    int? contextWindow,
   });
 }
 
@@ -121,6 +129,7 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
     Object? id = null,
     Object? displayName = null,
     Object? supportsVision = null,
+    Object? contextWindow = freezed,
   }) {
     return _then(
       _$ModelInfoImpl(
@@ -136,6 +145,10 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
             ? _value.supportsVision
             : supportsVision // ignore: cast_nullable_to_non_nullable
                   as bool,
+        contextWindow: freezed == contextWindow
+            ? _value.contextWindow
+            : contextWindow // ignore: cast_nullable_to_non_nullable
+                  as int?,
       ),
     );
   }
@@ -148,6 +161,7 @@ class _$ModelInfoImpl implements _ModelInfo {
     required this.id,
     @JsonKey(name: 'name') required this.displayName,
     this.supportsVision = true,
+    this.contextWindow,
   });
 
   factory _$ModelInfoImpl.fromJson(Map<String, dynamic> json) =>
@@ -162,10 +176,12 @@ class _$ModelInfoImpl implements _ModelInfo {
   @override
   @JsonKey()
   final bool supportsVision;
+  @override
+  final int? contextWindow;
 
   @override
   String toString() {
-    return 'ModelInfo(id: $id, displayName: $displayName, supportsVision: $supportsVision)';
+    return 'ModelInfo(id: $id, displayName: $displayName, supportsVision: $supportsVision, contextWindow: $contextWindow)';
   }
 
   @override
@@ -177,12 +193,15 @@ class _$ModelInfoImpl implements _ModelInfo {
             (identical(other.displayName, displayName) ||
                 other.displayName == displayName) &&
             (identical(other.supportsVision, supportsVision) ||
-                other.supportsVision == supportsVision));
+                other.supportsVision == supportsVision) &&
+            (identical(other.contextWindow, contextWindow) ||
+                other.contextWindow == contextWindow));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode => Object.hash(runtimeType, id, displayName, supportsVision);
+  int get hashCode =>
+      Object.hash(runtimeType, id, displayName, supportsVision, contextWindow);
 
   /// Create a copy of ModelInfo
   /// with the given fields replaced by the non-null parameter values.
@@ -203,6 +222,7 @@ abstract class _ModelInfo implements ModelInfo {
     required final String id,
     @JsonKey(name: 'name') required final String displayName,
     final bool supportsVision,
+    final int? contextWindow,
   }) = _$ModelInfoImpl;
 
   factory _ModelInfo.fromJson(Map<String, dynamic> json) =
@@ -215,6 +235,8 @@ abstract class _ModelInfo implements ModelInfo {
   String get displayName;
   @override
   bool get supportsVision;
+  @override
+  int? get contextWindow;
 
   /// Create a copy of ModelInfo
   /// with the given fields replaced by the non-null parameter values.

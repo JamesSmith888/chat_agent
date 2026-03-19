@@ -784,4 +784,128 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mcpRequiresAuthHint =>
       'When enabled, the AI will request your approval before calling tools on this server';
+
+  @override
+  String get memoryTitle => 'Memory Management';
+
+  @override
+  String get memoryManage => 'AI Memory';
+
+  @override
+  String get memoryEmptyTitle => 'No memories stored yet';
+
+  @override
+  String get memoryEmptySubtitle =>
+      'The AI assistant will automatically learn and remember important information from your conversations';
+
+  @override
+  String get memoryDeleteError => 'Failed to delete, please try again';
+
+  @override
+  String get memoryClearAll => 'Clear All';
+
+  @override
+  String get memoryClearAllConfirm =>
+      'Clear all memories? This action cannot be undone.';
+
+  @override
+  String get memoryClearAllSuccess => 'All memories cleared';
+
+  @override
+  String get memoryTypeAll => 'All';
+
+  @override
+  String get memoryTypeProfile => 'Profile';
+
+  @override
+  String get memoryTypeNote => 'Notes';
+
+  @override
+  String get memoryTypeEpisodic => 'Episodes';
+
+  @override
+  String get memoryTypeProcedural => 'Rules';
+
+  @override
+  String get memoryTypeSummary => 'Summaries';
+
+  @override
+  String get chatTokens => 'tokens';
+
+  @override
+  String get chatTokenUsageDetail => 'Token Usage';
+
+  @override
+  String get chatTokenInput => 'Input Tokens';
+
+  @override
+  String get chatTokenOutput => 'Output Tokens';
+
+  @override
+  String get chatTokenTotal => 'Total';
+
+  @override
+  String get chatContextWindow => 'Context Window';
+
+  @override
+  String get chatContextUsed => 'Used';
+
+  @override
+  String chatContextWindowUsage(String used, String total) {
+    return '$used / $total';
+  }
+
+  @override
+  String get chatContextWindowDetail => 'Context Window Usage';
+
+  @override
+  String get chatContextWindowSize => 'Model context limit';
+
+  @override
+  String chatContextWindowUsagePercent(String percent) {
+    return '$percent% used';
+  }
+
+  @override
+  String get chatContextWindowUnknown => 'Unknown model limit';
+
+  @override
+  String get settingsChangePassword => 'Change password';
+
+  @override
+  String get changePasswordTitle => 'Change Password';
+
+  @override
+  String get changePasswordCurrentPassword => 'Current password';
+
+  @override
+  String get changePasswordNewPassword => 'New password';
+
+  @override
+  String get changePasswordConfirmPassword => 'Confirm new password';
+
+  @override
+  String get changePasswordSave => 'Save';
+
+  @override
+  String get changePasswordSuccess =>
+      'Password updated. Other devices will be signed out on their next refresh.';
+
+  @override
+  String get changePasswordCurrentRequired =>
+      'Please enter your current password';
+
+  @override
+  String get changePasswordNewRequired => 'Please enter a new password';
+
+  @override
+  String get changePasswordNewTooShort =>
+      'New password must be at least 8 characters';
+
+  @override
+  String get changePasswordConfirmRequired =>
+      'Please confirm your new password';
+
+  @override
+  String get changePasswordMismatch => 'Passwords do not match';
 }

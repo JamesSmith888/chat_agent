@@ -35,7 +35,7 @@ Flutter（移动端）
 
 - 所有对外 API 使用 JSON over HTTPS
 - 实时聊天流式响应使用 **SSE**（Server-Sent Events），`POST /api/v1/chat/stream`（Flutter → Python）
-- SSE 事件格式（每条 `data:` 为一行 JSON）：`{"type":"text","content":"<delta>"}`、`{"type":"tool_call","tool_name":"...","tool_call_id":"...","args":"..."}`、`{"type":"tool_result","tool_call_id":"...","result":"..."}`、`{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23}`（token 用量统计）、`{"type":"warning","message":"..."}`（非致命警告，如附件被剥离）、`{"type":"error","message":"..."}`，结束符 `[DONE]`；Flutter 据此渲染文本与工具调用卡片（默认折叠）；收到 `warning` 事件时以 Snackbar 展示提示，收到 `error` 后关闭流
+- SSE 事件格式（每条 `data:` 为一行 JSON）：`{"type":"text","content":"<delta>"}`、`{"type":"tool_call","tool_name":"...","tool_call_id":"...","args":"..."}`、`{"type":"tool_result","tool_call_id":"...","result":"..."}`、`{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23}`（token 用量统计）、`{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23,"context_window":128000}`（拘带模型上下文大小；custom/local 未知模型时为 null）、`{"type":"warning","message":"..."}`（非致命警告，如附件被剥离或上下文窗口使用率 > 85%）、`{"type":"error","message":"..."}`，结束符 `[DONE]`；Flutter 据此渲染文本与工具调用卡片（默认折叠）；收到 `warning` 事件时以 Snackbar 展示提示，收到 `error` 后关闭流
 - Python 调用 Java 内部 REST 接口验证 JWT、保存消息、加载历史记录
 - 认证：JWT 由 Java 签发；**已登录用户** 每次聊天请求携带 JWT，Python 转发给 Java 验证；**匿名用户** 不携带 JWT，Python 直接以 `user_id="anonymous"` 处理，不经过 Java
 
@@ -99,31 +99,33 @@ chat_agent/
 │   ├── features/
 │   │   ├── auth/
 │   │   │   ├── data/
-│   │   │   │   └── auth_repository.dart          # Dio HTTP 调用 + token / 用户信息存储（SecureStorage）；含 login/register/logout/deleteAccount；含全局 authHasTokenProvider
+│   │   │   │   └── auth_repository.dart          # Dio HTTP 调用 + token / 用户信息存储（SecureStorage）；含 login/register/logout/deleteAccount/changePassword；含全局 authHasTokenProvider
 │   │   │   ├── domain/
 │   │   │   │   ├── user_model.dart               # freezed 用户模型
 │   │   │   │   └── auth_response.dart            # freezed 认证响应模型
 │   │   │   └── presentation/
 │   │   │       ├── login_notifier.dart            # 登录状态机（sealed AuthState）
 │   │   │       ├── register_notifier.dart         # 注册状态机（sealed RegisterState）
+│   │   │       ├── change_password_notifier.dart  # 修改密码状态机（sealed ChangePasswordState）
 │   │   │       └── pages/
 │   │   │           ├── login_page.dart            # 登录页面（中文，使用 l10n）
-│   │   │           └── register_page.dart         # 注册页面（中文，使用 l10n）
+│   │   │           ├── register_page.dart         # 注册页面（中文，使用 l10n）
+│   │   │           └── change_password_page.dart  # 修改密码页面（fullscreenDialog，当前/新/确认三字段，成功后 Snackbar + pop）
 │   │   ├── chat/
 │   │   │   ├── data/
 │   │   │   │   ├── chat_repository.dart          # SSE 流式请求封装，返回 Stream<ChatStreamEvent>（TextDeltaEvent/ToolCallEvent/ToolResultEvent/WarnEvent/UsageEvent/InterruptEvent/ErrorEvent）；含 streamChat(threadId,...) + resumeChat(threadId, response)
-│   │   │   │   ├── conversation_repository.dart  # 本地对话历史持久化（SharedPreferences）；含 Conversation 模型，持久化工具调用条目
+│   │   │   │   ├── conversation_repository.dart  # 本地对话历史持久化（SharedPreferences）；含 Conversation 模型，持久化工具调用条目及 UsageInfo
 │   │   │   │   └── quota_repository.dart         # 匿名额度服务端 API 封装（get / increment / transfer）
 │   │   │   ├── domain/
-│   │   │   │   └── chat_message.dart              # ChatMessage（role/content/streaming/toolCalls/attachments）、ToolCallItem（工具调用条目）、ChatAttachment（附件）、AttachmentType
+│   │   │   │   └── chat_message.dart              # ChatMessage（role/content/streaming/toolCalls/attachments/usage）、UsageInfo（totalTokens/requestTokens/responseTokens，随消息持久化）、ToolCallItem（工具调用条目）、ChatAttachment（附件）、AttachmentType
 │   │   │   └── attachment.dart                # ChatAttachment + AttachmentType（由 chat_message.dart re-export）
 │   │   │   └── presentation/
-│   │   │       ├── chat_notifier.dart             # ChatNotifier + ChatState（多会话、匿名计数服务端同步、历史持久化、工具调用事件累积、历史消息编辑后重发 / assistant 重新生成、附件编码传输、WarnEvent 处理）；含 InterruptData 类 + pendingInterrupt/isResuming 状态 + isInputBlocked getter + respondToInterrupt()/cancelInterrupt()；使用 UUID v4 生成新对话 thread_id
+│   │   │       ├── chat_notifier.dart             # ChatNotifier + ChatState（多会话、匿名计数服务端同步、历史持久化、工具调用事件累积、历史消息编辑后重发 / assistant 重新生成、附件编码传输、WarnEvent 处理、UsageEvent 四字段全量捕获（totalTokens/requestTokens/responseTokens/contextWindow）并写入 ChatMessage.usage）；含 contextWindow/lastRequestTokens 状态（用于上下文进度条）；含 InterruptData 类 + pendingInterrupt/isResuming 状态 + isInputBlocked getter + respondToInterrupt()/cancelInterrupt()；使用 UUID v4 生成新对话 thread_id
 │   │   │       ├── widgets/
 │   │   │       │   ├── tool_auth_card.dart         # 工具授权卡片（内联）：显示工具名、风险等级徽章（高/中/低）、描述；授权/拒绝按钮；interrupt_type=tool_authorization
 │   │   │       │   └── clarification_form.dart    # 动态澄清表单（内联）：single_select/multi_select/text/confirm 字段类型；使用 RadioGroup<String>；提交/取消按钮；interrupt_type=clarification
 │   │   │       └── pages/
-│   │   │           └── chat_page.dart             # 聊天主页（Drawer 历史、匿名额度 Banner、消息气泡 + 流式打字 + 工具调用卡片默认折叠；消息菜单支持复制 / 编辑 / 重新生成；附件按钮在 supportsVision=true 时可见；warning Snackbar）；待中断时在消息列表末尾内联渲染 ToolAuthCard 或 ClarificationForm；输入框在中断/发送/恢复期间禁用（isInputBlocked）；左上角 _ModelSelectorBadge：登录用户始终可见；无自有 API Key 时显示平台模型选择器（官方模式，调用 `provider=platform` 接口，选择结果存入 ChatState/SharedPreferences）；有自有 API Key 时显示该 Key 对应的模型列表（选择后调用 apiConfigNotifier.save()）
+│   │   │           └── chat_page.dart             # 聊天主页（Drawer 历史、匿名额度 Banner、消息气泡 + 流式打字 + 工具调用卡片默认折叠；消息菜单支持复制 / 编辑 / 重新生成；附件按鈕在 supportsVision=true 时可见；warning Snackbar；_TokenUsageBadge 显示每条 assistant 消息的 token 用量徽章，含 request→response 分解与总计）；_ContextWindowIndicator 在输入框上方展示会话上下文使用量进度条（彩色分级：绿<50%/黄<75%/橙<90%/红≥ 90%）；待中断时在消息列表末尾内联渲染 ToolAuthCard 或 ClarificationForm；输入框在中断/发送/恢复期间禁用（isInputBlocked）；左上角 _ModelSelectorBadge：登录用户始终可见；无自有 API Key 时显示平台模型选择器（官方模式，调用 `provider=platform` 接口，选择结果存入 ChatState/SharedPreferences）；有自有 API Key 时显示该 Key 对应的模型列表（选择后调用 apiConfigNotifier.save()）
 │   │   ├── agent/                                 # Agent 控制面板（工具授权卡片 + 澄清表单已迁移至 chat/presentation/widgets/）
 │   │   ├── skills/                                # Agent Skills 管理
 │   │   │   ├── data/
@@ -145,6 +147,15 @@ chat_agent/
 │   │   │       ├── apiconfig_notifier.dart        # ApiConfigNotifier + ApiConfigState（sealed）；ModelListState 子状态；save() 支持 supportsVision 参数；save() 支持 supportsVision 参数
 │   │   │       └── pages/
 │   │   │           └── apiconfig_settings_page.dart # API Key 配置页（编辑模式进入自动加载模型列表，供应商展示卡片不可变，API Key 输入框默认只读展示脉码；支持 deepseek/openai/anthropic/google/custom 五个供应商；保存时携带 supportsVision）
+│   │   ├── memory/                                # 用户长期记忆管理
+│   │   │   ├── data/
+│   │   │   │   └── memory_repository.dart         # Dio HTTP 调用 Java Memory API（list / delete / clear）
+│   │   │   ├── domain/
+│   │   │   │   └── user_memory.dart               # freezed UserMemory 模型（id/memoryType/namespace/memKey/value/createdAt/updatedAt）
+│   │   │   └── presentation/
+│   │   │       ├── memory_notifier.dart           # MemoryNotifier + MemoryState（sealed：Loading/Loaded/Error）；支持按类型过滤、单条删除、清除全部
+│   │   │       └── pages/
+│   │   │           └── memory_page.dart           # 记忆管理页（FilterChip 按类型过滤；列表展示 value 预览；单条删除；清除全部确认对话框）
 │   │   ├── mcp/                                   # MCP 工具管理
 │   │   │   ├── data/
 │   │   │   │   └── mcp_repository.dart            # Dio HTTP 调用 Java MCP API（CRUD + 导入 + inspect）；create() 携带 requiresAuth 参数
@@ -165,7 +176,7 @@ chat_agent/
 │   │           ├── update_notifier.dart           # UpdateNotifier（sealed UpdateState：idle/checking/upToDate/available/error）
 │   │           └── pages/
 │   │           └── settings_page.dart        # 设置页（已登录/匿名；主题/语言；Privacy & Legal（隐私政策+服务条款链接）；关于；账号管理 + 危险区域）
-│                                          # 分区结构：账号（用户信息+退出） → AI 配置（自定义提示词+MCP+Skills+API Key，仅登录可见）
+│                                          # 分区结构：账号（用户信息+退出） → AI 配置（自定义提示词+MCP+Skills+API Key+AI 记忆，仅登录可见）
 │                                          # → 外观（主题+语言合并，SegmentedButton 紧凑布局） → 隐私与法律 → 关于 → 危险区域（删除账号，沉底，仅登录可见）
 │   ├── onboarding/                            # 首次启动引导流程（合规要求）
 │   │   └── presentation/

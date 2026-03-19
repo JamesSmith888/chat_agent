@@ -55,10 +55,14 @@ class UsageEvent extends ChatStreamEvent {
     required this.totalTokens,
     required this.requestTokens,
     required this.responseTokens,
+    this.contextWindow,
   });
   final int totalTokens;
   final int requestTokens;
   final int responseTokens;
+
+  /// The model's context window size in tokens. Null for unknown models.
+  final int? contextWindow;
 }
 
 /// The agent has paused and requires user input before continuing.
@@ -314,6 +318,7 @@ class ChatRepository {
                 totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
                 requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
                 responseTokens: (json['response_tokens'] as num?)?.toInt() ?? 0,
+                contextWindow: (json['context_window'] as num?)?.toInt(),
               ));
             } else if (eventType == 'warning') {
               final message = json['message'] as String? ?? '';
@@ -464,6 +469,7 @@ class ChatRepository {
                 totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
                 requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
                 responseTokens: (json['response_tokens'] as num?)?.toInt() ?? 0,
+                contextWindow: (json['context_window'] as num?)?.toInt(),
               ));
             } else if (eventType == 'warning') {
               controller.add(WarnEvent(json['message'] as String? ?? ''));

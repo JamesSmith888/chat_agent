@@ -9,10 +9,14 @@ class AppConstants {
   static const String registerPath = '/register';
   static const String homePath = '/';
   static const String settingsPath = '/settings';
+  static const String changePasswordPath = '/change-password';
   static const String mcpSettingsPath = '/mcp-settings';
   static const String skillsSettingsPath = '/skills-settings';
   static const String apiconfigSettingsPath = '/apiconfig-settings';
   static const String systemPromptSettingsPath = '/system-prompt-settings';
+
+  /// Memory management page path.
+  static const String memorySettingsPath = '/memory-settings';
 
   /// First-launch onboarding (age gate + AI disclosure).
   static const String onboardingPath = '/onboarding';
@@ -23,6 +27,11 @@ class AppConstants {
 
   /// Resume a paused HITL thread: POST ${agentBaseUrl}${chatResumePath}
   static const String chatResumePath = '/api/v1/chat/resume';
+
+  // ── Java REST endpoints: memory ──────────────────────────────────────────
+  static const String memoryListPath  = '/api/v1/memory/list';
+  static const String memoryDeletePath = '/api/v1/memory/delete';
+  static const String memoryClearPath = '/api/v1/memory/clear';
 
   static const String accessTokenKey = 'access_token';
   static const String refreshTokenKey = 'refresh_token';

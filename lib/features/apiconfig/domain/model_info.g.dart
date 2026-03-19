@@ -11,6 +11,7 @@ _$ModelInfoImpl _$$ModelInfoImplFromJson(Map<String, dynamic> json) =>
       id: json['id'] as String,
       displayName: json['name'] as String,
       supportsVision: json['supportsVision'] as bool? ?? true,
+      contextWindow: (json['contextWindow'] as num?)?.toInt(),
     );
 
 Map<String, dynamic> _$$ModelInfoImplToJson(_$ModelInfoImpl instance) =>
@@ -18,4 +19,5 @@ Map<String, dynamic> _$$ModelInfoImplToJson(_$ModelInfoImpl instance) =>
       'id': instance.id,
       'name': instance.displayName,
       'supportsVision': instance.supportsVision,
+      'contextWindow': instance.contextWindow,
     };

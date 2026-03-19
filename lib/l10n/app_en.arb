@@ -354,5 +354,56 @@
   "interruptConfirmNo": "No",
 
   "mcpRequiresAuth": "Requires Auth",
-  "mcpRequiresAuthHint": "When enabled, the AI will request your approval before calling tools on this server"
+  "mcpRequiresAuthHint": "When enabled, the AI will request your approval before calling tools on this server",
+
+  "memoryTitle": "Memory Management",
+  "memoryManage": "AI Memory",
+  "memoryEmptyTitle": "No memories stored yet",
+  "memoryEmptySubtitle": "The AI assistant will automatically learn and remember important information from your conversations",
+  "memoryDeleteError": "Failed to delete, please try again",
+  "memoryClearAll": "Clear All",
+  "memoryClearAllConfirm": "Clear all memories? This action cannot be undone.",
+  "memoryClearAllSuccess": "All memories cleared",
+  "memoryTypeAll": "All",
+  "memoryTypeProfile": "Profile",
+  "memoryTypeNote": "Notes",
+  "memoryTypeEpisodic": "Episodes",
+  "memoryTypeProcedural": "Rules",
+  "memoryTypeSummary": "Summaries",
+  "chatTokens": "tokens",
+  "chatTokenUsageDetail": "Token Usage",
+  "chatTokenInput": "Input Tokens",
+  "chatTokenOutput": "Output Tokens",
+  "chatTokenTotal": "Total",
+  "chatContextWindow": "Context Window",
+  "chatContextUsed": "Used",
+  "chatContextWindowUsage": "{used} / {total}",
+  "@chatContextWindowUsage": {
+    "placeholders": {
+      "used": {"type": "String"},
+      "total": {"type": "String"}
+    }
+  },
+  "chatContextWindowDetail": "Context Window Usage",
+  "chatContextWindowSize": "Model context limit",
+  "chatContextWindowUsagePercent": "{percent}% used",
+  "@chatContextWindowUsagePercent": {
+    "placeholders": {
+      "percent": {"type": "String"}
+    }
+  },
+  "chatContextWindowUnknown": "Unknown model limit",
+
+  "settingsChangePassword": "Change password",
+  "changePasswordTitle": "Change Password",
+  "changePasswordCurrentPassword": "Current password",
+  "changePasswordNewPassword": "New password",
+  "changePasswordConfirmPassword": "Confirm new password",
+  "changePasswordSave": "Save",
+  "changePasswordSuccess": "Password updated. Other devices will be signed out on their next refresh.",
+  "changePasswordCurrentRequired": "Please enter your current password",
+  "changePasswordNewRequired": "Please enter a new password",
+  "changePasswordNewTooShort": "New password must be at least 8 characters",
+  "changePasswordConfirmRequired": "Please confirm your new password",
+  "changePasswordMismatch": "Passwords do not match"
 }

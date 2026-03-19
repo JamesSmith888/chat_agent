@@ -12,6 +12,8 @@ class SkillSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
+  static final _skillNamePattern = RegExp(r'^[a-z][a-z0-9-]*$');
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -64,6 +66,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
     final bodyCtrl = TextEditingController(text: initialBody);
     final formKey = GlobalKey<FormState>();
 
+    try {
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -93,7 +96,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
                       if (v == null || v.trim().isEmpty) {
                         return l10n.skillsSkillNameRequired;
                       }
-                      if (!RegExp(r'^[a-z][a-z0-9-]*$').hasMatch(v.trim())) {
+                      if (!_skillNamePattern.hasMatch(v.trim())) {
                         return l10n.skillsSkillNameInvalid;
                       }
                       return null;
@@ -187,6 +190,11 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
         _showSnackBar(context, error, isError: true);
       }
     }
+    } finally {
+      nameCtrl.dispose();
+      descCtrl.dispose();
+      bodyCtrl.dispose();
+    }
   }
 
   // ── Import SKILL.md dialog ────────────────────────────────────────────────
@@ -195,6 +203,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
     final l10n = AppLocalizations.of(context)!;
     final textCtrl = TextEditingController();
 
+    try {
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -268,6 +277,9 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
           initialBody: parsed.$3,
         );
       }
+    }
+    } finally {
+      textCtrl.dispose();
     }
   }
 
@@ -419,6 +431,7 @@ class _SkillCard extends ConsumerWidget {
     final bodyCtrl = TextEditingController(text: skill.body);
     final formKey = GlobalKey<FormState>();
 
+    try {
     final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -545,6 +558,10 @@ class _SkillCard extends ConsumerWidget {
           ),
         );
       }
+    }
+    } finally {
+      descCtrl.dispose();
+      bodyCtrl.dispose();
     }
   }
 

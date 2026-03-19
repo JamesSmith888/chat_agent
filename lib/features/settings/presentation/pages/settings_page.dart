@@ -39,7 +39,7 @@ class SettingsPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final hasToken = ref.watch(_settingsHasTokenProvider);
+    final hasToken = ref.watch(authHasTokenProvider);
     final isLoggedIn = hasToken.valueOrNull ?? false;
     final userInfo = ref.watch(_userInfoProvider);
 
@@ -110,6 +110,15 @@ class SettingsPage extends ConsumerWidget {
                             ),
                           ],
                         ),
+                      ),
+                      const Divider(indent: 16, endIndent: 16, height: 1),
+                      ListTile(
+                        leading: Icon(Icons.lock_outline_rounded,
+                            color: colorScheme.onSurfaceVariant),
+                        title: Text(l10n.settingsChangePassword),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () =>
+                            context.push(AppConstants.changePasswordPath),
                       ),
                       const Divider(indent: 16, endIndent: 16, height: 1),
                       ListTile(
@@ -237,6 +246,15 @@ class SettingsPage extends ConsumerWidget {
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () =>
                         context.push(AppConstants.apiconfigSettingsPath),
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  ListTile(
+                    leading: Icon(Icons.memory_rounded,
+                        color: colorScheme.primary),
+                    title: Text(l10n.memoryManage),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () =>
+                        context.push(AppConstants.memorySettingsPath),
                   ),
                 ],
               ),
@@ -568,7 +586,6 @@ class SettingsPage extends ConsumerWidget {
     if (confirm == true && context.mounted) {
       await ref.read(authRepositoryProvider).logout();
       ref.invalidate(authHasTokenProvider);
-      ref.invalidate(_settingsHasTokenProvider);
       ref.invalidate(_userInfoProvider);
       if (context.mounted) context.pop();
     }
@@ -630,7 +647,10 @@ class SettingsPage extends ConsumerWidget {
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !context.mounted) {
+      passwordController.dispose();
+      return;
+    }
 
     final password = passwordController.text.trim();
     passwordController.dispose();
@@ -640,7 +660,6 @@ class SettingsPage extends ConsumerWidget {
     try {
       await ref.read(authRepositoryProvider).deleteAccount(password);
       ref.invalidate(authHasTokenProvider);
-      ref.invalidate(_settingsHasTokenProvider);
       ref.invalidate(_userInfoProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -660,10 +679,6 @@ class SettingsPage extends ConsumerWidget {
     }
   }
 }
-
-final _settingsHasTokenProvider = FutureProvider<bool>((ref) async {
-  return ref.watch(authRepositoryProvider).hasValidToken();
-});
 
 /// Returns (username, email) tuple from secure storage.
 final _userInfoProvider = FutureProvider<(String, String)>((ref) async {

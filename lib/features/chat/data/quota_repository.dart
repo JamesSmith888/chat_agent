@@ -13,13 +13,19 @@ class QuotaRepository {
   final FlutterSecureStorage _storage;
 
   static const _uuid = Uuid();
+  String? _cachedDeviceId;
 
   /// Return the stable device ID, creating and persisting one if not yet set.
   Future<String> getDeviceId() async {
+    if (_cachedDeviceId != null) return _cachedDeviceId!;
     final stored = await _storage.read(key: AppConstants.deviceIdKey);
-    if (stored != null && stored.isNotEmpty) return stored;
+    if (stored != null && stored.isNotEmpty) {
+      _cachedDeviceId = stored;
+      return stored;
+    }
     final newId = _uuid.v4();
     await _storage.write(key: AppConstants.deviceIdKey, value: newId);
+    _cachedDeviceId = newId;
     return newId;
   }
 

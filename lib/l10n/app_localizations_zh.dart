@@ -765,4 +765,122 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpRequiresAuthHint => '启用后，AI 调用此服务器的工具前会先请求用户授权';
+
+  @override
+  String get memoryTitle => '记忆管理';
+
+  @override
+  String get memoryManage => 'AI 记忆';
+
+  @override
+  String get memoryEmptyTitle => '还没有存储任何记忆';
+
+  @override
+  String get memoryEmptySubtitle => 'AI 助手会在对话中自动学习并记住重要信息';
+
+  @override
+  String get memoryDeleteError => '删除失败，请重试';
+
+  @override
+  String get memoryClearAll => '清除全部';
+
+  @override
+  String get memoryClearAllConfirm => '确认清除所有记忆？此操作无法撤销。';
+
+  @override
+  String get memoryClearAllSuccess => '全部记忆已清除';
+
+  @override
+  String get memoryTypeAll => '全部';
+
+  @override
+  String get memoryTypeProfile => '个人信息';
+
+  @override
+  String get memoryTypeNote => '备注';
+
+  @override
+  String get memoryTypeEpisodic => '历史事件';
+
+  @override
+  String get memoryTypeProcedural => '行为规则';
+
+  @override
+  String get memoryTypeSummary => '对话摘要';
+
+  @override
+  String get chatTokens => 'tokens';
+
+  @override
+  String get chatTokenUsageDetail => 'Token 用量';
+
+  @override
+  String get chatTokenInput => '输入 Tokens';
+
+  @override
+  String get chatTokenOutput => '输出 Tokens';
+
+  @override
+  String get chatTokenTotal => '合计';
+
+  @override
+  String get chatContextWindow => '上下文窗口';
+
+  @override
+  String get chatContextUsed => '已使用';
+
+  @override
+  String chatContextWindowUsage(String used, String total) {
+    return '$used / $total';
+  }
+
+  @override
+  String get chatContextWindowDetail => '上下文窗口使用情况';
+
+  @override
+  String get chatContextWindowSize => '模型上下文大小';
+
+  @override
+  String chatContextWindowUsagePercent(String percent) {
+    return '已使用 $percent%';
+  }
+
+  @override
+  String get chatContextWindowUnknown => '未知模型上限';
+
+  @override
+  String get settingsChangePassword => '修改密码';
+
+  @override
+  String get changePasswordTitle => '修改密码';
+
+  @override
+  String get changePasswordCurrentPassword => '当前密码';
+
+  @override
+  String get changePasswordNewPassword => '新密码';
+
+  @override
+  String get changePasswordConfirmPassword => '确认新密码';
+
+  @override
+  String get changePasswordSave => '保存';
+
+  @override
+  String get changePasswordSuccess => '密码已修改，其他设备将在下次刷新时自动退出';
+
+  @override
+  String get changePasswordCurrentRequired => '请输入当前密码';
+
+  @override
+  String get changePasswordNewRequired => '请输入新密码';
+
+  @override
+  String get changePasswordNewTooShort => '新密码至少需要 8 个字符';
+
+  @override
+  String get changePasswordConfirmRequired => '请再次输入新密码';
+
+  @override
+  String get changePasswordMismatch => '两次输入的密码不一致';
 }

@@ -36,6 +36,24 @@ class ToolCallItem {
   }
 }
 
+/// Token usage statistics for a single assistant response.
+class UsageInfo {
+  const UsageInfo({
+    required this.totalTokens,
+    required this.requestTokens,
+    required this.responseTokens,
+    this.contextWindow,
+  });
+
+  final int totalTokens;
+  final int requestTokens;
+  final int responseTokens;
+
+  /// Maximum input tokens for the model that produced this response.
+  /// Null when the model is not in the known context-window table (e.g. custom/local).
+  final int? contextWindow;
+}
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -45,6 +63,7 @@ class ChatMessage {
     this.isStreaming = false,
     this.toolCalls = const [],
     this.attachments = const [],
+    this.usage,
   });
 
   final String id;
@@ -58,11 +77,15 @@ class ChatMessage {
   /// time; when loaded from persisted history, bytes will be null.
   final List<ChatAttachment> attachments;
 
+  /// Token usage for assistant messages. Null for user messages and while streaming.
+  final UsageInfo? usage;
+
   ChatMessage copyWith({
     String? content,
     bool? isStreaming,
     List<ToolCallItem>? toolCalls,
     List<ChatAttachment>? attachments,
+    UsageInfo? usage,
   }) {
     return ChatMessage(
       id: id,
@@ -72,6 +95,7 @@ class ChatMessage {
       isStreaming: isStreaming ?? this.isStreaming,
       toolCalls: toolCalls ?? this.toolCalls,
       attachments: attachments ?? this.attachments,
+      usage: usage ?? this.usage,
     );
   }
 

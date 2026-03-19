@@ -64,7 +64,15 @@ Map<String, dynamic> _messageToJson(ChatMessage m) => {
       'createdAt': m.createdAt.toIso8601String(),
   'toolCalls': m.toolCalls.map(_toolCallToJson).toList(),
   'attachments': m.attachments.map(_attachmentToJson).toList(),
+  if (m.usage != null) 'usage': _usageToJson(m.usage!),
     };
+
+Map<String, dynamic> _usageToJson(UsageInfo u) => {
+  'totalTokens': u.totalTokens,
+  'requestTokens': u.requestTokens,
+  'responseTokens': u.responseTokens,
+  if (u.contextWindow != null) 'contextWindow': u.contextWindow,
+};
 
 Map<String, dynamic> _toolCallToJson(ToolCallItem item) => {
   'toolCallId': item.toolCallId,
@@ -85,7 +93,17 @@ ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
   attachments: ((json['attachments'] as List<dynamic>?) ?? const [])
       .map((item) => _attachmentFromJson(item as Map<String, dynamic>))
       .toList(),
+  usage: json['usage'] != null
+      ? _usageFromJson(json['usage'] as Map<String, dynamic>)
+      : null,
     );
+
+UsageInfo _usageFromJson(Map<String, dynamic> json) => UsageInfo(
+  totalTokens: (json['totalTokens'] as num?)?.toInt() ?? 0,
+  requestTokens: (json['requestTokens'] as num?)?.toInt() ?? 0,
+  responseTokens: (json['responseTokens'] as num?)?.toInt() ?? 0,
+  contextWindow: (json['contextWindow'] as num?)?.toInt(),
+);
 
 ToolCallItem _toolCallFromJson(Map<String, dynamic> json) => ToolCallItem(
   toolCallId: json['toolCallId'] as String,
@@ -125,34 +143,45 @@ class ConversationRepository {
   ConversationRepository(this._prefs);
 
   final SharedPreferences _prefs;
+  List<Conversation>? _cache;
 
   List<Conversation> loadAll() {
+    if (_cache != null) return _cache!;
     final raw = _prefs.getString(_kConversationsKey);
-    if (raw == null) return [];
+    if (raw == null) {
+      _cache = [];
+      return _cache!;
+    }
     try {
       final list = jsonDecode(raw) as List<dynamic>;
-      return list
+      _cache = list
           .map((e) => Conversation.fromJson(e as Map<String, dynamic>))
           .toList()
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      return _cache!;
     } catch (_) {
-      return [];
+      _cache = [];
+      return _cache!;
     }
   }
 
   Future<void> save(Conversation conversation) async {
-    final all = loadAll();
+    final all = List<Conversation>.of(loadAll());
     final index = all.indexWhere((c) => c.id == conversation.id);
     if (index >= 0) {
       all[index] = conversation;
     } else {
       all.insert(0, conversation);
     }
+    all.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    _cache = all;
     await _persist(all);
   }
 
   Future<void> delete(String conversationId) async {
-    final all = loadAll()..removeWhere((c) => c.id == conversationId);
+    final all = List<Conversation>.of(loadAll())
+      ..removeWhere((c) => c.id == conversationId);
+    _cache = all;
     await _persist(all);
   }
 

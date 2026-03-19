@@ -36,10 +36,12 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
-    await _storage.delete(key: AppConstants.accessTokenKey);
-    await _storage.delete(key: AppConstants.refreshTokenKey);
-    await _storage.delete(key: AppConstants.usernameKey);
-    await _storage.delete(key: AppConstants.emailKey);
+    await Future.wait([
+      _storage.delete(key: AppConstants.accessTokenKey),
+      _storage.delete(key: AppConstants.refreshTokenKey),
+      _storage.delete(key: AppConstants.usernameKey),
+      _storage.delete(key: AppConstants.emailKey),
+    ]);
   }
 
   /// Permanently deletes the authenticated user's account.
@@ -52,6 +54,17 @@ class AuthRepository {
     await logout();
   }
 
+  /// Changes the authenticated user's password.
+  /// [currentPassword] must match the stored password.
+  /// On success the server revokes all refresh tokens; other sessions will be
+  /// signed out automatically on their next token refresh.
+  Future<void> changePassword(String currentPassword, String newPassword) async {
+    await _dio.post(
+      '${AppConstants.apiPrefix}/auth/change-password',
+      data: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
+  }
+
   Future<bool> hasValidToken() async {
     final token = await _storage.read(key: AppConstants.accessTokenKey);
     return token != null && token.isNotEmpty;
@@ -61,13 +74,17 @@ class AuthRepository {
   Future<String?> getEmail() => _storage.read(key: AppConstants.emailKey);
 
   Future<void> _saveTokens(String accessToken, String refreshToken) async {
-    await _storage.write(key: AppConstants.accessTokenKey, value: accessToken);
-    await _storage.write(key: AppConstants.refreshTokenKey, value: refreshToken);
+    await Future.wait([
+      _storage.write(key: AppConstants.accessTokenKey, value: accessToken),
+      _storage.write(key: AppConstants.refreshTokenKey, value: refreshToken),
+    ]);
   }
 
   Future<void> _saveUserInfo(String username, String email) async {
-    await _storage.write(key: AppConstants.usernameKey, value: username);
-    await _storage.write(key: AppConstants.emailKey, value: email);
+    await Future.wait([
+      _storage.write(key: AppConstants.usernameKey, value: username),
+      _storage.write(key: AppConstants.emailKey, value: email),
+    ]);
   }
 }
 

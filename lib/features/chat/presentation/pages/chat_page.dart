@@ -58,7 +58,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 
   void _removeAttachment(ChatAttachment attachment) {
-    setState(() => _pendingAttachments.removeWhere((a) => a.id == attachment.id));
+    setState(
+      () => _pendingAttachments.removeWhere((a) => a.id == attachment.id),
+    );
   }
 
   Future<void> _sendMessage() async {
@@ -72,16 +74,18 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
     final editingMessageId = _editingMessageId;
     _inputController.clear();
-    if (_pendingAttachments.isNotEmpty) setState(() => _pendingAttachments.clear());
+    if (_pendingAttachments.isNotEmpty)
+      setState(() => _pendingAttachments.clear());
 
     if (_editingMessageId != null) {
       setState(() => _editingMessageId = null);
-      await ref.read(chatProvider.notifier).editUserMessageAndResend(
-            messageId: editingMessageId!,
-            text: text,
-          );
+      await ref
+          .read(chatProvider.notifier)
+          .editUserMessageAndResend(messageId: editingMessageId!, text: text);
     } else {
-      await ref.read(chatProvider.notifier).sendMessage(text, attachments: attachments);
+      await ref
+          .read(chatProvider.notifier)
+          .sendMessage(text, attachments: attachments);
     }
 
     _scrollToBottom();
@@ -154,9 +158,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       case _AssistantMessageAction.copyMarkdown:
         await _copyToClipboard(message.content);
       case _AssistantMessageAction.regenerate:
-        await ref.read(chatProvider.notifier).regenerateAssistantResponse(
-              message.id,
-            );
+        await ref
+            .read(chatProvider.notifier)
+            .regenerateAssistantResponse(message.id);
         _scrollToBottom();
     }
   }
@@ -242,14 +246,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       }
     });
 
-    final isDisabled = !hasToken.isLoading &&
-        !isLoggedIn &&
-        chatState.isAnonymousLimitReached;
+    final isDisabled =
+        !hasToken.isLoading && !isLoggedIn && chatState.isAnonymousLimitReached;
 
     // Block input while sending, resuming, or awaiting interrupt response
     final isInputBlocked = chatState.isInputBlocked || isDisabled;
 
-    final canAttach = _editingMessageId == null &&
+    final canAttach =
+        _editingMessageId == null &&
         (activeConfig.valueOrNull != null
             ? (activeConfig.valueOrNull?.supportsVision ?? false)
             : chatState.officialModelSupportsVision);
@@ -286,7 +290,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       body: Stack(
         children: [
           SafeArea(
-            bottom: false, // ListView automatically adds bottom padding for SafeArea
+            bottom:
+                false, // ListView automatically adds bottom padding for SafeArea
             child: Column(
               children: [
                 Expanded(
@@ -308,7 +313,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   isSending: chatState.isSending || chatState.isResuming,
                   isDisabled: isInputBlocked,
                   onSend: _sendMessage,
-                  onStop: () => ref.read(chatProvider.notifier).cancelGeneration(),
+                  onStop: () =>
+                      ref.read(chatProvider.notifier).cancelGeneration(),
                   isEditing: _editingMessageId != null,
                   onCancelEdit: _cancelEditingMessage,
                   l10n: l10n,
@@ -331,15 +337,21 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8.0,
+                      vertical: 4.0,
+                    ),
                     child: Row(
                       children: [
                         IconButton.filledTonal(
                           icon: const Icon(Icons.menu_rounded),
-                          onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                          onPressed: () =>
+                              _scaffoldKey.currentState?.openDrawer(),
                           tooltip: l10n.chatHistory,
                           style: IconButton.styleFrom(
-                            backgroundColor: Theme.of(context).colorScheme.surface.withValues(alpha: 0.8),
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.surface.withValues(alpha: 0.8),
                             elevation: 0,
                           ),
                         ),
@@ -356,15 +368,20 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           children: [
                             if (!isLoggedIn)
                               TextButton(
-                                onPressed: () => context.push(AppConstants.loginPath),
+                                onPressed: () =>
+                                    context.push(AppConstants.loginPath),
                                 style: TextButton.styleFrom(
-                                  backgroundColor: Theme.of(context).colorScheme.surface.withValues(alpha: 0.8),
+                                  backgroundColor: Theme.of(
+                                    context,
+                                  ).colorScheme.surface.withValues(alpha: 0.8),
                                   visualDensity: VisualDensity.compact,
                                 ),
                                 child: Text(
                                   l10n.settingsLogin,
                                   style: TextStyle(
-                                    color: Theme.of(context).colorScheme.primary,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
                                   ),
                                 ),
                               ),
@@ -373,11 +390,15 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                               icon: const Icon(Icons.add_rounded),
                               onPressed: () {
                                 _cancelEditingMessage();
-                                ref.read(chatProvider.notifier).newConversation();
+                                ref
+                                    .read(chatProvider.notifier)
+                                    .newConversation();
                               },
                               tooltip: l10n.chatNewConversation,
                               style: IconButton.styleFrom(
-                                backgroundColor: Theme.of(context).colorScheme.surface.withValues(alpha: 0.8),
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.surface.withValues(alpha: 0.8),
                                 elevation: 0,
                               ),
                             ),
@@ -407,8 +428,9 @@ final _hasTokenProvider = authHasTokenProvider;
 
 /// Lightweight provider that fetches the user's active API config.
 /// Returns null if not logged in or no active config is set.
-final _activeApiConfigProvider =
-    FutureProvider.autoDispose<UserApiConfig?>((ref) async {
+final _activeApiConfigProvider = FutureProvider.autoDispose<UserApiConfig?>((
+  ref,
+) async {
   final hasToken = await ref.watch(authHasTokenProvider.future);
   if (!hasToken) return null;
   return ref.watch(apiConfigRepositoryProvider).getActive();
@@ -440,7 +462,11 @@ class _AnonymousBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.info_outline_rounded, size: 14, color: colorScheme.primary),
+          Icon(
+            Icons.info_outline_rounded,
+            size: 14,
+            color: colorScheme.primary,
+          ),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -556,7 +582,8 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
 
   Future<void> _changeModel(String modelId) async {
     if (_isSaving) return;
-    final currentModel = _localModel ??
+    final currentModel =
+        _localModel ??
         (_isOfficialMode
             ? ref.read(chatProvider).officialModel
             : widget.activeConfig?.model);
@@ -575,14 +602,18 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
 
       if (_isOfficialMode) {
         // Official mode: persist locally via ChatNotifier
-        await ref.read(chatProvider.notifier).selectOfficialModel(
+        await ref
+            .read(chatProvider.notifier)
+            .selectOfficialModel(
               modelId,
               supportsVision: selectedInfo.supportsVision,
             );
       } else {
         // Own-key mode: save to user API config
         final config = widget.activeConfig!;
-        final error = await ref.read(apiConfigNotifierProvider.notifier).save(
+        final error = await ref
+            .read(apiConfigNotifierProvider.notifier)
+            .save(
               provider: config.provider,
               model: modelId,
               baseUrl: config.baseUrl,
@@ -629,41 +660,37 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     final canSelect = _models.isNotEmpty && !_isSaving;
 
     final String displayModel;
-    final String prefixLabel;
-    final IconData prefixIcon;
 
     if (_isOfficialMode) {
-      displayModel = _localModel ?? chatState.officialModel ?? widget.l10n.chatApiConfigDefault;
-      prefixLabel = widget.l10n.chatApiConfigDefault;
-      prefixIcon = Icons.auto_awesome_rounded;
+      displayModel =
+          _localModel ??
+          chatState.officialModel ??
+          widget.l10n.chatApiConfigDefault;
     } else {
       displayModel = _localModel ?? widget.activeConfig!.model;
-      prefixLabel = _providerDisplayName(widget.activeConfig!.provider);
-      prefixIcon = Icons.key_rounded;
     }
 
     final chip = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(prefixIcon, size: 12, color: fg),
-          const SizedBox(width: 4),
           Flexible(
             child: Text(
-              _isOfficialMode
-                  ? displayModel
-                  : '$prefixLabel · $displayModel',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg),
+              displayModel,
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: fg, height: 1),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const SizedBox(width: 2),
+          const SizedBox(width: 3),
           if (_isSaving)
             SizedBox(
               width: 10,
@@ -680,8 +707,11 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
       return Align(alignment: Alignment.centerLeft, child: chip);
     }
 
-    final currentDisplayModel = _localModel ??
-        (_isOfficialMode ? chatState.officialModel : widget.activeConfig?.model);
+    final currentDisplayModel =
+        _localModel ??
+        (_isOfficialMode
+            ? chatState.officialModel
+            : widget.activeConfig?.model);
 
     return Align(
       alignment: Alignment.centerLeft,
@@ -731,14 +761,6 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
       ),
     );
   }
-
-  String _providerDisplayName(String provider) => switch (provider) {
-        'deepseek' => 'DeepSeek',
-        'openai' => 'OpenAI',
-        'anthropic' => 'Anthropic',
-        'google' => 'Google',
-        _ => provider,
-      };
 }
 
 // ---------------------------------------------------------------------------
@@ -833,8 +855,8 @@ class _HistoryDrawer extends StatelessWidget {
                           onDismissed: (_) => onDelete(conv.id),
                           child: ListTile(
                             selected: isActive,
-                            selectedTileColor:
-                                colorScheme.primaryContainer.withValues(alpha: 0.4),
+                            selectedTileColor: colorScheme.primaryContainer
+                                .withValues(alpha: 0.4),
                             leading: Icon(
                               Icons.chat_bubble_outline_rounded,
                               size: 18,
@@ -974,8 +996,8 @@ class _LoginPromptCard extends StatelessWidget {
           Text(
             l10n.chatLoginPrompt,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+              color: colorScheme.onSurfaceVariant,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
@@ -1012,7 +1034,7 @@ class _MessageList extends StatelessWidget {
   final ScrollController scrollController;
   final Future<void> Function(ChatMessage, _UserMessageAction) onUserAction;
   final Future<void> Function(ChatMessage, _AssistantMessageAction)
-      onAssistantAction;
+  onAssistantAction;
   final int? lastUsageTotalTokens;
   final InterruptData? pendingInterrupt;
   final bool isResuming;
@@ -1031,16 +1053,30 @@ class _MessageList extends StatelessWidget {
       itemBuilder: (context, index) {
         if (index < messages.length) {
           final message = messages[index];
-          final isLastAssistant = index == messages.length - 1 &&
+          final isLastAssistant =
+              index == messages.length - 1 &&
               message.isAssistant &&
               !message.isStreaming &&
               interruptCard == null &&
               !isResuming;
+
+          // Use persisted usage from the message itself.
+          // For the latest response, also accept the transient state value
+          // (covers the window before persistence completes).
+          UsageInfo? usage = message.usage;
+          if (usage == null && isLastAssistant && lastUsageTotalTokens != null) {
+            usage = UsageInfo(
+              totalTokens: lastUsageTotalTokens!,
+              requestTokens: 0,
+              responseTokens: 0,
+            );
+          }
+
           return _MessageBubble(
             message: message,
             onUserAction: onUserAction,
             onAssistantAction: onAssistantAction,
-            tokenCount: isLastAssistant ? lastUsageTotalTokens : null,
+            usage: message.isAssistant && !message.isStreaming ? usage : null,
           );
         }
 
@@ -1070,8 +1106,8 @@ class _MessageList extends StatelessWidget {
                 Text(
                   AppLocalizations.of(context)!.interruptResuming,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -1087,14 +1123,14 @@ class _MessageBubble extends StatelessWidget {
     required this.message,
     required this.onUserAction,
     required this.onAssistantAction,
-    this.tokenCount,
+    this.usage,
   });
 
   final ChatMessage message;
   final Future<void> Function(ChatMessage, _UserMessageAction) onUserAction;
   final Future<void> Function(ChatMessage, _AssistantMessageAction)
-      onAssistantAction;
-  final int? tokenCount;
+  onAssistantAction;
+  final UsageInfo? usage;
 
   @override
   Widget build(BuildContext context) {
@@ -1109,28 +1145,33 @@ class _MessageBubble extends StatelessWidget {
             ? Align(
                 alignment: Alignment.centerRight,
                 child: _UserMessageSurface(
-                message: message,
-                colorScheme: colorScheme,
-                textStyle: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onPrimary,
-                  height: 1.5,
+                  message: message,
+                  colorScheme: colorScheme,
+                  textStyle: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onPrimary,
+                    height: 1.5,
+                  ),
+                  onSelected: (action) => onUserAction(message, action),
                 ),
-                onSelected: (action) => onUserAction(message, action),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ..._buildInterleavedContent(
+                    context,
+                    message,
+                    theme,
+                    colorScheme,
+                  ),
+                  const SizedBox(height: 4),
+                  _MessageActionButton(
+                    isStreaming: message.isStreaming,
+                    onAssistantSelected: (action) =>
+                        onAssistantAction(message, action),
+                    usage: usage,
+                  ),
+                ],
               ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ..._buildInterleavedContent(context, message, theme, colorScheme),
-                const SizedBox(height: 4),
-                _MessageActionButton(
-                  isStreaming: message.isStreaming,
-                  onAssistantSelected: (action) =>
-                      onAssistantAction(message, action),
-                  tokenCount: tokenCount,
-                ),
-              ],
-            ),
       ),
     );
   }
@@ -1147,7 +1188,9 @@ List<Widget> _buildInterleavedContent(
   ColorScheme colorScheme,
 ) {
   // Streaming with no content yet → show typing indicator.
-  if (message.isStreaming && message.content.isEmpty && message.toolCalls.isEmpty) {
+  if (message.isStreaming &&
+      message.content.isEmpty &&
+      message.toolCalls.isEmpty) {
     return [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1161,7 +1204,12 @@ List<Widget> _buildInterleavedContent(
     return [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: _buildMarkdown(message.content, message.isStreaming, theme, colorScheme),
+        child: _buildMarkdown(
+          message.content,
+          message.isStreaming,
+          theme,
+          colorScheme,
+        ),
       ),
     ];
   }
@@ -1179,28 +1227,39 @@ List<Widget> _buildInterleavedContent(
     if (offset > cursor) {
       final segment = message.content.substring(cursor, offset);
       if (segment.trim().isNotEmpty) {
-        widgets.add(Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: _buildMarkdown(segment, false, theme, colorScheme),
-        ));
+        widgets.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: _buildMarkdown(segment, false, theme, colorScheme),
+          ),
+        );
       }
       cursor = offset;
     }
     // Tool call card.
-    widgets.add(Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: _ToolCallCard(toolCall: tc),
-    ));
+    widgets.add(
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: _ToolCallCard(toolCall: tc),
+      ),
+    );
   }
 
   // Remaining text after the last tool call.
   if (cursor < message.content.length) {
     final remaining = message.content.substring(cursor);
     if (remaining.trim().isNotEmpty) {
-      widgets.add(Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: _buildMarkdown(remaining, message.isStreaming, theme, colorScheme),
-      ));
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: _buildMarkdown(
+            remaining,
+            message.isStreaming,
+            theme,
+            colorScheme,
+          ),
+        ),
+      );
     }
   }
 
@@ -1232,9 +1291,7 @@ Widget _buildMarkdown(
       ),
       codeblockPadding: const EdgeInsets.all(12),
       blockquoteDecoration: BoxDecoration(
-        border: Border(
-          left: BorderSide(color: colorScheme.primary, width: 3),
-        ),
+        border: Border(left: BorderSide(color: colorScheme.primary, width: 3)),
       ),
       blockquotePadding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
       h1: theme.textTheme.titleLarge?.copyWith(
@@ -1259,10 +1316,7 @@ Widget _buildMarkdown(
         color: colorScheme.onSurface,
         fontWeight: FontWeight.w600,
       ),
-      tableBorder: TableBorder.all(
-        color: colorScheme.outlineVariant,
-        width: 1,
-      ),
+      tableBorder: TableBorder.all(color: colorScheme.outlineVariant, width: 1),
     ),
   );
 }
@@ -1288,7 +1342,10 @@ class _UserMessageSurface extends StatelessWidget {
 
     final itemRect = Rect.fromPoints(
       itemBox.localToGlobal(Offset.zero, ancestor: overlayBox),
-      itemBox.localToGlobal(itemBox.size.bottomRight(Offset.zero), ancestor: overlayBox),
+      itemBox.localToGlobal(
+        itemBox.size.bottomRight(Offset.zero),
+        ancestor: overlayBox,
+      ),
     );
 
     final selected = await showMenu<_UserMessageAction>(
@@ -1361,12 +1418,12 @@ class _MessageActionButton extends StatefulWidget {
   const _MessageActionButton({
     required this.isStreaming,
     required this.onAssistantSelected,
-    this.tokenCount,
+    this.usage,
   });
 
   final bool isStreaming;
   final ValueChanged<_AssistantMessageAction> onAssistantSelected;
-  final int? tokenCount;
+  final UsageInfo? usage;
 
   @override
   State<_MessageActionButton> createState() => _MessageActionButtonState();
@@ -1391,69 +1448,339 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
     if (widget.isStreaming) return const SizedBox.shrink();
 
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        // Quick copy button
-        IconButton(
-          icon: Icon(
-            _copied ? Icons.check_rounded : Icons.copy_rounded,
-            size: 15,
-            color: _copied ? colorScheme.primary : iconColor,
-          ),
-          tooltip: l10n.chatMessageCopyPlainText,
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.all(4),
-          constraints: const BoxConstraints(),
-          onPressed: _quickCopy,
-        ),
-        const SizedBox(width: 2),
-        // Regenerate button
-        IconButton(
-          icon: Icon(Icons.refresh_rounded, size: 15, color: iconColor),
-          tooltip: l10n.chatMessageRegenerate,
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.all(4),
-          constraints: const BoxConstraints(),
-          onPressed: () =>
-              widget.onAssistantSelected(_AssistantMessageAction.regenerate),
-        ),
-        const SizedBox(width: 2),
-        // More (copy markdown, etc.)
-        PopupMenuButton<_AssistantMessageAction>(
-          tooltip: l10n.chatMessageActions,
-          color: colorScheme.surfaceContainerHigh,
-          onSelected: widget.onAssistantSelected,
-          itemBuilder: (context) => [
-            PopupMenuItem<_AssistantMessageAction>(
-              value: _AssistantMessageAction.copyPlainText,
-              child: Text(l10n.chatMessageCopyPlainText),
-            ),
-            PopupMenuItem<_AssistantMessageAction>(
-              value: _AssistantMessageAction.copyMarkdown,
-              child: Text(l10n.chatMessageCopyMarkdown),
-            ),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            child: Icon(
-              Icons.more_horiz_rounded,
-              size: 15,
-              color: iconColor,
-            ),
-          ),
-        ),
-        if (widget.tokenCount != null) ...
-          [
-            const SizedBox(width: 6),
-            Text(
-              '${widget.tokenCount} tokens',
-              style: TextStyle(
-                fontSize: 10,
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                letterSpacing: 0.2,
+        // Token usage badge — left side, tappable for detail
+        if (widget.usage != null) _TokenUsageBadge(usage: widget.usage!),
+        const Spacer(),
+        // Action buttons — right side; copy is rightmost for right-hand reach
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // More (copy markdown, etc.)
+            PopupMenuButton<_AssistantMessageAction>(
+              tooltip: l10n.chatMessageActions,
+              color: colorScheme.surfaceContainerHigh,
+              onSelected: widget.onAssistantSelected,
+              itemBuilder: (context) => [
+                PopupMenuItem<_AssistantMessageAction>(
+                  value: _AssistantMessageAction.copyPlainText,
+                  child: Text(l10n.chatMessageCopyPlainText),
+                ),
+                PopupMenuItem<_AssistantMessageAction>(
+                  value: _AssistantMessageAction.copyMarkdown,
+                  child: Text(l10n.chatMessageCopyMarkdown),
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                child: Icon(Icons.more_horiz_rounded, size: 15, color: iconColor),
               ),
             ),
+            const SizedBox(width: 2),
+            // Regenerate button
+            IconButton(
+              icon: Icon(Icons.refresh_rounded, size: 15, color: iconColor),
+              tooltip: l10n.chatMessageRegenerate,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.all(4),
+              constraints: const BoxConstraints(),
+              onPressed: () =>
+                  widget.onAssistantSelected(_AssistantMessageAction.regenerate),
+            ),
+            const SizedBox(width: 2),
+            // Quick copy button — rightmost for easy right-hand access
+            IconButton(
+              icon: Icon(
+                _copied ? Icons.check_rounded : Icons.copy_rounded,
+                size: 15,
+                color: _copied ? colorScheme.primary : iconColor,
+              ),
+              tooltip: l10n.chatMessageCopyPlainText,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.all(4),
+              constraints: const BoxConstraints(),
+              onPressed: _quickCopy,
+            ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Compact token usage indicator — tappable to show a unified detail dialog
+/// covering both token breakdown and context-window usage (with circular ring).
+class _TokenUsageBadge extends StatelessWidget {
+  const _TokenUsageBadge({required this.usage});
+
+  final UsageInfo usage;
+
+  static String _fmt(int n) {
+    if (n >= 1_000_000) {
+      final m = n / 1_000_000;
+      return m == m.roundToDouble() ? '${m.round()}M' : '${m.toStringAsFixed(1)}M';
+    }
+    if (n >= 1000) {
+      final k = n / 1000;
+      return k == k.roundToDouble() ? '${k.round()}k' : '${k.toStringAsFixed(1)}k';
+    }
+    return '$n';
+  }
+
+  Color _ringColor(double ratio, ColorScheme cs) {
+    if (ratio >= 0.90) return cs.error;
+    if (ratio >= 0.75) return const Color(0xFFE65100);
+    if (ratio >= 0.50) return const Color(0xFFF9A825);
+    return const Color(0xFF2E7D32);
+  }
+
+  void _showDetail(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cw = usage.contextWindow;
+    final ratio = (cw != null && cw > 0)
+        ? (usage.requestTokens / cw).clamp(0.0, 1.0)
+        : null;
+    final ringColor =
+        ratio != null ? _ringColor(ratio, colorScheme) : colorScheme.primary;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+        title: Row(
+          children: [
+            Icon(Icons.generating_tokens_outlined,
+                size: 18, color: colorScheme.primary),
+            const SizedBox(width: 8),
+            Text(
+              l10n.chatTokenUsageDetail,
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            // ── Token breakdown ──────────────────────────────────────────
+            _TokenDetailRow(
+              label: l10n.chatTokenInput,
+              value: _fmt(usage.requestTokens),
+              rawValue: usage.requestTokens,
+              icon: Icons.arrow_upward_rounded,
+              color: colorScheme.tertiary,
+            ),
+            const SizedBox(height: 10),
+            _TokenDetailRow(
+              label: l10n.chatTokenOutput,
+              value: _fmt(usage.responseTokens),
+              rawValue: usage.responseTokens,
+              icon: Icons.arrow_downward_rounded,
+              color: colorScheme.primary,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1, color: colorScheme.outlineVariant),
+            ),
+            _TokenDetailRow(
+              label: l10n.chatTokenTotal,
+              value: _fmt(usage.totalTokens),
+              rawValue: usage.totalTokens,
+              icon: Icons.data_usage_rounded,
+              color: colorScheme.secondary,
+              bold: true,
+            ),
+            // ── Context window ───────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1, color: colorScheme.outlineVariant),
+            ),
+            Row(
+              children: [
+                SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: CircularProgressIndicator(
+                    value: ratio ?? 0,
+                    strokeWidth: 2.8,
+                    backgroundColor: colorScheme.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(ringColor),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    l10n.chatContextUsed,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      cw != null
+                          ? l10n.chatContextWindowUsage(
+                              _fmt(usage.requestTokens), _fmt(cw))
+                          : _fmt(usage.requestTokens),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: ratio != null
+                            ? ringColor
+                            : colorScheme.onSurface,
+                      ),
+                    ),
+                    if (ratio != null)
+                      Text(
+                        l10n.chatContextWindowUsagePercent(
+                            (ratio * 100).toStringAsFixed(1)),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: ringColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
+                    else
+                      Text(
+                        l10n.chatContextWindowUnknown,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant
+                              .withValues(alpha: 0.6),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final tappableColor = colorScheme.onSurfaceVariant.withValues(alpha: 0.45);
+    final cw = usage.contextWindow;
+    final ratio = (cw != null && cw > 0)
+        ? (usage.requestTokens / cw).clamp(0.0, 1.0)
+        : null;
+    final ringColor = ratio != null ? _ringColor(ratio, colorScheme) : null;
+
+    return GestureDetector(
+      onTap: () => _showDetail(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              '${_fmt(usage.totalTokens)} ${l10n.chatTokens}',
+              style: TextStyle(
+                fontSize: 10,
+                color: tappableColor,
+                letterSpacing: 0.2,
+                decoration: TextDecoration.underline,
+                decorationStyle: TextDecorationStyle.dotted,
+                decorationColor: tappableColor,
+              ),
+            ),
+            if (ringColor != null) ...[
+              const SizedBox(width: 5),
+              SizedBox(
+                width: 13,
+                height: 13,
+                child: CircularProgressIndicator(
+                  value: ratio,
+                  strokeWidth: 2.0,
+                  backgroundColor:
+                      colorScheme.surfaceContainerHighest,
+                  valueColor: AlwaysStoppedAnimation<Color>(ringColor),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TokenDetailRow extends StatelessWidget {
+  const _TokenDetailRow({
+    required this.label,
+    required this.value,
+    required this.rawValue,
+    required this.icon,
+    required this.color,
+    this.bold = false,
+  });
+
+  final String label;
+  final String value;
+  final int rawValue;
+  final IconData icon;
+  final Color color;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Row(
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 15, color: color),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              value,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+                color: bold ? colorScheme.onSurface : colorScheme.onSurface,
+              ),
+            ),
+            if (rawValue >= 1000)
+              Text(
+                '$rawValue',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                  fontSize: 9,
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -1472,6 +1799,7 @@ class _ToolCallCardState extends State<_ToolCallCard> {
 
     return SizedBox(
       width: double.infinity,
+
       child: Material(
         color: colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(12),
@@ -1634,9 +1962,12 @@ class _TypingIndicatorState extends State<_TypingIndicator>
       ),
     );
     _animations = _controllers
-        .map((c) => Tween<double>(begin: 0, end: 6).animate(
-              CurvedAnimation(parent: c, curve: Curves.easeInOut),
-            ))
+        .map(
+          (c) => Tween<double>(
+            begin: 0,
+            end: 6,
+          ).animate(CurvedAnimation(parent: c, curve: Curves.easeInOut)),
+        )
         .toList();
 
     for (int i = 0; i < _controllers.length; i++) {
@@ -1723,13 +2054,8 @@ class _InputBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          border: Border(
-            top: BorderSide(color: colorScheme.outlineVariant, width: 1),
-          ),
-        ),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        color: colorScheme.surface,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1737,7 +2063,10 @@ class _InputBar extends StatelessWidget {
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: colorScheme.primaryContainer.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(14),
@@ -1753,9 +2082,8 @@ class _InputBar extends StatelessWidget {
                     Expanded(
                       child: Text(
                         l10n.chatMessageEditing,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: colorScheme.onPrimaryContainer,
-                            ),
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: colorScheme.onPrimaryContainer),
                       ),
                     ),
                     TextButton(
@@ -1771,69 +2099,75 @@ class _InputBar extends StatelessWidget {
                 attachments: pendingAttachments,
                 onRemove: onRemoveAttachment,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
             ],
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (canAttach)
-                  IconButton(
-                    icon: const Icon(Icons.attach_file_rounded),
-                    onPressed: isDisabled || isSending ? null : onPickAttachments,
-                    iconSize: 22,
-                    tooltip: l10n.attachmentPickerTitle,
-                    padding: const EdgeInsets.all(4),
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  ),
-                Expanded(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 120),
-                    child: TextField(
-                      controller: controller,
-                      focusNode: focusNode,
-                      maxLines: null,
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: TextInputAction.newline,
-                      enabled: !isDisabled,
-                      decoration: InputDecoration(
-                        hintText: l10n.chatInputHint,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide(color: colorScheme.outline),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide:
-                              BorderSide(color: colorScheme.outlineVariant),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide(
-                            color: colorScheme.primary,
-                            width: 1.5,
-                          ),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        filled: true,
-                        fillColor: colorScheme.surfaceContainerLowest,
-                        isDense: true,
+            Container(
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              padding: const EdgeInsets.only(
+                left: 4,
+                right: 4,
+                top: 4,
+                bottom: 4,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (canAttach)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: IconButton(
+                        icon: const Icon(Icons.attach_file_rounded),
+                        onPressed: isDisabled || isSending
+                            ? null
+                            : onPickAttachments,
+                        iconSize: 22,
+                        tooltip: l10n.attachmentPickerTitle,
+                        color: colorScheme.onSurfaceVariant,
                       ),
-                      onSubmitted: isSending || isDisabled ? null : (_) => onSend(),
+                    )
+                  else
+                    const SizedBox(width: 12),
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 120),
+                      child: TextField(
+                        controller: controller,
+                        focusNode: focusNode,
+                        maxLines: null,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: TextInputAction.newline,
+                        enabled: !isDisabled,
+                        decoration: InputDecoration(
+                          hintText: l10n.chatInputHint,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.only(
+                            left: canAttach ? 0 : 4,
+                            right: 8,
+                            top: 12,
+                            bottom: 12,
+                          ),
+                          isDense: true,
+                        ),
+                        onSubmitted: isSending || isDisabled
+                            ? null
+                            : (_) => onSend(),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                _SendButton(
-                  isSending: isSending,
-                  isDisabled: isDisabled,
-                  onSend: onSend,
-                  onStop: onStop,
-                  colorScheme: colorScheme,
-                ),
-              ],
+                  _SendButton(
+                    isSending: isSending,
+                    isDisabled: isDisabled,
+                    onSend: onSend,
+                    onStop: onStop,
+                    colorScheme: colorScheme,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -1883,7 +2217,11 @@ class _AttachmentPreviewStrip extends StatelessWidget {
                       color: colorScheme.error,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.close, size: 12, color: colorScheme.onError),
+                    child: Icon(
+                      Icons.close,
+                      size: 12,
+                      color: colorScheme.onError,
+                    ),
                   ),
                 ),
               ),
@@ -1909,7 +2247,9 @@ class _AttachmentBubbleGrid extends StatelessWidget {
     return Wrap(
       spacing: 6,
       runSpacing: 6,
-      children: attachments.map((a) => _AttachmentThumb(attachment: a, size: 80)).toList(),
+      children: attachments
+          .map((a) => _AttachmentThumb(attachment: a, size: 80))
+          .toList(),
     );
   }
 }
@@ -1940,8 +2280,10 @@ class _AttachmentThumb extends StatelessWidget {
               ? Image.file(file, fit: BoxFit.cover)
               : Container(
                   color: colorScheme.surfaceContainerHigh,
-                  child: Icon(Icons.image_rounded,
-                      color: colorScheme.onSurfaceVariant),
+                  child: Icon(
+                    Icons.image_rounded,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
         ),
       );
@@ -1972,10 +2314,9 @@ class _AttachmentThumb extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Text(
                 attachment.fileName!,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelSmall
-                    ?.copyWith(fontSize: 9),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(fontSize: 9),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
@@ -1992,10 +2333,7 @@ class _AttachmentThumb extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _AttachmentPickerSheet extends StatelessWidget {
-  const _AttachmentPickerSheet({
-    required this.l10n,
-    required this.onPicked,
-  });
+  const _AttachmentPickerSheet({required this.l10n, required this.onPicked});
 
   final AppLocalizations l10n;
   final ValueChanged<List<ChatAttachment>> onPicked;
@@ -2015,17 +2353,18 @@ class _AttachmentPickerSheet extends StatelessWidget {
     for (final img in images) {
       final bytes = await img.readAsBytes();
       if (bytes.length > _maxFileSizeBytes) continue;
-      final mimeType =
-          img.mimeType ?? lookupMimeType(img.name) ?? 'image/jpeg';
-      result.add(ChatAttachment(
-        id: _id(),
-        type: AttachmentType.image,
-        filePath: img.path,
-        mimeType: mimeType,
-        fileSize: bytes.length,
-        fileName: img.name,
-        bytes: bytes,
-      ));
+      final mimeType = img.mimeType ?? lookupMimeType(img.name) ?? 'image/jpeg';
+      result.add(
+        ChatAttachment(
+          id: _id(),
+          type: AttachmentType.image,
+          filePath: img.path,
+          mimeType: mimeType,
+          fileSize: bytes.length,
+          fileName: img.name,
+          bytes: bytes,
+        ),
+      );
     }
     if (result.isNotEmpty) onPicked(result);
   }
@@ -2042,9 +2381,9 @@ class _AttachmentPickerSheet extends StatelessWidget {
     final bytes = await img.readAsBytes();
     if (bytes.length > _maxFileSizeBytes) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.attachmentSizeExceeded)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.attachmentSizeExceeded)));
       }
       return;
     }
@@ -2065,7 +2404,16 @@ class _AttachmentPickerSheet extends StatelessWidget {
   Future<void> _pickDocuments(BuildContext context) async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['pdf', 'doc', 'docx', 'txt', 'md', 'csv', 'xls', 'xlsx'],
+      allowedExtensions: [
+        'pdf',
+        'doc',
+        'docx',
+        'txt',
+        'md',
+        'csv',
+        'xls',
+        'xlsx',
+      ],
       withData: true,
       allowMultiple: true,
     );
@@ -2074,9 +2422,9 @@ class _AttachmentPickerSheet extends StatelessWidget {
         .where((f) => f.bytes != null && f.bytes!.length <= _maxFileSizeBytes)
         .toList();
     if (result.files.length != files.length && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.attachmentSizeExceeded)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.attachmentSizeExceeded)));
     }
     final attachments = files.map((f) {
       final mime = lookupMimeType(f.name) ?? 'application/octet-stream';
@@ -2103,9 +2451,9 @@ class _AttachmentPickerSheet extends StatelessWidget {
     final f = result.files.first;
     if (f.bytes == null || f.bytes!.length > _maxFileSizeBytes) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.attachmentSizeExceeded)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.attachmentSizeExceeded)));
       }
       return;
     }
@@ -2137,8 +2485,9 @@ class _AttachmentPickerSheet extends StatelessWidget {
           children: [
             Text(
               l10n.attachmentPickerTitle,
-              style:
-                  theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 16),
             Row(
@@ -2208,17 +2557,15 @@ class _PickerOption extends StatelessWidget {
             child: Icon(icon, size: 28, color: color),
           ),
           const SizedBox(height: 6),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
+          Text(label, style: Theme.of(context).textTheme.labelSmall),
         ],
       ),
     );
   }
 }
 
-String _markdownToPlainText(String markdown) {  var text = markdown;
+String _markdownToPlainText(String markdown) {
+  var text = markdown;
 
   text = text.replaceAllMapped(
     RegExp(r'```[a-zA-Z0-9_-]*\n([\s\S]*?)```'),
@@ -2268,11 +2615,14 @@ class _SendButton extends StatelessWidget {
       return Container(
         width: 44,
         height: 44,
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainerHighest,
+        decoration: const BoxDecoration(
+          color: Colors.transparent,
           shape: BoxShape.circle,
         ),
-        child: Icon(Icons.arrow_upward_rounded, color: colorScheme.outline),
+        child: Icon(
+          Icons.arrow_upward_rounded,
+          color: colorScheme.onSurface.withValues(alpha: 0.38),
+        ),
       );
     }
 

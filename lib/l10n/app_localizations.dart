@@ -1531,6 +1531,234 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'启用后，AI 调用此服务器的工具前会先请求用户授权'**
   String get mcpRequiresAuthHint;
+
+  /// No description provided for @memoryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'记忆管理'**
+  String get memoryTitle;
+
+  /// No description provided for @memoryManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 记忆'**
+  String get memoryManage;
+
+  /// No description provided for @memoryEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有存储任何记忆'**
+  String get memoryEmptyTitle;
+
+  /// No description provided for @memoryEmptySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 助手会在对话中自动学习并记住重要信息'**
+  String get memoryEmptySubtitle;
+
+  /// No description provided for @memoryDeleteError.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除失败，请重试'**
+  String get memoryDeleteError;
+
+  /// No description provided for @memoryClearAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除全部'**
+  String get memoryClearAll;
+
+  /// No description provided for @memoryClearAllConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认清除所有记忆？此操作无法撤销。'**
+  String get memoryClearAllConfirm;
+
+  /// No description provided for @memoryClearAllSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部记忆已清除'**
+  String get memoryClearAllSuccess;
+
+  /// No description provided for @memoryTypeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get memoryTypeAll;
+
+  /// No description provided for @memoryTypeProfile.
+  ///
+  /// In zh, this message translates to:
+  /// **'个人信息'**
+  String get memoryTypeProfile;
+
+  /// No description provided for @memoryTypeNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'备注'**
+  String get memoryTypeNote;
+
+  /// No description provided for @memoryTypeEpisodic.
+  ///
+  /// In zh, this message translates to:
+  /// **'历史事件'**
+  String get memoryTypeEpisodic;
+
+  /// No description provided for @memoryTypeProcedural.
+  ///
+  /// In zh, this message translates to:
+  /// **'行为规则'**
+  String get memoryTypeProcedural;
+
+  /// No description provided for @memoryTypeSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话摘要'**
+  String get memoryTypeSummary;
+
+  /// No description provided for @chatTokens.
+  ///
+  /// In zh, this message translates to:
+  /// **'tokens'**
+  String get chatTokens;
+
+  /// No description provided for @chatTokenUsageDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'Token 用量'**
+  String get chatTokenUsageDetail;
+
+  /// No description provided for @chatTokenInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入 Tokens'**
+  String get chatTokenInput;
+
+  /// No description provided for @chatTokenOutput.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出 Tokens'**
+  String get chatTokenOutput;
+
+  /// No description provided for @chatTokenTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'合计'**
+  String get chatTokenTotal;
+
+  /// No description provided for @chatContextWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下文窗口'**
+  String get chatContextWindow;
+
+  /// No description provided for @chatContextUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已使用'**
+  String get chatContextUsed;
+
+  /// No description provided for @chatContextWindowUsage.
+  ///
+  /// In zh, this message translates to:
+  /// **'{used} / {total}'**
+  String chatContextWindowUsage(String used, String total);
+
+  /// No description provided for @chatContextWindowDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下文窗口使用情况'**
+  String get chatContextWindowDetail;
+
+  /// No description provided for @chatContextWindowSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型上下文大小'**
+  String get chatContextWindowSize;
+
+  /// No description provided for @chatContextWindowUsagePercent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已使用 {percent}%'**
+  String chatContextWindowUsagePercent(String percent);
+
+  /// No description provided for @chatContextWindowUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知模型上限'**
+  String get chatContextWindowUnknown;
+
+  /// No description provided for @settingsChangePassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改密码'**
+  String get settingsChangePassword;
+
+  /// No description provided for @changePasswordTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改密码'**
+  String get changePasswordTitle;
+
+  /// No description provided for @changePasswordCurrentPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前密码'**
+  String get changePasswordCurrentPassword;
+
+  /// No description provided for @changePasswordNewPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'新密码'**
+  String get changePasswordNewPassword;
+
+  /// No description provided for @changePasswordConfirmPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认新密码'**
+  String get changePasswordConfirmPassword;
+
+  /// No description provided for @changePasswordSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get changePasswordSave;
+
+  /// No description provided for @changePasswordSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码已修改，其他设备将在下次刷新时自动退出'**
+  String get changePasswordSuccess;
+
+  /// No description provided for @changePasswordCurrentRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入当前密码'**
+  String get changePasswordCurrentRequired;
+
+  /// No description provided for @changePasswordNewRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入新密码'**
+  String get changePasswordNewRequired;
+
+  /// No description provided for @changePasswordNewTooShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'新密码至少需要 8 个字符'**
+  String get changePasswordNewTooShort;
+
+  /// No description provided for @changePasswordConfirmRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请再次输入新密码'**
+  String get changePasswordConfirmRequired;
+
+  /// No description provided for @changePasswordMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'两次输入的密码不一致'**
+  String get changePasswordMismatch;
 }
 
 class _AppLocalizationsDelegate

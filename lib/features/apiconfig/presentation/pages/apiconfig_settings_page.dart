@@ -155,6 +155,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
   void dispose() {
     _debounceTimer?.cancel();
     _refreshedTimer?.cancel();
+    _apiKeyCtrl.removeListener(_onApiKeyChanged);
+    _baseUrlCtrl.removeListener(_onBaseUrlChanged);
     _apiKeyCtrl.dispose();
     _baseUrlCtrl.dispose();
     super.dispose();

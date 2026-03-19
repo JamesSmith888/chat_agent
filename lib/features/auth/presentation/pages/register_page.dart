@@ -16,6 +16,7 @@ class RegisterPage extends ConsumerStatefulWidget {
 }
 
 class _RegisterPageState extends ConsumerState<RegisterPage> {
+  static final _emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -171,7 +172,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                                   if (v == null || v.trim().isEmpty) {
                                     return l10n.validationEmailRequired;
                                   }
-                                  final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
+                                  final emailRegex = _emailRegex;
                                   if (!emailRegex.hasMatch(v.trim())) {
                                     return l10n.validationEmailInvalid;
                                   }
