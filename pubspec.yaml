@@ -2,7 +2,7 @@ name: chat_agent
 description: "AI Chat Agent mobile application"
 publish_to: 'none'
 
-version: 0.1.4+5
+version: 0.1.6+7
 
 environment:
   sdk: ^3.11.1

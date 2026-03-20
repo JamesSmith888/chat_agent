@@ -470,5 +470,38 @@
   "marketplaceRegistriesSubtitle": "Community-maintained MCP and Skills registries where you can discover more great extensions.",
   "marketplaceOpenInBrowser": "Open in Browser",
   "marketplaceOpenFailed": "Cannot open link",
-  "marketplaceRegistryTypeBoth": "MCP & Skills"
+  "marketplaceRegistryTypeBoth": "MCP & Skills",
+  "websearchTitle": "Web Search",
+  "websearchInfoTitle": "About Web Search",
+  "websearchInfoBody": "Add a paid Search API Key for better results. Without a key, DuckDuckGo is used automatically (free, no key required).",
+  "websearchAddKey": "Add Search Key",
+  "websearchEditKey": "Edit Search Key",
+  "websearchProviderLabel": "Search Provider",
+  "websearchApiKeyLabel": "API Key",
+  "websearchApiKeyHint": "Enter API Key",
+  "websearchApiKeyRequired": "Please enter an API Key",
+  "websearchActive": "Active",
+  "websearchActivate": "Activate",
+  "websearchDeactivate": "Deactivate (use DuckDuckGo)",
+  "websearchSaveSuccess": "Search config saved",
+  "websearchDeleteTitle": "Delete Search Config",
+  "websearchDeleteBody": "Delete the {provider} config?",
+  "@websearchDeleteBody": {
+    "placeholders": {
+      "provider": {"type": "String"}
+    }
+  },
+  "websearchEmpty": "No search config. DuckDuckGo (free) is used by default.",
+  "chatCitationsTitle": "Sources ({count})",
+  "@chatCitationsTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "actionCancel": "Cancel",
+  "actionDelete": "Delete",
+  "actionSave": "Save",
+  "actionEdit": "Edit",
+  "actionRetry": "Retry",
+  "genericError": "Operation failed, please try again"
 }

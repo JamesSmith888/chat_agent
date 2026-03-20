@@ -36,6 +36,31 @@ class ToolCallItem {
   }
 }
 
+/// A single citation source from a web search result.
+class CitationItem {
+  const CitationItem({
+    required this.title,
+    required this.url,
+    required this.snippet,
+  });
+
+  final String title;
+  final String url;
+  final String snippet;
+
+  factory CitationItem.fromJson(Map<String, dynamic> json) => CitationItem(
+        title: json['title'] as String? ?? '',
+        url: json['url'] as String? ?? '',
+        snippet: json['snippet'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'url': url,
+        'snippet': snippet,
+      };
+}
+
 /// Token usage statistics for a single assistant response.
 class UsageInfo {
   const UsageInfo({
@@ -64,6 +89,7 @@ class ChatMessage {
     this.toolCalls = const [],
     this.attachments = const [],
     this.usage,
+    this.citations = const [],
   });
 
   final String id;
@@ -80,12 +106,16 @@ class ChatMessage {
   /// Token usage for assistant messages. Null for user messages and while streaming.
   final UsageInfo? usage;
 
+  /// Web search citation sources attached to this assistant message.
+  final List<CitationItem> citations;
+
   ChatMessage copyWith({
     String? content,
     bool? isStreaming,
     List<ToolCallItem>? toolCalls,
     List<ChatAttachment>? attachments,
     UsageInfo? usage,
+    List<CitationItem>? citations,
   }) {
     return ChatMessage(
       id: id,
@@ -96,6 +126,7 @@ class ChatMessage {
       toolCalls: toolCalls ?? this.toolCalls,
       attachments: attachments ?? this.attachments,
       usage: usage ?? this.usage,
+      citations: citations ?? this.citations,
     );
   }
 

@@ -1028,4 +1028,78 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get marketplaceRegistryTypeBoth => 'MCP & Skills';
+
+  @override
+  String get websearchTitle => '网络搜索';
+
+  @override
+  String get websearchInfoTitle => '关于网络搜索';
+
+  @override
+  String get websearchInfoBody =>
+      '配置付费搜索 API Key 可获得更好的搜索质量。未配置时自动使用 DuckDuckGo（免费，无需 API Key）。';
+
+  @override
+  String get websearchAddKey => '添加搜索 Key';
+
+  @override
+  String get websearchEditKey => '编辑搜索 Key';
+
+  @override
+  String get websearchProviderLabel => '搜索供应商';
+
+  @override
+  String get websearchApiKeyLabel => 'API Key';
+
+  @override
+  String get websearchApiKeyHint => '输入 API Key';
+
+  @override
+  String get websearchApiKeyRequired => '请输入 API Key';
+
+  @override
+  String get websearchActive => '当前使用';
+
+  @override
+  String get websearchActivate => '启用';
+
+  @override
+  String get websearchDeactivate => '停用（改用 DuckDuckGo）';
+
+  @override
+  String get websearchSaveSuccess => '搜索配置已保存';
+
+  @override
+  String get websearchDeleteTitle => '删除搜索配置';
+
+  @override
+  String websearchDeleteBody(String provider) {
+    return '确认删除 $provider 的配置？';
+  }
+
+  @override
+  String get websearchEmpty => '暂无搜索配置，默认使用 DuckDuckGo 免费搜索';
+
+  @override
+  String chatCitationsTitle(int count) {
+    return '参考来源 ($count)';
+  }
+
+  @override
+  String get actionCancel => '取消';
+
+  @override
+  String get actionDelete => '删除';
+
+  @override
+  String get actionSave => '保存';
+
+  @override
+  String get actionEdit => '编辑';
+
+  @override
+  String get actionRetry => '重试';
+
+  @override
+  String get genericError => '操作失败，请重试';
 }

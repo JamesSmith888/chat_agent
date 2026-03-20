@@ -65,7 +65,8 @@ Map<String, dynamic> _messageToJson(ChatMessage m) => {
   'toolCalls': m.toolCalls.map(_toolCallToJson).toList(),
   'attachments': m.attachments.map(_attachmentToJson).toList(),
   if (m.usage != null) 'usage': _usageToJson(m.usage!),
-    };
+  if (m.citations.isNotEmpty) 'citations': m.citations.map((c) => c.toJson()).toList(),
+};
 
 Map<String, dynamic> _usageToJson(UsageInfo u) => {
   'totalTokens': u.totalTokens,
@@ -96,6 +97,9 @@ ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
   usage: json['usage'] != null
       ? _usageFromJson(json['usage'] as Map<String, dynamic>)
       : null,
+  citations: ((json['citations'] as List<dynamic>?) ?? const [])
+      .map((item) => CitationItem.fromJson(item as Map<String, dynamic>))
+      .toList(),
     );
 
 UsageInfo _usageFromJson(Map<String, dynamic> json) => UsageInfo(

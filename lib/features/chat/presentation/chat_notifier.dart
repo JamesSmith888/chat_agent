@@ -548,6 +548,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(messageId, toolCallId, result);
 
+          case CitationsEvent(:final sources):
+            _updateMessageCitations(messageId, sources);
+
           case UsageEvent(:final totalTokens, :final requestTokens, :final responseTokens, :final contextWindow):
             pendingUsage = UsageInfo(
               totalTokens: totalTokens,
@@ -692,6 +695,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(assistantId, toolCallId, result);
+
+          case CitationsEvent(:final sources):
+            _updateMessageCitations(assistantId, sources);
 
           case UsageEvent(:final totalTokens, :final requestTokens, :final responseTokens, :final contextWindow):
             pendingUsage = UsageInfo(
@@ -855,6 +861,22 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     updatedCalls[tcIndex] = msg.toolCalls[tcIndex].withResult(result);
     final updated = List<ChatMessage>.of(messages);
     updated[msgIndex] = msg.copyWith(toolCalls: updatedCalls);
+    state = state.copyWith(messages: updated);
+  }
+
+  void _updateMessageCitations(String messageId, List<CitationItem> citations) {
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final msg = messages[index];
+    // Merge: keep any existing citations, append new ones (dedup by url).
+    final existing = msg.citations;
+    final merged = [
+      ...existing,
+      ...citations.where((c) => !existing.any((e) => e.url == c.url)),
+    ];
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = msg.copyWith(citations: merged);
     state = state.copyWith(messages: updated);
   }
 

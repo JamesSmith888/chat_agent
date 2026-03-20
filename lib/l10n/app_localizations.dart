@@ -2035,6 +2035,144 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'MCP & Skills'**
   String get marketplaceRegistryTypeBoth;
+
+  /// No description provided for @websearchTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络搜索'**
+  String get websearchTitle;
+
+  /// No description provided for @websearchInfoTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于网络搜索'**
+  String get websearchInfoTitle;
+
+  /// No description provided for @websearchInfoBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'配置付费搜索 API Key 可获得更好的搜索质量。未配置时自动使用 DuckDuckGo（免费，无需 API Key）。'**
+  String get websearchInfoBody;
+
+  /// No description provided for @websearchAddKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加搜索 Key'**
+  String get websearchAddKey;
+
+  /// No description provided for @websearchEditKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑搜索 Key'**
+  String get websearchEditKey;
+
+  /// No description provided for @websearchProviderLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索供应商'**
+  String get websearchProviderLabel;
+
+  /// No description provided for @websearchApiKeyLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'API Key'**
+  String get websearchApiKeyLabel;
+
+  /// No description provided for @websearchApiKeyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入 API Key'**
+  String get websearchApiKeyHint;
+
+  /// No description provided for @websearchApiKeyRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 API Key'**
+  String get websearchApiKeyRequired;
+
+  /// No description provided for @websearchActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前使用'**
+  String get websearchActive;
+
+  /// No description provided for @websearchActivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用'**
+  String get websearchActivate;
+
+  /// No description provided for @websearchDeactivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'停用（改用 DuckDuckGo）'**
+  String get websearchDeactivate;
+
+  /// No description provided for @websearchSaveSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索配置已保存'**
+  String get websearchSaveSuccess;
+
+  /// No description provided for @websearchDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除搜索配置'**
+  String get websearchDeleteTitle;
+
+  /// No description provided for @websearchDeleteBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除 {provider} 的配置？'**
+  String websearchDeleteBody(String provider);
+
+  /// No description provided for @websearchEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无搜索配置，默认使用 DuckDuckGo 免费搜索'**
+  String get websearchEmpty;
+
+  /// No description provided for @chatCitationsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'参考来源 ({count})'**
+  String chatCitationsTitle(int count);
+
+  /// No description provided for @actionCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get actionCancel;
+
+  /// No description provided for @actionDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get actionDelete;
+
+  /// No description provided for @actionSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get actionSave;
+
+  /// No description provided for @actionEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑'**
+  String get actionEdit;
+
+  /// No description provided for @actionRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get actionRetry;
+
+  /// No description provided for @genericError.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败，请重试'**
+  String get genericError;
 }
 
 class _AppLocalizationsDelegate

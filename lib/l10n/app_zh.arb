@@ -470,5 +470,38 @@
   "marketplaceRegistriesSubtitle": "以下是社区维护的 MCP 与 Skills 第三方扩展市场，您可以在其中发现更多优质扩展。",
   "marketplaceOpenInBrowser": "在浏览器中打开",
   "marketplaceOpenFailed": "无法打开链接",
-  "marketplaceRegistryTypeBoth": "MCP & Skills"
+  "marketplaceRegistryTypeBoth": "MCP & Skills",
+  "websearchTitle": "网络搜索",
+  "websearchInfoTitle": "关于网络搜索",
+  "websearchInfoBody": "配置付费搜索 API Key 可获得更好的搜索质量。未配置时自动使用 DuckDuckGo（免费，无需 API Key）。",
+  "websearchAddKey": "添加搜索 Key",
+  "websearchEditKey": "编辑搜索 Key",
+  "websearchProviderLabel": "搜索供应商",
+  "websearchApiKeyLabel": "API Key",
+  "websearchApiKeyHint": "输入 API Key",
+  "websearchApiKeyRequired": "请输入 API Key",
+  "websearchActive": "当前使用",
+  "websearchActivate": "启用",
+  "websearchDeactivate": "停用（改用 DuckDuckGo）",
+  "websearchSaveSuccess": "搜索配置已保存",
+  "websearchDeleteTitle": "删除搜索配置",
+  "websearchDeleteBody": "确认删除 {provider} 的配置？",
+  "@websearchDeleteBody": {
+    "placeholders": {
+      "provider": {"type": "String"}
+    }
+  },
+  "websearchEmpty": "暂无搜索配置，默认使用 DuckDuckGo 免费搜索",
+  "chatCitationsTitle": "参考来源 ({count})",
+  "@chatCitationsTitle": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "actionCancel": "取消",
+  "actionDelete": "删除",
+  "actionSave": "保存",
+  "actionEdit": "编辑",
+  "actionRetry": "重试",
+  "genericError": "操作失败，请重试"
 }

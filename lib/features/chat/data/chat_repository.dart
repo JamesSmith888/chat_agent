@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
+import '../domain/chat_message.dart';
 
 /// An individual event emitted from the SSE stream.
 sealed class ChatStreamEvent {}
@@ -101,6 +102,13 @@ class InterruptEvent extends ChatStreamEvent {
 
   bool get isToolAuthorization => interruptType == 'tool_authorization';
   bool get isClarification => interruptType == 'clarification';
+}
+
+/// Web search citation sources accompanying an assistant message that
+/// performed a web search.  Emitted immediately after the tool_result event.
+class CitationsEvent extends ChatStreamEvent {
+  CitationsEvent({required this.sources});
+  final List<CitationItem> sources;
 }
 
 class ChatRepository {
@@ -311,6 +319,15 @@ class ChatRepository {
                 toolCallId: json['tool_call_id'] as String? ?? '',
                 result: json['result'] as String? ?? '',
               ));
+            } else if (eventType == 'citations') {
+              eventCount++;
+              final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
+              controller.add(CitationsEvent(
+                sources: sourcesJson
+                    .whereType<Map<String, dynamic>>()
+                    .map(CitationItem.fromJson)
+                    .toList(),
+              ));
             } else if (eventType == 'error') {
               final message = json['message'] as String? ?? 'Unknown error';
               debugPrint('[ChatRepository] SSE error: $message');
@@ -475,6 +492,14 @@ class ChatRepository {
               controller.add(ToolResultEvent(
                 toolCallId: json['tool_call_id'] as String? ?? '',
                 result: json['result'] as String? ?? '',
+              ));
+            } else if (eventType == 'citations') {
+              final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
+              controller.add(CitationsEvent(
+                sources: sourcesJson
+                    .whereType<Map<String, dynamic>>()
+                    .map(CitationItem.fromJson)
+                    .toList(),
               ));
             } else if (eventType == 'usage') {
               controller.add(UsageEvent(

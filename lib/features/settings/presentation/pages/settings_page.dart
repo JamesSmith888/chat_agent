@@ -276,6 +276,18 @@ class SettingsPage extends ConsumerWidget {
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 ListTile(
                   enabled: isLoggedIn,
+                  leading: Icon(Icons.language_rounded,
+                      color: colorScheme.primary),
+                  title: Text(l10n.websearchTitle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: isLoggedIn
+                      ? () =>
+                          context.push(AppConstants.websearchSettingsPath)
+                      : null,
+                ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                ListTile(
+                  enabled: isLoggedIn,
                   leading: Icon(Icons.memory_rounded,
                       color: colorScheme.primary),
                   title: Text(l10n.memoryManage),

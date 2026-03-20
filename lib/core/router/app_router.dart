@@ -13,6 +13,7 @@ import '../../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../../features/skills/presentation/pages/skill_settings_page.dart';
 import '../../../features/apiconfig/presentation/pages/apiconfig_settings_page.dart';
 import '../../../features/memory/presentation/pages/memory_page.dart';
+import '../../../features/websearch/presentation/pages/websearch_settings_page.dart';
 import '../../../features/settings/presentation/pages/settings_page.dart';
 import '../../../features/settings/presentation/pages/system_prompt_page.dart';
 import '../../../features/marketplace/domain/marketplace_item.dart';
@@ -94,6 +95,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppConstants.memorySettingsPath,
         builder: (context, state) => const MemoryPage(),
+      ),
+      GoRoute(
+        path: AppConstants.websearchSettingsPath,
+        builder: (context, state) => const WebSearchSettingsPage(),
       ),
       GoRoute(
         path: AppConstants.systemPromptSettingsPath,

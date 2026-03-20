@@ -1060,4 +1060,79 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get marketplaceRegistryTypeBoth => 'MCP & Skills';
+
+  @override
+  String get websearchTitle => 'Web Search';
+
+  @override
+  String get websearchInfoTitle => 'About Web Search';
+
+  @override
+  String get websearchInfoBody =>
+      'Add a paid Search API Key for better results. Without a key, DuckDuckGo is used automatically (free, no key required).';
+
+  @override
+  String get websearchAddKey => 'Add Search Key';
+
+  @override
+  String get websearchEditKey => 'Edit Search Key';
+
+  @override
+  String get websearchProviderLabel => 'Search Provider';
+
+  @override
+  String get websearchApiKeyLabel => 'API Key';
+
+  @override
+  String get websearchApiKeyHint => 'Enter API Key';
+
+  @override
+  String get websearchApiKeyRequired => 'Please enter an API Key';
+
+  @override
+  String get websearchActive => 'Active';
+
+  @override
+  String get websearchActivate => 'Activate';
+
+  @override
+  String get websearchDeactivate => 'Deactivate (use DuckDuckGo)';
+
+  @override
+  String get websearchSaveSuccess => 'Search config saved';
+
+  @override
+  String get websearchDeleteTitle => 'Delete Search Config';
+
+  @override
+  String websearchDeleteBody(String provider) {
+    return 'Delete the $provider config?';
+  }
+
+  @override
+  String get websearchEmpty =>
+      'No search config. DuckDuckGo (free) is used by default.';
+
+  @override
+  String chatCitationsTitle(int count) {
+    return 'Sources ($count)';
+  }
+
+  @override
+  String get actionCancel => 'Cancel';
+
+  @override
+  String get actionDelete => 'Delete';
+
+  @override
+  String get actionSave => 'Save';
+
+  @override
+  String get actionEdit => 'Edit';
+
+  @override
+  String get actionRetry => 'Retry';
+
+  @override
+  String get genericError => 'Operation failed, please try again';
 }

@@ -24,6 +24,9 @@ class AppConstants {
   /// Memory management page path.
   static const String memorySettingsPath = '/memory-settings';
 
+  /// Web search API key configuration page path.
+  static const String websearchSettingsPath = '/websearch-settings';
+
   // ── Marketplace routes ───────────────────────────────────────────────────
   static const String marketplacePath = '/marketplace';
   static const String marketplaceDetailPath = '/marketplace/detail';

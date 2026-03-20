@@ -1571,6 +1571,8 @@ class _MessageBubble extends StatelessWidget {
                     theme,
                     colorScheme,
                   ),
+                  if (message.citations.isNotEmpty)
+                    _CitationsPanel(citations: message.citations),
                   const SizedBox(height: 4),
                   _MessageActionButton(
                     isStreaming: message.isStreaming,
@@ -1740,6 +1742,140 @@ Widget _buildMarkdown(
       tableBorder: TableBorder.all(color: colorScheme.outlineVariant, width: 1),
     ),
   );
+}
+
+/// Collapsible "参考来源" panel displayed below an assistant message that
+/// performed a web search.  Each citation opens in an in-app browser.
+class _CitationsPanel extends StatelessWidget {
+  const _CitationsPanel({required this.citations});
+
+  final List<CitationItem> citations;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+          childrenPadding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.5)),
+          ),
+          collapsedShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.5)),
+          ),
+          leading: Icon(
+            Icons.language_rounded,
+            size: 16,
+            color: colorScheme.primary,
+          ),
+          title: Text(
+            '参考来源 (${citations.length})',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          initiallyExpanded: false,
+          children: citations.asMap().entries.map((entry) {
+            final index = entry.key;
+            final src = entry.value;
+            return Column(
+              children: [
+                if (index > 0)
+                  Divider(
+                    height: 1,
+                    indent: 12,
+                    endIndent: 12,
+                    color: colorScheme.outlineVariant.withOpacity(0.5),
+                  ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: () async {
+                    final uri = Uri.tryParse(src.url);
+                    if (uri != null) {
+                      await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+                    }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, right: 8),
+                          child: Text(
+                            '${index + 1}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.outline,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                src.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.primary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              if (src.snippet.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  src.snippet,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 2),
+                              Text(
+                                src.url,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.outline,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.open_in_new_rounded,
+                          size: 12,
+                          color: colorScheme.outline,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
 }
 
 class _UserMessageSurface extends StatelessWidget {

@@ -35,7 +35,7 @@ Flutter（移动端）
 
 - 所有对外 API 使用 JSON over HTTPS
 - 实时聊天流式响应使用 **SSE**（Server-Sent Events），`POST /api/v1/chat/stream`（Flutter → Python）
-- SSE 事件格式（每条 `data:` 为一行 JSON）：`{"type":"text","content":"<delta>"}`、`{"type":"tool_call","tool_name":"...","tool_call_id":"...","args":"..."}`、`{"type":"tool_result","tool_call_id":"...","result":"..."}`、`{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23}`（token 用量统计）、`{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23,"context_window":128000}`（拘带模型上下文大小；custom/local 未知模型时为 null）、`{"type":"warning","message":"..."}`（非致命警告，如附件被剥离或上下文窗口使用率 > 85%）、`{"type":"error","message":"..."}`，结束符 `[DONE]`；Flutter 据此渲染文本与工具调用卡片（默认折叠）；收到 `warning` 事件时以 Snackbar 展示提示，收到 `error` 后关闭流
+- SSE 事件格式（每条 `data:` 为一行 JSON）：`{"type":"text","content":"<delta>"}`、`{"type":"tool_call","tool_name":"...","tool_call_id":"...","args":"..."}`、`{"type":"tool_result","tool_call_id":"...","result":"..."}`、`{"type":"citations","tool_call_id":"...","sources":[{"title":"...","url":"...","snippet":"..."}]}`（web_search 工具调用后紧跟，Flutter 在消息底部渲染可折叠"参考来源"面板；链接以 `LaunchMode.inAppBrowserView` 打开）、`{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23}`（token 用量统计）、`{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23,"context_window":128000}`（拘带模型上下文大小；custom/local 未知模型时为 null）、`{"type":"warning","message":"..."}`（非致命警告，如附件被剥离或上下文窗口使用率 > 85%）、`{"type":"error","message":"..."}`，结束符 `[DONE]`；Flutter 据此渲染文本与工具调用卡片（默认折叠）；收到 `warning` 事件时以 Snackbar 展示提示，收到 `error` 后关闭流
 - Python 调用 Java 内部 REST 接口验证 JWT、保存消息、加载历史记录
 - 认证：JWT 由 Java 签发；**已登录用户** 每次聊天请求携带 JWT，Python 转发给 Java 验证；**匿名用户** 不携带 JWT，Python 直接以 `user_id="anonymous"` 处理，不经过 Java
 
@@ -156,6 +156,15 @@ chat_agent/
 │   │   │       ├── memory_notifier.dart           # MemoryNotifier + MemoryState（sealed：Loading/Loaded/Error）；支持按类型过滤、单条删除、清除全部
 │   │   │       └── pages/
 │   │   │           └── memory_page.dart           # 记忆管理页（FilterChip 按类型过滤；列表展示 value 预览；单条删除；清除全部确认对话框）
+│   │   ├── websearch/                             # 用户网络搜索 API Key 配置
+│   │   │   ├── data/
+│   │   │   │   └── websearch_repository.dart      # Dio HTTP 调用 Java WebSearch API（save(upsert) / list / activate / deactivate / delete / active）；写操作后 fire-and-forget 清除 Python 搜索缓存
+│   │   │   ├── domain/
+│   │   │   │   └── user_search_config.dart        # freezed UserSearchConfig 模型（id/provider/maskedApiKey/active/timestamps）
+│   │   │   └── presentation/
+│   │   │       ├── websearch_notifier.dart        # WebSearchNotifier + WebSearchState（sealed：Loading/Loaded/Error）；save/activate/deactivateAll/delete
+│   │   │       └── pages/
+│   │   │           └── websearch_settings_page.dart # 网络搜索配置页（列表含当前激活标记 + PopupMenu 编辑/停用/删除；新增页 ChoiceChip 选供应商 + API Key 输入）；路由：websearchSettingsPath
 │   │   ├── marketplace/                           # 扩展市场（MCP & Skills 官方市场 + 第三方注册表链接）
 │   │   │   ├── data/
 │   │   │   │   └── marketplace_repository.dart    # Dio HTTP 调用 Java Marketplace API（list/featured/categories/detail/install/uninstall/rate/registries）
@@ -190,7 +199,7 @@ chat_agent/
 │   │           ├── update_notifier.dart           # UpdateNotifier（sealed UpdateState：idle/checking/upToDate/available/downloading/readyToInstall/error）；新增 startDownload()/installApk()/cancelDownload()；通过 apkInstallerProvider 驱动 DownloadManager
 │   │           └── pages/
 │   │           └── settings_page.dart        # 设置页（已登录/匿名；主题/语言；Privacy & Legal（隐私政策+服务条款链接）；关于；账号管理 + 危险区域）
-│                                          # 分区结构：账号（用户信息+退出） → AI 配置（扩展市场[无需登录]+自定义提示词+MCP+Skills+API Key+AI 记忆，仅登录可见）
+│                                          # 分区结构：账号（用户信息+退出） → AI 配置（扩展市场[无需登录]+自定义提示词+MCP+Skills+API Key+**网络搜索**+AI 记忆，仅登录可见）
 │                                          # → 外观（主题+语言合并，SegmentedButton 紧凑布局） → 隐私与法律 → 关于 → 危险区域（删除账号，沉底，仅登录可见）
 │                                          # 更新对话框：Android 有 apkDownloadUrl 时走应用内下载+安装流程（_UpdateDialog ConsumerWidget 含进度条）；iOS 或无 apkUrl 时退化为跳转外部链接
 │   ├── onboarding/                            # 首次启动引导流程（合规要求）
