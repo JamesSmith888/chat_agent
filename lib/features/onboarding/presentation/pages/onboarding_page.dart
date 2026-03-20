@@ -14,8 +14,8 @@ class OnboardingPage extends ConsumerStatefulWidget {
 }
 
 class _OnboardingPageState extends ConsumerState<OnboardingPage> {
-  bool _ageConfirmed = false;
-  bool _termsAccepted = false;
+  bool _ageConfirmed = true;
+  bool _termsAccepted = true;
 
   bool get _canProceed => _ageConfirmed && _termsAccepted;
 
@@ -41,24 +41,6 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 48),
-
-              // App icon
-              Center(
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Icon(
-                    Icons.smart_toy_outlined,
-                    size: 44,
-                    color: colorScheme.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
 
               Text(
                 l10n.onboardingWelcomeTitle,

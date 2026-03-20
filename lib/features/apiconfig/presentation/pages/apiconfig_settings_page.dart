@@ -97,6 +97,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
   final _formKey = GlobalKey<FormState>();
   final _apiKeyCtrl = TextEditingController();
   final _baseUrlCtrl = TextEditingController();
+  final _labelCtrl = TextEditingController();
   late String _provider;
   String? _selectedModel;
   String? _existingModel; // auto-selected when models load in edit mode
@@ -121,6 +122,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
       _isKeyEditable = false;
       _apiKeyCtrl.text = c.maskedApiKey; // pre-fill masked key into read-only field
       if (c.baseUrl != null) _baseUrlCtrl.text = c.baseUrl!;
+      if (c.label != null) _labelCtrl.text = c.label!;
       // Auto-fetch model list using the stored API key (no key transmitted to client).
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _onFetchModels();
@@ -159,6 +161,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
     _baseUrlCtrl.removeListener(_onBaseUrlChanged);
     _apiKeyCtrl.dispose();
     _baseUrlCtrl.dispose();
+    _labelCtrl.dispose();
     super.dispose();
   }
 
@@ -209,6 +212,17 @@ class _SavePageState extends ConsumerState<_SavePage> {
                 ),
               ],
               const SizedBox(height: 20),
+
+              // ── Label (optional) ────────────────────────────────────────
+              TextFormField(
+                controller: _labelCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.apiconfigLabel,
+                  hintText: l10n.apiconfigLabelHint,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 16),
 
               // ── API Key ────────────────────────────────────────────────
               TextFormField(
@@ -414,13 +428,30 @@ class _SavePageState extends ConsumerState<_SavePage> {
     final notifier = ref.read(apiConfigNotifierProvider.notifier);
     // Only transmit key when user explicitly enabled editing and entered a new value.
     final rawKey = _isKeyEditable ? _apiKeyCtrl.text.trim() : null;
-    final err = await notifier.save(
-      provider: _provider,
-      apiKey: (rawKey == null || rawKey.isEmpty) ? null : rawKey,
-      model: _selectedModel!,
-      baseUrl: _baseUrlCtrl.text.trim().isEmpty ? null : _baseUrlCtrl.text.trim(),
-      supportsVision: _selectedModelInfo?.supportsVision ?? true,
-    );
+    final label = _labelCtrl.text.trim().isEmpty ? null : _labelCtrl.text.trim();
+    final baseUrl = _baseUrlCtrl.text.trim().isEmpty ? null : _baseUrlCtrl.text.trim();
+    final supportsVision = _selectedModelInfo?.supportsVision ?? true;
+
+    String? err;
+    if (_isEditing) {
+      err = await notifier.update(
+        id: widget.editingConfig!.id,
+        apiKey: (rawKey == null || rawKey.isEmpty) ? null : rawKey,
+        model: _selectedModel,
+        baseUrl: baseUrl,
+        label: label,
+        supportsVision: supportsVision,
+      );
+    } else {
+      err = await notifier.create(
+        provider: _provider,
+        apiKey: rawKey!,
+        model: _selectedModel,
+        baseUrl: baseUrl,
+        label: label,
+        supportsVision: supportsVision,
+      );
+    }
     if (mounted) {
       setState(() => _saving = false);
       if (err != null) {
@@ -784,11 +815,19 @@ class _ConfigCard extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _providerLabel(config.provider),
+                        config.label?.isNotEmpty == true
+                            ? config.label!
+                            : _providerLabel(config.provider),
                         style: theme.textTheme.titleSmall
                             ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
+                      if (config.label?.isNotEmpty == true)
+                        Text(
+                          _providerLabel(config.provider),
+                          style: theme.textTheme.labelSmall
+                              ?.copyWith(color: color, fontWeight: FontWeight.w500),
+                        ),
                       Text(
                         config.model,
                         style: theme.textTheme.bodySmall

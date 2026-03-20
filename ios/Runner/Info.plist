@@ -63,6 +63,13 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>This app accesses the microphone to let you attach audio files to your messages.</string>
 
+	<!-- URL schemes that this app is allowed to query (canLaunchUrl / launchUrl) -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<!-- Amap (高德地图) deep-link navigation -->
+		<string>iosamap</string>
+	</array>
+
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

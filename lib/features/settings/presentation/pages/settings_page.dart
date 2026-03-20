@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -46,7 +48,13 @@ class SettingsPage extends ConsumerWidget {
     // Show update dialog when a new version is detected.
     ref.listen<UpdateState>(updateProvider, (previous, next) {
       if (next is UpdateAvailable && context.mounted) {
-        _showUpdateDialog(context, next.release, l10n, colorScheme);
+        // Only show the dialog on the initial transition to Available
+        // (not e.g. when returning from a cancelled download).
+        if (previous is! UpdateAvailable &&
+            previous is! UpdateDownloading &&
+            previous is! UpdateReadyToInstall) {
+          _showUpdateDialog(context, ref, next.release, l10n, colorScheme);
+        }
       }
     });
 
@@ -146,120 +154,139 @@ class SettingsPage extends ConsumerWidget {
                   ),
           ),
 
-          // ── AI Config section (logged-in only) ───────────────────────────
-          if (isLoggedIn) ...[
-            const SizedBox(height: 8),
-            _SectionHeader(
-                label: l10n.settingsAiConfig,
-                colorScheme: colorScheme,
-                theme: theme),
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Column(
-                children: [
-                  Consumer(
-                    builder: (context, ref, _) {
-                      final currentPrompt = ref.watch(systemPromptProvider);
-                      return ListTile(
-                        leading: Icon(Icons.tune_rounded,
-                            color: colorScheme.primary),
-                        title: Row(
-                          children: [
-                            Text(l10n.systemPromptManage),
-                            const SizedBox(width: 8),
-                            InkWell(
-                              onTap: () => _showHelpDialog(
-                                  context,
-                                  l10n.systemPromptHelpTitle,
-                                  l10n.systemPromptHelpContent),
-                              child: Icon(Icons.help_outline_rounded,
-                                  size: 18, color: colorScheme.outline),
-                            ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          currentPrompt.isEmpty
-                              ? l10n.systemPromptPlaceholder
-                              : currentPrompt,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: currentPrompt.isEmpty
-                                ? colorScheme.onSurfaceVariant
-                                    .withValues(alpha: 0.6)
-                                : colorScheme.onSurfaceVariant,
-                            fontStyle: currentPrompt.isEmpty
-                                ? FontStyle.italic
-                                : FontStyle.normal,
+          // ── AI Config section ─────────────────────────────────────────────
+          const SizedBox(height: 8),
+          _SectionHeader(
+              label: l10n.settingsAiConfig,
+              colorScheme: colorScheme,
+              theme: theme),
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Column(
+              children: [
+                // ── Marketplace ─────────────────────────────────────────
+                ListTile(
+                  leading:
+                      Icon(Icons.storefront_rounded, color: colorScheme.primary),
+                  title: Text(l10n.marketplaceTitle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppConstants.marketplacePath),
+                ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final currentPrompt = ref.watch(systemPromptProvider);
+                    return ListTile(
+                      enabled: isLoggedIn,
+                      leading: Icon(Icons.tune_rounded,
+                          color: colorScheme.primary),
+                      title: Row(
+                        children: [
+                          Text(l10n.systemPromptManage),
+                          const SizedBox(width: 8),
+                          InkWell(
+                            onTap: () => _showHelpDialog(
+                                context,
+                                l10n.systemPromptHelpTitle,
+                                l10n.systemPromptHelpContent),
+                            child: Icon(Icons.help_outline_rounded,
+                                size: 18, color: colorScheme.outline),
                           ),
+                        ],
+                      ),
+                      subtitle: Text(
+                        currentPrompt.isEmpty
+                            ? l10n.systemPromptPlaceholder
+                            : currentPrompt,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: currentPrompt.isEmpty
+                              ? colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.6)
+                              : colorScheme.onSurfaceVariant,
+                          fontStyle: currentPrompt.isEmpty
+                              ? FontStyle.italic
+                              : FontStyle.normal,
                         ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => context
-                            .push(AppConstants.systemPromptSettingsPath),
-                      );
-                    },
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: isLoggedIn
+                          ? () => context
+                              .push(AppConstants.systemPromptSettingsPath)
+                          : null,
+                    );
+                  },
+                ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                ListTile(
+                  enabled: isLoggedIn,
+                  leading: Icon(Icons.extension_rounded,
+                      color: colorScheme.primary),
+                  title: Row(
+                    children: [
+                      Text(l10n.mcpManageTools),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () => _showHelpDialog(context,
+                            l10n.mcpHelpTitle, l10n.mcpHelpContent),
+                        child: Icon(Icons.help_outline_rounded,
+                            size: 18, color: colorScheme.outline),
+                      ),
+                    ],
                   ),
-                  const Divider(indent: 16, endIndent: 16, height: 1),
-                  ListTile(
-                    leading: Icon(Icons.extension_rounded,
-                        color: colorScheme.primary),
-                    title: Row(
-                      children: [
-                        Text(l10n.mcpManageTools),
-                        const SizedBox(width: 8),
-                        InkWell(
-                          onTap: () => _showHelpDialog(context,
-                              l10n.mcpHelpTitle, l10n.mcpHelpContent),
-                          child: Icon(Icons.help_outline_rounded,
-                              size: 18, color: colorScheme.outline),
-                        ),
-                      ],
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push(AppConstants.mcpSettingsPath),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: isLoggedIn
+                      ? () => context.push(AppConstants.mcpSettingsPath)
+                      : null,
+                ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                ListTile(
+                  enabled: isLoggedIn,
+                  leading: Icon(Icons.psychology_rounded,
+                      color: colorScheme.primary),
+                  title: Row(
+                    children: [
+                      Text(l10n.skillsManageSkills),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () => _showHelpDialog(context,
+                            l10n.skillsHelpTitle, l10n.skillsHelpContent),
+                        child: Icon(Icons.help_outline_rounded,
+                            size: 18, color: colorScheme.outline),
+                      ),
+                    ],
                   ),
-                  const Divider(indent: 16, endIndent: 16, height: 1),
-                  ListTile(
-                    leading: Icon(Icons.psychology_rounded,
-                        color: colorScheme.primary),
-                    title: Row(
-                      children: [
-                        Text(l10n.skillsManageSkills),
-                        const SizedBox(width: 8),
-                        InkWell(
-                          onTap: () => _showHelpDialog(context,
-                              l10n.skillsHelpTitle, l10n.skillsHelpContent),
-                          child: Icon(Icons.help_outline_rounded,
-                              size: 18, color: colorScheme.outline),
-                        ),
-                      ],
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () =>
-                        context.push(AppConstants.skillsSettingsPath),
-                  ),
-                  const Divider(indent: 16, endIndent: 16, height: 1),
-                  ListTile(
-                    leading:
-                        Icon(Icons.key_rounded, color: colorScheme.primary),
-                    title: Text(l10n.apiconfigManage),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () =>
-                        context.push(AppConstants.apiconfigSettingsPath),
-                  ),
-                  const Divider(indent: 16, endIndent: 16, height: 1),
-                  ListTile(
-                    leading: Icon(Icons.memory_rounded,
-                        color: colorScheme.primary),
-                    title: Text(l10n.memoryManage),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () =>
-                        context.push(AppConstants.memorySettingsPath),
-                  ),
-                ],
-              ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: isLoggedIn
+                      ? () => context.push(AppConstants.skillsSettingsPath)
+                      : null,
+                ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                ListTile(
+                  enabled: isLoggedIn,
+                  leading:
+                      Icon(Icons.key_rounded, color: colorScheme.primary),
+                  title: Text(l10n.apiconfigManage),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: isLoggedIn
+                      ? () => context.push(AppConstants.apiconfigSettingsPath)
+                      : null,
+                ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                ListTile(
+                  enabled: isLoggedIn,
+                  leading: Icon(Icons.memory_rounded,
+                      color: colorScheme.primary),
+                  title: Text(l10n.memoryManage),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: isLoggedIn
+                      ? () => context.push(AppConstants.memorySettingsPath)
+                      : null,
+                ),
+              ],
             ),
-          ],
+          ),
 
           const SizedBox(height: 8),
 
@@ -412,7 +439,7 @@ class SettingsPage extends ConsumerWidget {
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 // Check for updates
                 _buildCheckUpdateTile(
-                    updateState, l10n, theme, colorScheme, ref),
+                    context, updateState, l10n, theme, colorScheme, ref),
               ],
             ),
           ),
@@ -453,17 +480,17 @@ class SettingsPage extends ConsumerWidget {
   }
 
   Widget _buildCheckUpdateTile(
+    BuildContext context,
     UpdateState updateState,
     AppLocalizations l10n,
     ThemeData theme,
     ColorScheme colorScheme,
     WidgetRef ref,
   ) {
-    final isChecking = updateState is UpdateChecking;
-
     String? subtitle;
     Widget? trailing;
     Color? accentColor;
+    VoidCallback? onTap;
 
     switch (updateState) {
       case UpdateChecking():
@@ -477,83 +504,73 @@ class SettingsPage extends ConsumerWidget {
         subtitle = l10n.settingsCheckUpdateUpToDate;
         trailing =
             Icon(Icons.check_circle_outline_rounded, color: Colors.green[600]);
+        onTap = () => ref.read(updateProvider.notifier).checkForUpdate();
       case UpdateAvailable(release: final rel):
         subtitle = l10n.settingsCheckUpdateNew(rel.tagName);
         trailing =
             Icon(Icons.new_releases_rounded, color: colorScheme.primary);
         accentColor = colorScheme.primary;
+        onTap = () =>
+            _showUpdateDialog(context, ref, rel, l10n, colorScheme);
+      case UpdateDownloading(progress: final pct):
+        subtitle = l10n.settingsUpdateDownloading(pct < 0 ? 0 : pct);
+        trailing = SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: colorScheme.primary,
+            value: pct >= 0 ? pct / 100.0 : null,
+          ),
+        );
+        accentColor = colorScheme.primary;
+      case UpdateReadyToInstall():
+        subtitle = l10n.settingsUpdateReadyToInstall;
+        trailing =
+            Icon(Icons.install_mobile_rounded, color: colorScheme.primary);
+        accentColor = colorScheme.primary;
+        onTap = () => ref.read(updateProvider.notifier).installApk();
       case UpdateError():
         subtitle = l10n.settingsCheckUpdateError;
         trailing =
             Icon(Icons.error_outline_rounded, color: colorScheme.error);
+        onTap = () => ref.read(updateProvider.notifier).checkForUpdate();
       case UpdateIdle():
         trailing = const Icon(Icons.chevron_right_rounded);
+        onTap = () => ref.read(updateProvider.notifier).checkForUpdate();
     }
 
     return ListTile(
-      leading:
-          Icon(Icons.system_update_alt_rounded, color: accentColor),
+      leading: Icon(Icons.system_update_alt_rounded, color: accentColor),
       title: Text(
         l10n.settingsCheckUpdate,
-        style:
-            accentColor != null ? TextStyle(color: accentColor) : null,
+        style: accentColor != null ? TextStyle(color: accentColor) : null,
       ),
       subtitle: subtitle != null ? Text(subtitle) : null,
       trailing: trailing,
-      onTap: isChecking
-          ? null
-          : () => ref.read(updateProvider.notifier).checkForUpdate(),
+      onTap: onTap,
     );
   }
 
   void _showUpdateDialog(
     BuildContext context,
+    WidgetRef ref,
     AppRelease release,
     AppLocalizations l10n,
     ColorScheme colorScheme,
   ) {
+    // On Android with an APK URL: in-app download + install flow.
+    final canDownload = Platform.isAndroid && release.apkDownloadUrl != null;
+
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.settingsUpdateAvailableTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.settingsUpdateAvailableContent(release.tagName)),
-            if (release.releaseNotes.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 200),
-                child: SingleChildScrollView(
-                  child: Text(
-                    release.releaseNotes,
-                    style: Theme.of(ctx).textTheme.bodySmall,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(l10n.settingsUpdateLater),
-          ),
-          FilledButton(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              final uri = Uri.parse(release.releaseUrl);
-              try {
-                await launchUrl(uri, mode: LaunchMode.externalApplication);
-              } catch (_) {
-                // If the URL cannot be launched, silently ignore —
-                // the user can visit the release URL manually.
-              }
-            },
-            child: Text(l10n.settingsUpdateViewRelease),
-          ),
-        ],
+      barrierDismissible: false,
+      builder: (ctx) => _UpdateDialog(
+        release: release,
+        l10n: l10n,
+        colorScheme: colorScheme,
+        canDownload: canDownload,
+        ref: ref,
       ),
     );
   }
@@ -713,3 +730,170 @@ class _SectionHeader extends StatelessWidget {
     );
   }
 }
+
+/// A self-contained update dialog that watches [updateProvider] and rebuilds as
+/// the download progresses — so there is no need for StatefulBuilder.
+class _UpdateDialog extends ConsumerWidget {
+  const _UpdateDialog({
+    required this.release,
+    required this.l10n,
+    required this.colorScheme,
+    required this.canDownload,
+    required this.ref,
+  });
+
+  final AppRelease release;
+  final AppLocalizations l10n;
+  final ColorScheme colorScheme;
+  final bool canDownload;
+  // We pass WidgetRef from the parent so the dialog can drive the notifier even
+  // after the parent rebuilds.  The dialog also watches the provider itself.
+  final WidgetRef ref;
+
+  @override
+  Widget build(BuildContext dialogContext, WidgetRef dialogRef) {
+    final state = dialogRef.watch(updateProvider);
+    final notifier = dialogRef.read(updateProvider.notifier);
+
+    // Close the dialog automatically only when we transition away from
+    // download-related states (e.g. user tapped Install and app is restarting).
+    final isActive = state is UpdateAvailable ||
+        state is UpdateDownloading ||
+        state is UpdateReadyToInstall ||
+        state is UpdateError;
+    if (!isActive) {
+      // Pop asynchronously to avoid calling Navigator during build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (Navigator.of(dialogContext).canPop()) {
+          Navigator.of(dialogContext).pop();
+        }
+      });
+    }
+
+    return switch (state) {
+      UpdateDownloading(:final release, :final progress) =>
+        _buildDownloading(dialogContext, release, progress, notifier),
+      UpdateReadyToInstall(:final release) =>
+        _buildReadyToInstall(dialogContext, release, notifier),
+      _ => _buildAvailable(dialogContext, notifier),
+    };
+  }
+
+  // ── Available state ───────────────────────────────────────────────────────
+
+  Widget _buildAvailable(BuildContext ctx, UpdateNotifier notifier) {
+    return AlertDialog(
+      title: Text(l10n.settingsUpdateAvailableTitle),
+      content: _releaseNotesContent(ctx),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(l10n.settingsUpdateLater),
+        ),
+        if (canDownload)
+          FilledButton(
+            onPressed: () {
+              // Don't pop — let the dialog stay open and transition to
+              // the Downloading state.
+              notifier.startDownload();
+            },
+            child: Text(l10n.settingsUpdateNow),
+          )
+        else
+          FilledButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              final uri = Uri.parse(release.releaseUrl);
+              try {
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              } catch (_) {}
+            },
+            child: Text(l10n.settingsUpdateViewRelease),
+          ),
+      ],
+    );
+  }
+
+  // ── Downloading state ─────────────────────────────────────────────────────
+
+  Widget _buildDownloading(
+    BuildContext ctx,
+    AppRelease rel,
+    int progress,
+    UpdateNotifier notifier,
+  ) {
+    return AlertDialog(
+      title: Text(l10n.settingsUpdateAvailableTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.settingsUpdateDownloading(progress < 0 ? 0 : progress)),
+          const SizedBox(height: 16),
+          LinearProgressIndicator(
+            value: progress >= 0 ? progress / 100.0 : null,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: notifier.cancelDownload,
+          child: Text(l10n.settingsUpdateCancelDownload),
+        ),
+      ],
+    );
+  }
+
+  // ── Ready to install state ────────────────────────────────────────────────
+
+  Widget _buildReadyToInstall(
+    BuildContext ctx,
+    AppRelease rel,
+    UpdateNotifier notifier,
+  ) {
+    return AlertDialog(
+      title: Text(l10n.settingsUpdateReadyToInstall),
+      content: Text(l10n.settingsUpdateAvailableContent(rel.tagName)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(l10n.settingsUpdateInstallLater),
+        ),
+        FilledButton(
+          onPressed: () async {
+            Navigator.of(ctx).pop();
+            await notifier.installApk();
+          },
+          child: Text(l10n.settingsUpdateInstallNow),
+        ),
+      ],
+    );
+  }
+
+  // ── Shared ────────────────────────────────────────────────────────────────
+
+  Widget _releaseNotesContent(BuildContext ctx) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.settingsUpdateAvailableContent(release.tagName)),
+        if (release.releaseNotes.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 200),
+            child: SingleChildScrollView(
+              child: Text(
+                release.releaseNotes,
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+

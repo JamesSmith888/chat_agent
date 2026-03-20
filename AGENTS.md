@@ -65,7 +65,7 @@ Flutter（移动端）
 | Markdown 渲染 | `flutter_markdown_plus`，仅用于 assistant 消息气泡 |
 | UUID 生成 | `uuid`，用于生成设备唯一标识符 |
 | 包信息 | `package_info_plus`，用于读取当前应用版本号 |
-| URL 跳转 | `url_launcher`，用于在外部浏览器打开更新链接 |
+| URL 跳转 | `url_launcher`，用于在外部浏览器打开更新链接（iOS / 无 APK 时的降级路径）|
 | 附件选择 | `image_picker ^1.1.2`（图片/相机）、`file_picker ^8.1.2`（文档/音频）、`mime ^2.0.0`（MIME 类型推断）|
 
 ---
@@ -113,19 +113,19 @@ chat_agent/
 │   │   │           └── change_password_page.dart  # 修改密码页面（fullscreenDialog，当前/新/确认三字段，成功后 Snackbar + pop）
 │   │   ├── chat/
 │   │   │   ├── data/
-│   │   │   │   ├── chat_repository.dart          # SSE 流式请求封装，返回 Stream<ChatStreamEvent>（TextDeltaEvent/ToolCallEvent/ToolResultEvent/WarnEvent/UsageEvent/InterruptEvent/ErrorEvent）；含 streamChat(threadId,...) + resumeChat(threadId, response)
+│   │   │   │   ├── chat_repository.dart          # SSE 流式请求封装，返回 Stream<ChatStreamEvent>（TextDeltaEvent/ToolCallEvent/ToolResultEvent/WarnEvent/UsageEvent/InterruptEvent/ErrorEvent）；含 streamChat(threadId, ..., configId?) + resumeChat(threadId, response)
 │   │   │   │   ├── conversation_repository.dart  # 本地对话历史持久化（SharedPreferences）；含 Conversation 模型，持久化工具调用条目及 UsageInfo
 │   │   │   │   └── quota_repository.dart         # 匿名额度服务端 API 封装（get / increment / transfer）
 │   │   │   ├── domain/
 │   │   │   │   └── chat_message.dart              # ChatMessage（role/content/streaming/toolCalls/attachments/usage）、UsageInfo（totalTokens/requestTokens/responseTokens，随消息持久化）、ToolCallItem（工具调用条目）、ChatAttachment（附件）、AttachmentType
 │   │   │   └── attachment.dart                # ChatAttachment + AttachmentType（由 chat_message.dart re-export）
 │   │   │   └── presentation/
-│   │   │       ├── chat_notifier.dart             # ChatNotifier + ChatState（多会话、匿名计数服务端同步、历史持久化、工具调用事件累积、历史消息编辑后重发 / assistant 重新生成、附件编码传输、WarnEvent 处理、UsageEvent 四字段全量捕获（totalTokens/requestTokens/responseTokens/contextWindow）并写入 ChatMessage.usage）；含 contextWindow/lastRequestTokens 状态（用于上下文进度条）；含 InterruptData 类 + pendingInterrupt/isResuming 状态 + isInputBlocked getter + respondToInterrupt()/cancelInterrupt()；使用 UUID v4 生成新对话 thread_id
+│   │   │       ├── chat_notifier.dart             # ChatNotifier + ChatState（多会话、匿名计数服务端同步、历史持久化、工具调用事件累积、历史消息编辑后重发 / assistant 重新生成、附件编码传输、WarnEvent 处理、UsageEvent 四字段全量捕获（totalTokens/requestTokens/responseTokens/contextWindow）并写入 ChatMessage.usage）；含 contextWindow/lastRequestTokens 状态（用于上下文进度条）；含 InterruptData 类 + pendingInterrupt/isResuming 状态 + isInputBlocked getter + respondToInterrupt()/cancelInterrupt()；含 selectedConfigId（会话级 API Key 覆盖 UUID）+ selectConfig() 方法；使用 UUID v4 生成新对话 thread_id；**`client__` 工具拦截**：SSE loop 中检测 `tool_name.startsWith('client__')` → `_handleClientTool()` → `_launchAmapNavigation()`（自动唤起高德地图，支持 iOS/Android）
 │   │   │       ├── widgets/
 │   │   │       │   ├── tool_auth_card.dart         # 工具授权卡片（内联）：显示工具名、风险等级徽章（高/中/低）、描述；授权/拒绝按钮；interrupt_type=tool_authorization
 │   │   │       │   └── clarification_form.dart    # 动态澄清表单（内联）：single_select/multi_select/text/confirm 字段类型；使用 RadioGroup<String>；提交/取消按钮；interrupt_type=clarification
 │   │   │       └── pages/
-│   │   │           └── chat_page.dart             # 聊天主页（Drawer 历史、匿名额度 Banner、消息气泡 + 流式打字 + 工具调用卡片默认折叠；消息菜单支持复制 / 编辑 / 重新生成；附件按鈕在 supportsVision=true 时可见；warning Snackbar；_TokenUsageBadge 显示每条 assistant 消息的 token 用量徽章，含 request→response 分解与总计）；_ContextWindowIndicator 在输入框上方展示会话上下文使用量进度条（彩色分级：绿<50%/黄<75%/橙<90%/红≥ 90%）；待中断时在消息列表末尾内联渲染 ToolAuthCard 或 ClarificationForm；输入框在中断/发送/恢复期间禁用（isInputBlocked）；左上角 _ModelSelectorBadge：登录用户始终可见；无自有 API Key 时显示平台模型选择器（官方模式，调用 `provider=platform` 接口，选择结果存入 ChatState/SharedPreferences）；有自有 API Key 时显示该 Key 对应的模型列表（选择后调用 apiConfigNotifier.save()）
+│   │   │           └── chat_page.dart             # 聊天主页（Drawer 历史、匿名额度 Banner、消息气泡 + 流式打字 + 工具调用卡片默认折叠；消息菜单支持复制 / 编辑 / 重新生成；附件按针在 supportsVision=true 时可见；warning Snackbar；_TokenUsageBadge 显示每条 assistant 消息的 token 用量徽章，含 request→response 分解与总计）；_ContextWindowIndicator 在输入框上方展示会话上下文使用量进度条（彩色分级：绶<50%/黄<75%/橙<90%/红≥ 90%）；待中断时在消息列表末尾内联渲染 ToolAuthCard 或 ClarificationForm；输入框在中断/发送/恢复期间禁用（isInputBlocked）；左上角 _ModelSelectorBadge：登录用户始终可见；无自有 API Key 时显示平台模型选择器（官方模式，调用 `provider=platform` 接口，选择结果存入 ChatState/SharedPreferences）；有自有 API Key 时可通过 _ConfigPickerSheet 底部汉择择定会话级配置覆盖（选定后调用 selectConfig(configId)）；_changeModel 选模型后调用 apiConfigNotifier.update()；_buildMarkdown 含 **onTapLink** 回调：通过 `Uri.tryParse(href)` 直接解析（不用 encodeFull，避免 markdown 库已编码的中文被二次编码）+ `launchUrl(externalApplication)` 直接唤起高德地图等原生 App
 │   │   ├── agent/                                 # Agent 控制面板（工具授权卡片 + 澄清表单已迁移至 chat/presentation/widgets/）
 │   │   ├── skills/                                # Agent Skills 管理
 │   │   │   ├── data/
@@ -135,16 +135,16 @@ chat_agent/
 │   │   │   └── presentation/
 │   │   │       ├── skill_notifier.dart            # SkillNotifier + SkillState（sealed：SkillLoading/SkillLoaded/SkillError）
 │   │   │       └── pages/
-│   │   │           └── skill_settings_page.dart   # Agent Skills 管理页（增删改查 + SKILL.md 导入 + 脚本执行说明横幅）
+│   │   │           └── skill_settings_page.dart   # Agent Skills 管理页（增删改查 + SKILL.md 导入 + 脚本执行说明横幅）；AppBar 右上角"浏览市场"按钮导航至 marketplacePath(extra:'SKILL')
 │   │   ├── apiconfig/                             # 用户 API Key 配置
 │   │   │   ├── data/
-│   │   │   │   ├── apiconfig_repository.dart      # Dio HTTP 调用 Java ApiConfig API（save / list / activate / delete / active）；每次写操作（save/activate/delete/deactivate）后 fire-and-forget 调用 Python `POST /api/v1/apiconfig/invalidate-cache` 清除 Agent 侧缓存
+│   │   │   │   ├── apiconfig_repository.dart      # Dio HTTP 调用 Java ApiConfig API（create / update / list / activate / delete / active）；每次写操作（create/update/activate/delete）后 fire-and-forget 调用 Python `POST /api/v1/apiconfig/invalidate-cache` 清除 Agent 侧缓存
 │   │   │   │   └── model_list_repository.dart     # agentDio 调用 Python models/list（验证 key + 返回模型列表）
 │   │   │   ├── domain/
-│   │   │   │   ├── user_api_config.dart           # freezed UserApiConfig 模型（含 needsUpdate、supportsVision 标志）
+│   │   │   │   ├── user_api_config.dart           # freezed UserApiConfig 模型（含 label、needsUpdate、supportsVision 标志）
 │   │   │   │   └── model_info.dart                # freezed ModelInfo（id/displayName/supportsVision）
 │   │   │   └── presentation/
-│   │   │       ├── apiconfig_notifier.dart        # ApiConfigNotifier + ApiConfigState（sealed）；ModelListState 子状态；save() 支持 supportsVision 参数；save() 支持 supportsVision 参数
+│   │   │       ├── apiconfig_notifier.dart        # ApiConfigNotifier + ApiConfigState（sealed）；ModelListState 子状态；create() / update() 支持 supportsVision 参数
 │   │   │       └── pages/
 │   │   │           └── apiconfig_settings_page.dart # API Key 配置页（编辑模式进入自动加载模型列表，供应商展示卡片不可变，API Key 输入框默认只读展示脉码；支持 deepseek/openai/anthropic/google/custom 五个供应商；保存时携带 supportsVision）
 │   │   ├── memory/                                # 用户长期记忆管理
@@ -156,6 +156,19 @@ chat_agent/
 │   │   │       ├── memory_notifier.dart           # MemoryNotifier + MemoryState（sealed：Loading/Loaded/Error）；支持按类型过滤、单条删除、清除全部
 │   │   │       └── pages/
 │   │   │           └── memory_page.dart           # 记忆管理页（FilterChip 按类型过滤；列表展示 value 预览；单条删除；清除全部确认对话框）
+│   │   ├── marketplace/                           # 扩展市场（MCP & Skills 官方市场 + 第三方注册表链接）
+│   │   │   ├── data/
+│   │   │   │   └── marketplace_repository.dart    # Dio HTTP 调用 Java Marketplace API（list/featured/categories/detail/install/uninstall/rate/registries）
+│   │   │   ├── domain/
+│   │   │   │   └── marketplace_item.dart          # freezed 模型：MarketplaceItemSummary/MarketplaceItemDetail/MarketplaceCategory/MarketplaceListResult/MarketplaceRegistry；枚举：MarketplaceItemType/MarketplaceSortBy
+│   │   │   └── presentation/
+│   │   │       ├── marketplace_notifier.dart      # MarketplaceNotifier（sealed：Loading/Loaded/Error）；selectedType nullable（null=全部）；filterByType/filterByCategory/changeSortBy/search/loadMore/install/uninstall/rate；MarketplaceDetailNotifier（item 详情独立 family provider）
+│   │   │       ├── widgets/
+│   │   │       │   └── marketplace_item_card.dart # MarketplaceItemCard（卡片，含 icon/type badge/stats/安装按钮）；RatingStars（只读）；InteractiveRatingStars（可交互）
+│   │   │       └── pages/
+│   │   │           ├── marketplace_page.dart      # 主市场页（SegmentedButton 类型筛选 + FilterChip 分类 + 排序 + 精选横向滚动 + 分页 Grid；搜索展开；右上角第三方市场链接）
+│   │   │           ├── marketplace_detail_page.dart # 详情页（大图标+统计+安装/移除按钮+Markdown描述+标签+评分输入）；传入 MarketplaceItemSummary as GoRouter extra
+│   │   │           └── third_party_registries_page.dart # 第三方注册表列表页（名称+描述+类型徽章+在浏览器打开按钮）
 │   │   ├── mcp/                                   # MCP 工具管理
 │   │   │   ├── data/
 │   │   │   │   └── mcp_repository.dart            # Dio HTTP 调用 Java MCP API（CRUD + 导入 + inspect）；create() 携带 requiresAuth 参数
@@ -165,19 +178,21 @@ chat_agent/
 │   │   │   └── presentation/
 │   │   │       ├── mcp_notifier.dart              # McpNotifier + McpState（sealed）；McpInspectNotifier + McpInspectState；create() 携带 requiresAuth
 │   │   │       └── pages/
-│   │   │           ├── mcp_settings_page.dart     # MCP 图形化配置页（增删改查 + JSON 导入，点击查看详情）；新增对话框含 requiresAuth SwitchListTile；服务器卡片有"需要授权"徽章
+│   │   │           ├── mcp_settings_page.dart     # MCP 图形化配置页（增删改查 + JSON 导入，点击查看详情）；新增对话框含 requiresAuth SwitchListTile；服务器卡片有"需要授权"徽章；AppBar 右上角"浏览市场"按钮导航至 marketplacePath(extra:'MCP')
 │   │   │           └── mcp_server_detail_page.dart # MCP 详情页（tools/resources/prompts 三标签）
 │   │   └── settings/
 │   │       ├── data/
-│   │       │   └── update_repository.dart        # 检查更新：Gitee（默认）→ GitHub 降级，语义化版本比较；含 packageInfoProvider
+│   │       │   ├── update_repository.dart        # 检查更新：Gitee（默认）→ GitHub 降级，语义化版本比较；含 packageInfoProvider；从 release assets 提取 `.apk` 直链写入 AppRelease.apkDownloadUrl
+│   │       │   └── apk_installer.dart            # Flutter MethodChannel/EventChannel 封装（Android 专用）；startDownload/installApk/canInstallPackages/requestInstallPermission/cancelDownload；downloadEvents Stream 返回 DownloadProgress/DownloadComplete/DownloadFailed 事件；apkInstallerProvider
 │   │       ├── domain/
-│   │       │   └── app_release.dart              # AppRelease 不可变数据类（tagName/releaseName/releaseNotes/releaseUrl/preRelease）
+│   │       │   └── app_release.dart              # AppRelease 不可变数据类（tagName/releaseName/releaseNotes/releaseUrl/preRelease/apkDownloadUrl?）；apkDownloadUrl 非空时 Android 可执行应用内下载安装
 │   │       └── presentation/
-│   │           ├── update_notifier.dart           # UpdateNotifier（sealed UpdateState：idle/checking/upToDate/available/error）
+│   │           ├── update_notifier.dart           # UpdateNotifier（sealed UpdateState：idle/checking/upToDate/available/downloading/readyToInstall/error）；新增 startDownload()/installApk()/cancelDownload()；通过 apkInstallerProvider 驱动 DownloadManager
 │   │           └── pages/
 │   │           └── settings_page.dart        # 设置页（已登录/匿名；主题/语言；Privacy & Legal（隐私政策+服务条款链接）；关于；账号管理 + 危险区域）
-│                                          # 分区结构：账号（用户信息+退出） → AI 配置（自定义提示词+MCP+Skills+API Key+AI 记忆，仅登录可见）
+│                                          # 分区结构：账号（用户信息+退出） → AI 配置（扩展市场[无需登录]+自定义提示词+MCP+Skills+API Key+AI 记忆，仅登录可见）
 │                                          # → 外观（主题+语言合并，SegmentedButton 紧凑布局） → 隐私与法律 → 关于 → 危险区域（删除账号，沉底，仅登录可见）
+│                                          # 更新对话框：Android 有 apkDownloadUrl 时走应用内下载+安装流程（_UpdateDialog ConsumerWidget 含进度条）；iOS 或无 apkUrl 时退化为跳转外部链接
 │   ├── onboarding/                            # 首次启动引导流程（合规要求）
 │   │   └── presentation/
 │   │       └── pages/
@@ -246,6 +261,7 @@ Notifier 文件直接放在 `presentation/` 下，与同功能的 page 文件同
 - 禁止在 Widget 或 Notifier 中直接调用 HTTP，必须通过 Repository
 - 禁止在 Repository 之外直接实例化 `Dio`
 - **SSE 流式请求**：使用 `ResponseType.stream` + 独立 `Dio` 实例（`agentBaseUrl`），不走 `dioProvider`；在 `features/chat/data/chat_repository.dart` 中封装，返回 `Stream<ChatStreamEvent>`；调用目标为 `AppConstants.agentBaseUrl`（Python，端口 8001）。事件类型：`TextDeltaEvent`（文本 delta）、`ToolCallEvent`（MCP 工具调用）、`ToolResultEvent`（工具返回）、`WarnEvent`（非致命警告）、`UsageEvent`（token 用量）、`InterruptEvent`（Agent 暂停等待用户输入）、`ErrorEvent`（服务端错误）；客户端据此更新消息内容与工具调用卡片。
+- **`client__` 工具拦截**：`ToolCallEvent` 中 `toolName.startsWith('client__')` 时，`ChatNotifier._handleClientTool()` 在渲染卡片的同时同步触发原生操作。当前支持：`client__launch_navigation`（自动调用 `launchUrl(iosamap:// / androidamap://)` 唤起高德地图）。新增端侧工具需同步：① 在 `_handleClientTool` 添加分支；② 在 `AndroidManifest <queries>` 和 `Info.plist LSApplicationQueriesSchemes` 添加目标 App 的 URI Scheme。
 - **Human-in-the-loop**：收到 `InterruptEvent` 后，`ChatNotifier` 将该事件转化为 `InterruptData`，存入 `ChatState.pendingInterrupt`；聊天页展示 ToolAuthCard 或 ClarificationForm；用户响应后调用 `respondToInterrupt(response)`，进而调用 `ChatRepository.resumeChat(threadId, response)` 返回新 SSE 流。
 - **thread_id**：`ChatState.activeConversationId`（UUID v4）就是 LangGraph `thread_id`；新对话在 `_submitUserTurn` 内生成并固化，返回对话从持久化 ID 加载；每次请求携带相同 UUID，LangGraph 可恢复中断状态。
 - **resumeChat**：`ChatRepository.resumeChat(threadId, response)` 发 POST 到 `AppConstants.chatResumePath`，返回类型相同的 SSE 流，包括可能的新 `InterruptEvent`（流中暗含的中断）。

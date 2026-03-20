@@ -33,23 +33,51 @@ class ApiConfigRepository {
         .toList();
   }
 
-  Future<UserApiConfig> save({
+  /// Create a new API config. Does **not** auto-activate — caller must call
+  /// [activate] explicitly if the new config should become active.
+  Future<UserApiConfig> create({
     required String provider,
-    String? apiKey,           // null = keep existing key (edit mode)
-    required String model,
+    required String apiKey,
+    String? model,
     String? baseUrl,
-    String? displayName,
+    String? label,
     bool supportsVision = true,
   }) async {
     final response = await _dio.post(
-      '${AppConstants.apiPrefix}/apiconfig/save',
+      '${AppConstants.apiPrefix}/apiconfig/create',
       data: {
         'provider': provider,
-        if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
-        'model': model,
+        'apiKey': apiKey,
+        if (model != null && model.isNotEmpty) 'model': model,
         if (baseUrl != null && baseUrl.isNotEmpty) 'baseUrl': baseUrl,
-        if (displayName != null && displayName.isNotEmpty) 'displayName': displayName,
+        if (label != null && label.isNotEmpty) 'label': label,
         'supportsVision': supportsVision,
+      },
+    );
+    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    _invalidateAgentCache();
+    return UserApiConfig.fromJson(data);
+  }
+
+  /// Update an existing API config by [id].  All fields except [provider] are
+  /// optional — pass null to keep the existing value.
+  Future<UserApiConfig> update({
+    required String id,
+    String? apiKey,
+    String? model,
+    String? baseUrl,
+    String? label,
+    bool? supportsVision,
+  }) async {
+    final response = await _dio.post(
+      '${AppConstants.apiPrefix}/apiconfig/update',
+      data: {
+        'id': id,
+        if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
+        if (model != null) 'model': model,
+        if (baseUrl != null) 'baseUrl': baseUrl,
+        if (label != null) 'label': label,
+        if (supportsVision != null) 'supportsVision': supportsVision,
       },
     );
     final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;

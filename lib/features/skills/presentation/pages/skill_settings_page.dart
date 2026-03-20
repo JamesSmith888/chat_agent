@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../skills/domain/user_skill.dart';
 import '../skill_notifier.dart';
@@ -27,6 +29,13 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
         ),
         title: Text(l10n.skillsSettingsTitle),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.storefront_rounded),
+            tooltip: l10n.marketplaceBrowseMarket,
+            onPressed: () => context.push(
+                AppConstants.marketplacePath,
+                extra: 'SKILL'),
+          ),
           IconButton(
             icon: const Icon(Icons.upload_file_rounded),
             tooltip: l10n.skillsImportSkillMd,

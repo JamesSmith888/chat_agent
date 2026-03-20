@@ -26,7 +26,7 @@ mixin _$UserApiConfig {
   String get maskedApiKey => throw _privateConstructorUsedError;
   String get model => throw _privateConstructorUsedError;
   String? get baseUrl => throw _privateConstructorUsedError;
-  String? get displayName => throw _privateConstructorUsedError;
+  String? get label => throw _privateConstructorUsedError;
   bool get active => throw _privateConstructorUsedError;
   bool get needsUpdate => throw _privateConstructorUsedError;
   bool get supportsVision => throw _privateConstructorUsedError;
@@ -56,7 +56,7 @@ abstract class $UserApiConfigCopyWith<$Res> {
     String maskedApiKey,
     String model,
     String? baseUrl,
-    String? displayName,
+    String? label,
     bool active,
     bool needsUpdate,
     bool supportsVision,
@@ -85,7 +85,7 @@ class _$UserApiConfigCopyWithImpl<$Res, $Val extends UserApiConfig>
     Object? maskedApiKey = null,
     Object? model = null,
     Object? baseUrl = freezed,
-    Object? displayName = freezed,
+    Object? label = freezed,
     Object? active = null,
     Object? needsUpdate = null,
     Object? supportsVision = null,
@@ -114,9 +114,9 @@ class _$UserApiConfigCopyWithImpl<$Res, $Val extends UserApiConfig>
                 ? _value.baseUrl
                 : baseUrl // ignore: cast_nullable_to_non_nullable
                       as String?,
-            displayName: freezed == displayName
-                ? _value.displayName
-                : displayName // ignore: cast_nullable_to_non_nullable
+            label: freezed == label
+                ? _value.label
+                : label // ignore: cast_nullable_to_non_nullable
                       as String?,
             active: null == active
                 ? _value.active
@@ -159,7 +159,7 @@ abstract class _$$UserApiConfigImplCopyWith<$Res>
     String maskedApiKey,
     String model,
     String? baseUrl,
-    String? displayName,
+    String? label,
     bool active,
     bool needsUpdate,
     bool supportsVision,
@@ -187,7 +187,7 @@ class __$$UserApiConfigImplCopyWithImpl<$Res>
     Object? maskedApiKey = null,
     Object? model = null,
     Object? baseUrl = freezed,
-    Object? displayName = freezed,
+    Object? label = freezed,
     Object? active = null,
     Object? needsUpdate = null,
     Object? supportsVision = null,
@@ -216,9 +216,9 @@ class __$$UserApiConfigImplCopyWithImpl<$Res>
             ? _value.baseUrl
             : baseUrl // ignore: cast_nullable_to_non_nullable
                   as String?,
-        displayName: freezed == displayName
-            ? _value.displayName
-            : displayName // ignore: cast_nullable_to_non_nullable
+        label: freezed == label
+            ? _value.label
+            : label // ignore: cast_nullable_to_non_nullable
                   as String?,
         active: null == active
             ? _value.active
@@ -254,7 +254,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
     required this.maskedApiKey,
     required this.model,
     this.baseUrl,
-    this.displayName,
+    this.label,
     required this.active,
     required this.needsUpdate,
     this.supportsVision = true,
@@ -276,7 +276,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
   @override
   final String? baseUrl;
   @override
-  final String? displayName;
+  final String? label;
   @override
   final bool active;
   @override
@@ -291,7 +291,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
 
   @override
   String toString() {
-    return 'UserApiConfig(id: $id, provider: $provider, maskedApiKey: $maskedApiKey, model: $model, baseUrl: $baseUrl, displayName: $displayName, active: $active, needsUpdate: $needsUpdate, supportsVision: $supportsVision, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'UserApiConfig(id: $id, provider: $provider, maskedApiKey: $maskedApiKey, model: $model, baseUrl: $baseUrl, label: $label, active: $active, needsUpdate: $needsUpdate, supportsVision: $supportsVision, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 
   @override
@@ -306,8 +306,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
                 other.maskedApiKey == maskedApiKey) &&
             (identical(other.model, model) || other.model == model) &&
             (identical(other.baseUrl, baseUrl) || other.baseUrl == baseUrl) &&
-            (identical(other.displayName, displayName) ||
-                other.displayName == displayName) &&
+            (identical(other.label, label) || other.label == label) &&
             (identical(other.active, active) || other.active == active) &&
             (identical(other.needsUpdate, needsUpdate) ||
                 other.needsUpdate == needsUpdate) &&
@@ -328,7 +327,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
     maskedApiKey,
     model,
     baseUrl,
-    displayName,
+    label,
     active,
     needsUpdate,
     supportsVision,
@@ -357,7 +356,7 @@ abstract class _UserApiConfig implements UserApiConfig {
     required final String maskedApiKey,
     required final String model,
     final String? baseUrl,
-    final String? displayName,
+    final String? label,
     required final bool active,
     required final bool needsUpdate,
     final bool supportsVision,
@@ -379,7 +378,7 @@ abstract class _UserApiConfig implements UserApiConfig {
   @override
   String? get baseUrl;
   @override
-  String? get displayName;
+  String? get label;
   @override
   bool get active;
   @override

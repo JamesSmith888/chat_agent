@@ -806,6 +806,42 @@ abstract class AppLocalizations {
   /// **'检查失败，请重试'**
   String get settingsCheckUpdateError;
 
+  /// No description provided for @settingsUpdateNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即更新'**
+  String get settingsUpdateNow;
+
+  /// No description provided for @settingsUpdateDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载... {progress}%'**
+  String settingsUpdateDownloading(int progress);
+
+  /// No description provided for @settingsUpdateReadyToInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载完成，可以安装'**
+  String get settingsUpdateReadyToInstall;
+
+  /// No description provided for @settingsUpdateInstallNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即安装'**
+  String get settingsUpdateInstallNow;
+
+  /// No description provided for @settingsUpdateInstallLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍后安装'**
+  String get settingsUpdateInstallLater;
+
+  /// No description provided for @settingsUpdateCancelDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消下载'**
+  String get settingsUpdateCancelDownload;
+
   /// No description provided for @skillsSettingsTitle.
   ///
   /// In zh, this message translates to:
@@ -1043,8 +1079,26 @@ abstract class AppLocalizations {
   /// No description provided for @apiconfigSave.
   ///
   /// In zh, this message translates to:
-  /// **'保存并激活'**
+  /// **'保存'**
   String get apiconfigSave;
+
+  /// No description provided for @apiconfigLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'备注名称'**
+  String get apiconfigLabel;
+
+  /// No description provided for @apiconfigLabelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可选，便于区分该配置'**
+  String get apiconfigLabelHint;
+
+  /// No description provided for @apiconfigSwitchKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换 Key'**
+  String get apiconfigSwitchKey;
 
   /// No description provided for @apiconfigActive.
   ///
@@ -1688,6 +1742,18 @@ abstract class AppLocalizations {
   /// **'未知模型上限'**
   String get chatContextWindowUnknown;
 
+  /// No description provided for @chatTokenConversationTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话累计'**
+  String get chatTokenConversationTotal;
+
+  /// No description provided for @chatTokenConversationTurns.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count}轮'**
+  String chatTokenConversationTurns(int count);
+
   /// No description provided for @settingsChangePassword.
   ///
   /// In zh, this message translates to:
@@ -1759,6 +1825,216 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'两次输入的密码不一致'**
   String get changePasswordMismatch;
+
+  /// No description provided for @retryButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get retryButton;
+
+  /// No description provided for @marketplaceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'扩展市场'**
+  String get marketplaceTitle;
+
+  /// No description provided for @marketplaceAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get marketplaceAll;
+
+  /// No description provided for @marketplaceSkill.
+  ///
+  /// In zh, this message translates to:
+  /// **'Skills'**
+  String get marketplaceSkill;
+
+  /// No description provided for @marketplaceSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索扩展...'**
+  String get marketplaceSearch;
+
+  /// No description provided for @marketplaceCategories.
+  ///
+  /// In zh, this message translates to:
+  /// **'分类'**
+  String get marketplaceCategories;
+
+  /// No description provided for @marketplaceSortPopular.
+  ///
+  /// In zh, this message translates to:
+  /// **'最热门'**
+  String get marketplaceSortPopular;
+
+  /// No description provided for @marketplaceSortNewest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新'**
+  String get marketplaceSortNewest;
+
+  /// No description provided for @marketplaceSortRating.
+  ///
+  /// In zh, this message translates to:
+  /// **'评分最高'**
+  String get marketplaceSortRating;
+
+  /// No description provided for @marketplaceTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {count} 个'**
+  String marketplaceTotal(int count);
+
+  /// No description provided for @marketplaceInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装'**
+  String get marketplaceInstall;
+
+  /// No description provided for @marketplaceInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装'**
+  String get marketplaceInstalled;
+
+  /// No description provided for @marketplaceUninstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除'**
+  String get marketplaceUninstall;
+
+  /// No description provided for @marketplaceInstallSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装成功'**
+  String get marketplaceInstallSuccess;
+
+  /// No description provided for @marketplaceManageSkills.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理技能'**
+  String get marketplaceManageSkills;
+
+  /// No description provided for @marketplaceUninstallSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除'**
+  String get marketplaceUninstallSuccess;
+
+  /// No description provided for @marketplaceInstallFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装失败'**
+  String get marketplaceInstallFailed;
+
+  /// No description provided for @marketplaceRating.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户评分'**
+  String get marketplaceRating;
+
+  /// No description provided for @marketplaceRateThis.
+  ///
+  /// In zh, this message translates to:
+  /// **'为这个扩展评分'**
+  String get marketplaceRateThis;
+
+  /// No description provided for @marketplaceYourRating.
+  ///
+  /// In zh, this message translates to:
+  /// **'您的评分'**
+  String get marketplaceYourRating;
+
+  /// No description provided for @marketplaceFeatured.
+  ///
+  /// In zh, this message translates to:
+  /// **'精选推荐'**
+  String get marketplaceFeatured;
+
+  /// No description provided for @marketplaceExplore.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部扩展'**
+  String get marketplaceExplore;
+
+  /// No description provided for @marketplaceDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'简介'**
+  String get marketplaceDescription;
+
+  /// No description provided for @marketplaceServerUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器 URL'**
+  String get marketplaceServerUrl;
+
+  /// No description provided for @marketplaceRequiresAuth.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要用户授权后方可使用'**
+  String get marketplaceRequiresAuth;
+
+  /// No description provided for @marketplaceTags.
+  ///
+  /// In zh, this message translates to:
+  /// **'标签'**
+  String get marketplaceTags;
+
+  /// No description provided for @marketplaceAuthor.
+  ///
+  /// In zh, this message translates to:
+  /// **'作者'**
+  String get marketplaceAuthor;
+
+  /// No description provided for @marketplaceNoItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无内容'**
+  String get marketplaceNoItems;
+
+  /// No description provided for @marketplaceEndOfList.
+  ///
+  /// In zh, this message translates to:
+  /// **'已加载全部'**
+  String get marketplaceEndOfList;
+
+  /// No description provided for @marketplaceBrowseMarket.
+  ///
+  /// In zh, this message translates to:
+  /// **'浏览市场'**
+  String get marketplaceBrowseMarket;
+
+  /// No description provided for @marketplaceRegistriesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'第三方市场'**
+  String get marketplaceRegistriesTitle;
+
+  /// No description provided for @marketplaceRegistriesSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下是社区维护的 MCP 与 Skills 第三方扩展市场，您可以在其中发现更多优质扩展。'**
+  String get marketplaceRegistriesSubtitle;
+
+  /// No description provided for @marketplaceOpenInBrowser.
+  ///
+  /// In zh, this message translates to:
+  /// **'在浏览器中打开'**
+  String get marketplaceOpenInBrowser;
+
+  /// No description provided for @marketplaceOpenFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开链接'**
+  String get marketplaceOpenFailed;
+
+  /// No description provided for @marketplaceRegistryTypeBoth.
+  ///
+  /// In zh, this message translates to:
+  /// **'MCP & Skills'**
+  String get marketplaceRegistryTypeBoth;
 }
 
 class _AppLocalizationsDelegate

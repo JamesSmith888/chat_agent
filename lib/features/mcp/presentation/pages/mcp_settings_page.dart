@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/mcp_server_config.dart';
 import '../mcp_notifier.dart';
@@ -27,6 +29,13 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
         ),
         title: Text(l10n.mcpSettingsTitle),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.storefront_rounded),
+            tooltip: l10n.marketplaceBrowseMarket,
+            onPressed: () => context.push(
+                AppConstants.marketplacePath,
+                extra: 'MCP'),
+          ),
           IconButton(
             icon: const Icon(Icons.upload_file_rounded),
             tooltip: l10n.mcpImportJson,

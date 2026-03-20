@@ -91,27 +91,26 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
     modelListState = ModelListIdle();
   }
 
-  /// Saves (upserts) an API config for [provider] with the given [apiKey] and
-  /// [model]. The saved config is automatically activated server-side.
+  /// Creates a new API config for [provider] with the given [apiKey].
+  /// Does NOT auto-activate — call [activate] if the new config should be active.
   /// Returns an error message string on failure, or null on success.
-  Future<String?> save({
+  Future<String?> create({
     required String provider,
-    String? apiKey,           // null = keep existing key (edit mode)
-    required String model,
+    required String apiKey,
+    String? model,
     String? baseUrl,
-    String? displayName,
+    String? label,
     bool supportsVision = true,
   }) async {
     try {
-      await _repo.save(
+      await _repo.create(
         provider: provider,
         apiKey: apiKey,
         model: model,
         baseUrl: baseUrl,
-        displayName: displayName,
+        label: label,
         supportsVision: supportsVision,
       );
-      // Reload to get the updated list (other configs now deactivated).
       final configs = await _repo.list();
       state = ApiConfigLoaded(configs);
       return null;
@@ -120,18 +119,59 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
     }
   }
 
-  Future<String?> activate(String id) async {
+  /// Updates an existing API config by [id].  All fields are optional —
+  /// null means keep the existing value.
+  /// Returns an error message string on failure, or null on success.
+  Future<String?> update({
+    required String id,
+    String? apiKey,
+    String? model,
+    String? baseUrl,
+    String? label,
+    bool? supportsVision,
+  }) async {
     try {
-      final updated = await _repo.activate(id);
+      final updated = await _repo.update(
+        id: id,
+        apiKey: apiKey,
+        model: model,
+        baseUrl: baseUrl,
+        label: label,
+        supportsVision: supportsVision,
+      );
       final current = state;
       if (current is ApiConfigLoaded) {
-        // Mark only the activated one as active.
         state = ApiConfigLoaded(
-          current.configs.map((c) => c.id == id ? updated : c.copyWith(active: false)).toList(),
+          current.configs.map((c) => c.id == id ? updated : c).toList(),
         );
       }
       return null;
     } catch (e) {
+      return e.toString();
+    }
+  }
+
+  Future<String?> activate(String id) async {
+    final previous = state;
+    // Optimistic update: switch active flag immediately so the UI feels instant.
+    if (previous is ApiConfigLoaded) {
+      state = ApiConfigLoaded(
+        previous.configs.map((c) => c.copyWith(active: c.id == id)).toList(),
+      );
+    }
+    try {
+      final updated = await _repo.activate(id);
+      // Reconcile with the authoritative server response.
+      final current = state;
+      if (current is ApiConfigLoaded) {
+        state = ApiConfigLoaded(
+          current.configs.map((c) => c.id == id ? updated : c).toList(),
+        );
+      }
+      return null;
+    } catch (e) {
+      // Revert on failure.
+      state = previous;
       return e.toString();
     }
   }
@@ -150,17 +190,18 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
   }
 
   Future<String?> deactivate() async {
+    final previous = state;
+    // Optimistic update: mark all inactive immediately.
+    if (previous is ApiConfigLoaded) {
+      state = ApiConfigLoaded(
+        previous.configs.map((c) => c.copyWith(active: false)).toList(),
+      );
+    }
     try {
       await _repo.deactivate();
-      final current = state;
-      if (current is ApiConfigLoaded) {
-        // Mark all as inactive locally.
-        state = ApiConfigLoaded(
-          current.configs.map((c) => c.copyWith(active: false)).toList(),
-        );
-      }
       return null;
     } catch (e) {
+      state = previous;
       return e.toString();
     }
   }

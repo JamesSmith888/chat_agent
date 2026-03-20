@@ -125,6 +125,7 @@ class ChatRepository {
     String? model,
     String? systemPrompt,
     CancelToken? cancelToken,
+    String? configId,
   }) {
     final controller = StreamController<ChatStreamEvent>();
 
@@ -137,6 +138,7 @@ class ChatRepository {
       systemPrompt: systemPrompt,
       controller: controller,
       cancelToken: cancelToken,
+      configId: configId,
     );
 
     return controller.stream;
@@ -208,6 +210,7 @@ class ChatRepository {
     required StreamController<ChatStreamEvent> controller,
     CancelToken? cancelToken,
     bool retried = false,
+    String? configId,
   }) async {
     var shouldCloseOnFinally = true;
     debugPrint('[ChatRepository] _startStreaming called, prompt_len=${prompt.length}');
@@ -251,6 +254,7 @@ class ChatRepository {
           if (attachments.isNotEmpty) 'attachments': attachments,
           if (model != null && model.isNotEmpty) 'model': model,
           if (systemPrompt != null && systemPrompt.isNotEmpty) 'system_prompt': systemPrompt,
+          if (configId != null && configId.isNotEmpty) 'config_id': configId,
         },
         cancelToken: cancelToken,
       );
@@ -354,6 +358,13 @@ class ChatRepository {
     } on DioException catch (e) {
       debugPrint('[ChatRepository] DioException type=${e.type} status=${e.response?.statusCode} message=${e.message}');
       debugPrint('[ChatRepository] DioException response body=${e.response?.data}');
+      // CancelToken cancellation (user abort or app backgrounded) — do NOT
+      // propagate an error into the stream controller. The notifier layer
+      // will save partial content and clean up state.
+      if (CancelToken.isCancel(e)) {
+        debugPrint('[ChatRepository] Request cancelled — suppressing error propagation');
+        return;
+      }
       if (e.response?.statusCode == 401 && !retried) {
         debugPrint('[ChatRepository] 401 received, attempting token refresh...');
         final newToken = await _tryRefreshToken();
@@ -369,6 +380,7 @@ class ChatRepository {
             systemPrompt: systemPrompt,
             controller: controller,
             retried: true,
+            configId: configId,
           );
           return;
         }

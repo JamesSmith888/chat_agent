@@ -198,6 +198,19 @@
   "settingsUpdateLater": "Later",
   "settingsCheckUpdateUpToDate": "You're up to date",
   "settingsCheckUpdateError": "Check failed, please retry",
+  "settingsUpdateNow": "Update Now",
+  "settingsUpdateDownloading": "Downloading... {progress}%",
+  "@settingsUpdateDownloading": {
+    "placeholders": {
+      "progress": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsUpdateReadyToInstall": "Download complete",
+  "settingsUpdateInstallNow": "Install Now",
+  "settingsUpdateInstallLater": "Install Later",
+  "settingsUpdateCancelDownload": "Cancel Download",
   "skillsSettingsTitle": "Agent Skills",
   "skillsManageSkills": "Agent Skills",
   "skillsAddSkill": "Add skill",
@@ -244,7 +257,10 @@
   "apiconfigModel": "Model",
   "apiconfigModelHint": "Select a model",
   "apiconfigModelRequired": "Please select a model",
-  "apiconfigSave": "Save & activate",
+  "apiconfigSave": "Save",
+  "apiconfigLabel": "Label (optional)",
+  "apiconfigLabelHint": "A name to distinguish this config",
+  "apiconfigSwitchKey": "Switch Key",
   "apiconfigActive": "Active",
   "apiconfigActivate": "Set active",
   "apiconfigNeedsUpdate": "API Key is invalid or expired — please update it",
@@ -393,6 +409,13 @@
     }
   },
   "chatContextWindowUnknown": "Unknown model limit",
+  "chatTokenConversationTotal": "Conversation Total",
+  "chatTokenConversationTurns": "{count, plural, one{{count} turn} other{{count} turns}}",
+  "@chatTokenConversationTurns": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
 
   "settingsChangePassword": "Change password",
   "changePasswordTitle": "Change Password",
@@ -405,5 +428,47 @@
   "changePasswordNewRequired": "Please enter a new password",
   "changePasswordNewTooShort": "New password must be at least 8 characters",
   "changePasswordConfirmRequired": "Please confirm your new password",
-  "changePasswordMismatch": "Passwords do not match"
+  "changePasswordMismatch": "Passwords do not match",
+
+  "retryButton": "Retry",
+
+  "marketplaceTitle": "Marketplace",
+  "marketplaceAll": "All",
+  "marketplaceSkill": "Skills",
+  "marketplaceSearch": "Search extensions...",
+  "marketplaceCategories": "Categories",
+  "marketplaceSortPopular": "Most Popular",
+  "marketplaceSortNewest": "Newest",
+  "marketplaceSortRating": "Top Rated",
+  "marketplaceTotal": "{count} items",
+  "@marketplaceTotal": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "marketplaceInstall": "Install",
+  "marketplaceInstalled": "Installed",
+  "marketplaceUninstall": "Remove",
+  "marketplaceInstallSuccess": "Installed successfully",
+  "marketplaceManageSkills": "Manage skills",
+  "marketplaceUninstallSuccess": "Removed",
+  "marketplaceInstallFailed": "Installation failed",
+  "marketplaceRating": "Ratings",
+  "marketplaceRateThis": "Rate this extension",
+  "marketplaceYourRating": "Your rating",
+  "marketplaceFeatured": "Featured",
+  "marketplaceExplore": "All Extensions",
+  "marketplaceDescription": "About",
+  "marketplaceServerUrl": "Server URL",
+  "marketplaceRequiresAuth": "Requires user authorization before use",
+  "marketplaceTags": "Tags",
+  "marketplaceAuthor": "Author",
+  "marketplaceNoItems": "No items found",
+  "marketplaceEndOfList": "You've reached the end",
+  "marketplaceBrowseMarket": "Browse Marketplace",
+  "marketplaceRegistriesTitle": "Third-Party Registries",
+  "marketplaceRegistriesSubtitle": "Community-maintained MCP and Skills registries where you can discover more great extensions.",
+  "marketplaceOpenInBrowser": "Open in Browser",
+  "marketplaceOpenFailed": "Cannot open link",
+  "marketplaceRegistryTypeBoth": "MCP & Skills"
 }

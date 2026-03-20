@@ -11,7 +11,7 @@ class UserApiConfig with _$UserApiConfig {
     required String maskedApiKey,
     required String model,
     String? baseUrl,
-    String? displayName,
+    String? label,
     required bool active,
     required bool needsUpdate,
     @Default(true) bool supportsVision,

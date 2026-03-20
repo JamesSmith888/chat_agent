@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../auth/data/auth_repository.dart';
@@ -39,6 +40,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   String? _editingMessageId;
   final List<ChatAttachment> _pendingAttachments = [];
+  bool _bannerDismissed = false;
 
   @override
   void dispose() {
@@ -121,10 +123,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     _inputController.clear();
   }
 
-  Future<void> _copyToClipboard(String text) async {
+  Future<void> _copyToClipboard(String text, {bool showSnackBar = true}) async {
     final l10n = AppLocalizations.of(context)!;
     await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
+    if (!mounted || !showSnackBar) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -155,6 +157,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     switch (action) {
       case _AssistantMessageAction.copyPlainText:
         await _copyToClipboard(_markdownToPlainText(message.content));
+      case _AssistantMessageAction.copyPlainTextQuiet:
+        await _copyToClipboard(_markdownToPlainText(message.content), showSnackBar: false);
       case _AssistantMessageAction.copyMarkdown:
         await _copyToClipboard(message.content);
       case _AssistantMessageAction.regenerate:
@@ -208,6 +212,18 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final hasToken = ref.watch(_hasTokenProvider);
     final isLoggedIn = hasToken.valueOrNull ?? false;
     final activeConfig = ref.watch(_activeApiConfigProvider);
+    final allConfigs = ref.watch(_allApiConfigsProvider);
+
+    // Resolve the effective config: use the per-conversation override if set,
+    // otherwise fall back to the globally active config.
+    final selectedConfigId = chatState.selectedConfigId;
+    UserApiConfig? effectiveConfig = activeConfig.valueOrNull;
+    if (selectedConfigId != null) {
+      final overrideConfig = allConfigs.valueOrNull
+          ?.where((c) => c.id == selectedConfigId)
+          .firstOrNull;
+      if (overrideConfig != null) effectiveConfig = overrideConfig;
+    }
 
     ref.listen(chatProvider, (prev, next) {
       if (next.messages.isNotEmpty) _scrollToBottom();
@@ -254,8 +270,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
     final canAttach =
         _editingMessageId == null &&
-        (activeConfig.valueOrNull != null
-            ? (activeConfig.valueOrNull?.supportsVision ?? false)
+        (effectiveConfig != null
+            ? (effectiveConfig.supportsVision)
             : chatState.officialModelSupportsVision);
 
     return Scaffold(
@@ -284,6 +300,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           _scaffoldKey.currentState?.closeDrawer();
           context.push(AppConstants.settingsPath).then((_) {
             ref.invalidate(_activeApiConfigProvider);
+            ref.invalidate(_allApiConfigsProvider);
           });
         },
       ),
@@ -358,7 +375,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _ModelSelectorBadge(
-                            activeConfig: activeConfig.valueOrNull,
+                            activeConfig: effectiveConfig,
+                            allConfigs: allConfigs.valueOrNull ?? const [],
                             isLoggedIn: isLoggedIn,
                             l10n: l10n,
                           ),
@@ -366,26 +384,6 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (!isLoggedIn)
-                              TextButton(
-                                onPressed: () =>
-                                    context.push(AppConstants.loginPath),
-                                style: TextButton.styleFrom(
-                                  backgroundColor: Theme.of(
-                                    context,
-                                  ).colorScheme.surface.withValues(alpha: 0.8),
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                child: Text(
-                                  l10n.settingsLogin,
-                                  style: TextStyle(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
-                                  ),
-                                ),
-                              ),
-                            const SizedBox(width: 4),
                             IconButton.filledTonal(
                               icon: const Icon(Icons.add_rounded),
                               onPressed: () {
@@ -408,10 +406,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     ),
                   ),
                   // Anonymous quota banner (only when not logged in and has remaining)
-                  if (!isLoggedIn && !chatState.isAnonymousLimitReached)
+                  if (!isLoggedIn && !chatState.isAnonymousLimitReached && !_bannerDismissed)
                     _AnonymousBanner(
                       remaining: chatState.anonymousRemaining,
                       l10n: l10n,
+                      onDismiss: () => setState(() => _bannerDismissed = true),
                     ),
                 ],
               ),
@@ -436,15 +435,31 @@ final _activeApiConfigProvider = FutureProvider.autoDispose<UserApiConfig?>((
   return ref.watch(apiConfigRepositoryProvider).getActive();
 });
 
+/// Loads ALL API configs for the current user.
+/// Used by [_ModelSelectorBadge] to show the config-switcher when more than
+/// one config exists.
+final _allApiConfigsProvider = FutureProvider.autoDispose<List<UserApiConfig>>((
+  ref,
+) async {
+  final hasToken = await ref.watch(authHasTokenProvider.future);
+  if (!hasToken) return const [];
+  return ref.watch(apiConfigRepositoryProvider).list();
+});
+
 // ---------------------------------------------------------------------------
 // Anonymous quota banner
 // ---------------------------------------------------------------------------
 
 class _AnonymousBanner extends StatelessWidget {
-  const _AnonymousBanner({required this.remaining, required this.l10n});
+  const _AnonymousBanner({
+    required this.remaining,
+    required this.l10n,
+    required this.onDismiss,
+  });
 
   final int remaining;
   final AppLocalizations l10n;
+  final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -453,7 +468,7 @@ class _AnonymousBanner extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.only(left: 12, right: 4, top: 2, bottom: 2),
       decoration: BoxDecoration(
         color: colorScheme.primaryContainer.withValues(alpha: 0.5),
         border: Border(
@@ -477,13 +492,24 @@ class _AnonymousBanner extends StatelessWidget {
             ),
           ),
           TextButton(
-            onPressed: () => context.push(AppConstants.registerPath),
+            onPressed: () => context.push(AppConstants.loginPath),
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               textStyle: theme.textTheme.labelSmall,
             ),
-            child: Text(l10n.chatAnonymousBannerRegister),
+            child: Text(l10n.loginTitle),
+          ),
+          IconButton(
+            onPressed: onDismiss,
+            icon: const Icon(Icons.close_rounded),
+            iconSize: 16,
+            color: colorScheme.onPrimaryContainer.withValues(alpha: 0.6),
+            style: IconButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.all(4),
+              minimumSize: const Size(28, 28),
+            ),
           ),
         ],
       ),
@@ -498,11 +524,15 @@ class _AnonymousBanner extends StatelessWidget {
 class _ModelSelectorBadge extends ConsumerStatefulWidget {
   const _ModelSelectorBadge({
     required this.activeConfig,
+    required this.allConfigs,
     required this.isLoggedIn,
     required this.l10n,
   });
 
   final UserApiConfig? activeConfig;
+  /// All API configs owned by the user. Used to show the key switcher when
+  /// more than one config exists.
+  final List<UserApiConfig> allConfigs;
   final bool isLoggedIn;
   final AppLocalizations l10n;
 
@@ -609,15 +639,14 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
               supportsVision: selectedInfo.supportsVision,
             );
       } else {
-        // Own-key mode: save to user API config
+        // Own-key mode: update the model on this specific config by ID.
+        // This does NOT change the active flag or affect other configs.
         final config = widget.activeConfig!;
         final error = await ref
             .read(apiConfigNotifierProvider.notifier)
-            .save(
-              provider: config.provider,
+            .update(
+              id: config.id,
               model: modelId,
-              baseUrl: config.baseUrl,
-              displayName: config.displayName,
               supportsVision: selectedInfo.supportsVision,
             );
         if (error != null && mounted) {
@@ -660,7 +689,6 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     final canSelect = _models.isNotEmpty && !_isSaving;
 
     final String displayModel;
-
     if (_isOfficialMode) {
       displayModel =
           _localModel ??
@@ -680,6 +708,17 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          if (!_isOfficialMode) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: _providerColor(widget.activeConfig!.provider),
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
           Flexible(
             child: Text(
               displayModel,
@@ -697,21 +736,30 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
               height: 10,
               child: CircularProgressIndicator(strokeWidth: 1.5, color: fg),
             )
-          else if (canSelect)
+          else if (canSelect || !_isOfficialMode)
             Icon(Icons.expand_more_rounded, size: 14, color: fg),
         ],
       ),
     );
 
+    // Own-key mode: unified sheet for switching config and model.
+    if (!_isOfficialMode) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => _showUnifiedSheet(context),
+          child: chip,
+        ),
+      );
+    }
+
+    // Official/platform mode: lightweight popup to pick a model.
     if (!canSelect) {
       return Align(alignment: Alignment.centerLeft, child: chip);
     }
 
-    final currentDisplayModel =
-        _localModel ??
-        (_isOfficialMode
-            ? chatState.officialModel
-            : widget.activeConfig?.model);
+    final currentDisplayModel = _localModel ?? chatState.officialModel;
 
     return Align(
       alignment: Alignment.centerLeft,
@@ -761,6 +809,350 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
       ),
     );
   }
+
+  // ---------------------------------------------------------------------------
+  // Unified config + model bottom sheet
+  // ---------------------------------------------------------------------------
+
+  /// Opens a single bottom sheet that lets the user switch API config (chips)
+  /// and select a model (list) in one step.
+  Future<void> _showUnifiedSheet(BuildContext context) async {
+    final result = await showModalBottomSheet<
+        ({String? configId, String? modelId, bool? supportsVision})>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => _ModelAndConfigSheet(
+        configs: widget.allConfigs,
+        selectedConfigId: widget.activeConfig?.id,
+        selectedModel: _localModel ?? widget.activeConfig?.model,
+        l10n: widget.l10n,
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    final String? newConfigId = result.configId;
+    final String? newModelId = result.modelId;
+    final String? oldConfigId = widget.activeConfig?.id;
+    final configChanged = newConfigId != null && newConfigId != oldConfigId;
+
+    // Switch config first if the user picked a different key.
+    if (configChanged) {
+      setState(() {
+        _models = [];
+        _localModel = newModelId; // optimistic
+      });
+      await ref.read(chatProvider.notifier).selectConfig(newConfigId);
+    }
+
+    if (newModelId == null || !mounted) return;
+
+    final currentModel =
+        configChanged ? null : (_localModel ?? widget.activeConfig?.model);
+    if (newModelId == currentModel) return;
+
+    final targetId = newConfigId ?? oldConfigId;
+    if (targetId == null) return;
+
+    setState(() {
+      _localModel = newModelId;
+      _isSaving = true;
+    });
+    try {
+      final error = await ref
+          .read(apiConfigNotifierProvider.notifier)
+          .update(
+            id: targetId,
+            model: newModelId,
+            supportsVision: result.supportsVision,
+          );
+      if (error != null && mounted) {
+        setState(() => _localModel = null);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(error),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _localModel = null);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(e.toString()),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  static Color _providerColor(String provider) => switch (provider) {
+        'deepseek' => const Color(0xFF4A90E2),
+        'openai' => const Color(0xFF10A37F),
+        'anthropic' => const Color(0xFFD97706),
+        'google' => const Color(0xFF4285F4),
+        _ => const Color(0xFF6B7280),
+      };
+}
+
+/// Unified bottom sheet for selecting API config and model.
+///
+/// Config chips allow switching keys inline; tapping a model closes the sheet
+/// and returns the selection as a named record.
+class _ModelAndConfigSheet extends ConsumerStatefulWidget {
+  const _ModelAndConfigSheet({
+    required this.configs,
+    required this.selectedConfigId,
+    required this.selectedModel,
+    required this.l10n,
+  });
+
+  final List<UserApiConfig> configs;
+  final String? selectedConfigId;
+  final String? selectedModel;
+  final AppLocalizations l10n;
+
+  @override
+  ConsumerState<_ModelAndConfigSheet> createState() =>
+      _ModelAndConfigSheetState();
+}
+
+class _ModelAndConfigSheetState
+    extends ConsumerState<_ModelAndConfigSheet> {
+  late String? _configId;
+  String? _model;
+  List<ModelInfo> _models = [];
+  bool _loadingModels = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _configId = widget.selectedConfigId;
+    _model = widget.selectedModel;
+    _fetchModels();
+  }
+
+  UserApiConfig? get _selectedConfig =>
+      widget.configs.where((c) => c.id == _configId).firstOrNull;
+
+  Future<void> _fetchModels() async {
+    if (!mounted) return;
+    setState(() => _loadingModels = true);
+    try {
+      final config = _selectedConfig;
+      final models = await ref.read(modelListRepositoryProvider).listModels(
+            provider: config?.provider ?? 'platform',
+            baseUrl: config?.baseUrl,
+          );
+      if (mounted) {
+        setState(() {
+          _models = models;
+          _loadingModels = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingModels = false);
+    }
+  }
+
+  void _onConfigTap(String configId) {
+    if (configId == _configId) return;
+    setState(() {
+      _configId = configId;
+      _models = [];
+      _model = null;
+    });
+    _fetchModels();
+  }
+
+  void _onModelTap(ModelInfo m) {
+    Navigator.of(context)
+        .pop<({String? configId, String? modelId, bool? supportsVision})>((
+      configId: _configId,
+      modelId: m.id,
+      supportsVision: m.supportsVision,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hasMultiple = widget.configs.length > 1;
+
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Drag handle
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(top: 10, bottom: 8),
+              decoration: BoxDecoration(
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+
+          // Config chips — shown when the user has multiple API keys
+          if (hasMultiple) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Text(
+                widget.l10n.apiconfigSwitchKey,
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: colorScheme.onSurfaceVariant),
+              ),
+            ),
+            SizedBox(
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: widget.configs.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (_, i) {
+                  final c = widget.configs[i];
+                  final active = c.id == _configId;
+                  final label = c.label?.isNotEmpty == true
+                      ? c.label!
+                      : _providerName(c.provider);
+                  return FilterChip(
+                    selected: active,
+                    label: Text(label),
+                    avatar: CircleAvatar(
+                      radius: 8,
+                      backgroundColor: active
+                          ? colorScheme.onPrimaryContainer
+                          : _providerColor(c.provider),
+                      child: Text(
+                        label[0].toUpperCase(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    showCheckmark: false,
+                    onSelected: (_) => _onConfigTap(c.id),
+                    side: BorderSide.none,
+                    backgroundColor: colorScheme.surfaceContainerHighest,
+                    selectedColor: colorScheme.primaryContainer,
+                    labelStyle: TextStyle(
+                      color: active
+                          ? colorScheme.onPrimaryContainer
+                          : colorScheme.onSurfaceVariant,
+                      fontWeight:
+                          active ? FontWeight.w600 : FontWeight.w400,
+                      fontSize: 12,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 4, vertical: 0),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            Divider(height: 1, color: colorScheme.outlineVariant),
+            const SizedBox(height: 4),
+          ],
+
+          // Model section header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+            child: Text(
+              widget.l10n.apiconfigSelectModel,
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
+          ),
+
+          // Model list
+          if (_loadingModels)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else if (_models.isEmpty)
+            Padding(
+              padding:
+                  const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+              child: Center(
+                child: Text(
+                  '暂无可用模型',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: colorScheme.onSurfaceVariant),
+                ),
+              ),
+            )
+          else
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: _models.length,
+                itemBuilder: (_, i) {
+                  final m = _models[i];
+                  final isSelected = m.id == _model;
+                  return ListTile(
+                    dense: true,
+                    minLeadingWidth: 24,
+                    leading: SizedBox(
+                      width: 20,
+                      child: isSelected
+                          ? Icon(Icons.check_rounded,
+                              size: 16, color: colorScheme.primary)
+                          : null,
+                    ),
+                    title: Text(
+                      m.displayName,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight:
+                            isSelected ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                    onTap: () => _onModelTap(m),
+                  );
+                },
+              ),
+            ),
+
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  static Color _providerColor(String provider) => switch (provider) {
+        'deepseek' => const Color(0xFF4A90E2),
+        'openai' => const Color(0xFF10A37F),
+        'anthropic' => const Color(0xFFD97706),
+        'google' => const Color(0xFF4285F4),
+        _ => const Color(0xFF6B7280),
+      };
+
+  static String _providerName(String provider) => switch (provider) {
+        'deepseek' => 'DeepSeek',
+        'openai' => 'OpenAI',
+        'anthropic' => 'Anthropic',
+        'google' => 'Google',
+        _ => 'Custom',
+      };
 }
 
 // ---------------------------------------------------------------------------
@@ -965,10 +1357,7 @@ class _WelcomeView extends StatelessWidget {
               ),
               textAlign: TextAlign.center,
             ),
-            if (!isLoggedIn) ...[
-              const SizedBox(height: 32),
-              _LoginPromptCard(l10n: l10n),
-            ],
+
           ],
         ),
       ),
@@ -1017,7 +1406,7 @@ class _LoginPromptCard extends StatelessWidget {
 
 enum _UserMessageAction { copy, edit }
 
-enum _AssistantMessageAction { copyPlainText, copyMarkdown, regenerate }
+enum _AssistantMessageAction { copyPlainText, copyPlainTextQuiet, copyMarkdown, regenerate }
 
 class _MessageList extends StatelessWidget {
   const _MessageList({
@@ -1072,11 +1461,28 @@ class _MessageList extends StatelessWidget {
             );
           }
 
+          // Collect each assistant turn's usage up to and including this message
+          // so the detail popup can display a conversation cumulative section.
+          final displayUsage =
+              message.isAssistant && !message.isStreaming ? usage : null;
+          List<UsageInfo>? conversationUsages;
+          if (displayUsage != null) {
+            conversationUsages = [];
+            for (var i = 0; i < index; i++) {
+              final m = messages[i];
+              if (m.isAssistant && !m.isStreaming && m.usage != null) {
+                conversationUsages.add(m.usage!);
+              }
+            }
+            conversationUsages.add(displayUsage);
+          }
+
           return _MessageBubble(
             message: message,
             onUserAction: onUserAction,
             onAssistantAction: onAssistantAction,
-            usage: message.isAssistant && !message.isStreaming ? usage : null,
+            usage: displayUsage,
+            conversationUsages: conversationUsages,
           );
         }
 
@@ -1124,6 +1530,7 @@ class _MessageBubble extends StatelessWidget {
     required this.onUserAction,
     required this.onAssistantAction,
     this.usage,
+    this.conversationUsages,
   });
 
   final ChatMessage message;
@@ -1131,6 +1538,7 @@ class _MessageBubble extends StatelessWidget {
   final Future<void> Function(ChatMessage, _AssistantMessageAction)
   onAssistantAction;
   final UsageInfo? usage;
+  final List<UsageInfo>? conversationUsages;
 
   @override
   Widget build(BuildContext context) {
@@ -1169,6 +1577,7 @@ class _MessageBubble extends StatelessWidget {
                     onAssistantSelected: (action) =>
                         onAssistantAction(message, action),
                     usage: usage,
+                    conversationUsages: conversationUsages,
                   ),
                 ],
               ),
@@ -1275,6 +1684,18 @@ Widget _buildMarkdown(
   return MarkdownBody(
     data: data,
     selectable: !isStreaming,
+    onTapLink: (text, href, title) async {
+      if (href == null || href.isEmpty) return;
+      // Uri.tryParse handles Unicode (Chinese characters) natively in Dart.
+      // Do NOT use Uri.encodeFull here — the markdown parser already
+      // percent-encodes non-ASCII chars, so a second pass would double-encode
+      // (e.g. %E9... → %25E9...) causing Amap to display raw percent sequences.
+      final uri = Uri.tryParse(href);
+      if (uri == null) return;
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    },
     styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
       p: theme.textTheme.bodyMedium?.copyWith(
         color: colorScheme.onSurface,
@@ -1419,11 +1840,13 @@ class _MessageActionButton extends StatefulWidget {
     required this.isStreaming,
     required this.onAssistantSelected,
     this.usage,
+    this.conversationUsages,
   });
 
   final bool isStreaming;
   final ValueChanged<_AssistantMessageAction> onAssistantSelected;
   final UsageInfo? usage;
+  final List<UsageInfo>? conversationUsages;
 
   @override
   State<_MessageActionButton> createState() => _MessageActionButtonState();
@@ -1433,7 +1856,7 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
   bool _copied = false;
 
   Future<void> _quickCopy() async {
-    widget.onAssistantSelected(_AssistantMessageAction.copyPlainText);
+    widget.onAssistantSelected(_AssistantMessageAction.copyPlainTextQuiet);
     setState(() => _copied = true);
     await Future<void>.delayed(const Duration(seconds: 2));
     if (mounted) setState(() => _copied = false);
@@ -1449,13 +1872,35 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
 
     return Row(
       children: [
-        // Token usage badge — left side, tappable for detail
-        if (widget.usage != null) _TokenUsageBadge(usage: widget.usage!),
-        const Spacer(),
-        // Action buttons — right side; copy is rightmost for right-hand reach
+        // Action buttons — left side for better accessibility and standard chat UI
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Quick copy button
+            IconButton(
+              icon: Icon(
+                _copied ? Icons.check_rounded : Icons.copy_rounded,
+                size: 15,
+                color: _copied ? colorScheme.primary : iconColor,
+              ),
+              tooltip: l10n.chatMessageCopyPlainText,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.all(4),
+              constraints: const BoxConstraints(),
+              onPressed: _quickCopy,
+            ),
+            const SizedBox(width: 2),
+            // Regenerate button
+            IconButton(
+              icon: Icon(Icons.refresh_rounded, size: 15, color: iconColor),
+              tooltip: l10n.chatMessageRegenerate,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.all(4),
+              constraints: const BoxConstraints(),
+              onPressed: () =>
+                  widget.onAssistantSelected(_AssistantMessageAction.regenerate),
+            ),
+            const SizedBox(width: 2),
             // More (copy markdown, etc.)
             PopupMenuButton<_AssistantMessageAction>(
               tooltip: l10n.chatMessageActions,
@@ -1476,33 +1921,15 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
                 child: Icon(Icons.more_horiz_rounded, size: 15, color: iconColor),
               ),
             ),
-            const SizedBox(width: 2),
-            // Regenerate button
-            IconButton(
-              icon: Icon(Icons.refresh_rounded, size: 15, color: iconColor),
-              tooltip: l10n.chatMessageRegenerate,
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.all(4),
-              constraints: const BoxConstraints(),
-              onPressed: () =>
-                  widget.onAssistantSelected(_AssistantMessageAction.regenerate),
-            ),
-            const SizedBox(width: 2),
-            // Quick copy button — rightmost for easy right-hand access
-            IconButton(
-              icon: Icon(
-                _copied ? Icons.check_rounded : Icons.copy_rounded,
-                size: 15,
-                color: _copied ? colorScheme.primary : iconColor,
-              ),
-              tooltip: l10n.chatMessageCopyPlainText,
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.all(4),
-              constraints: const BoxConstraints(),
-              onPressed: _quickCopy,
-            ),
           ],
         ),
+        const Spacer(),
+        // Token usage badge — right side
+        if (widget.usage != null)
+          _TokenUsageBadge(
+            usage: widget.usage!,
+            conversationUsages: widget.conversationUsages,
+          ),
       ],
     );
   }
@@ -1511,9 +1938,12 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
 /// Compact token usage indicator — tappable to show a unified detail dialog
 /// covering both token breakdown and context-window usage (with circular ring).
 class _TokenUsageBadge extends StatelessWidget {
-  const _TokenUsageBadge({required this.usage});
+  const _TokenUsageBadge({required this.usage, this.conversationUsages});
 
   final UsageInfo usage;
+  /// All assistant-turn usages up to and including this message (ordered).  
+  /// Used to display a cumulative section when there are 2+ turns.
+  final List<UsageInfo>? conversationUsages;
 
   static String _fmt(int n) {
     if (n >= 1_000_000) {
@@ -1544,6 +1974,19 @@ class _TokenUsageBadge extends StatelessWidget {
         : null;
     final ringColor =
         ratio != null ? _ringColor(ratio, colorScheme) : colorScheme.primary;
+
+    // Cumulative aggregation — only shown when there are 2+ assistant turns.
+    final cUsages = conversationUsages;
+    final bool showCumulative = cUsages != null && cUsages.length > 1;
+    final int cTotalInput = showCumulative
+        ? cUsages!.fold<int>(0, (s, u) => s + u.requestTokens)
+        : 0;
+    final int cTotalOutput = showCumulative
+        ? cUsages!.fold<int>(0, (s, u) => s + u.responseTokens)
+        : 0;
+    final int cTotalAll = showCumulative
+        ? cUsages!.fold<int>(0, (s, u) => s + u.totalTokens)
+        : 0;
 
     showDialog<void>(
       context: context,
@@ -1660,6 +2103,61 @@ class _TokenUsageBadge extends StatelessWidget {
                 ),
               ],
             ),
+            // ── Conversation cumulative ─────────────────────────────────
+            if (showCumulative) ...[             
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Divider(height: 1, color: colorScheme.outlineVariant),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.chatTokenConversationTotal,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    l10n.chatTokenConversationTurns(cUsages!.length),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant
+                          .withValues(alpha: 0.65),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _TokenDetailRow(
+                label: l10n.chatTokenInput,
+                value: _fmt(cTotalInput),
+                rawValue: cTotalInput,
+                icon: Icons.arrow_upward_rounded,
+                color: colorScheme.tertiary,
+              ),
+              const SizedBox(height: 10),
+              _TokenDetailRow(
+                label: l10n.chatTokenOutput,
+                value: _fmt(cTotalOutput),
+                rawValue: cTotalOutput,
+                icon: Icons.arrow_downward_rounded,
+                color: colorScheme.primary,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Divider(height: 1, color: colorScheme.outlineVariant),
+              ),
+              _TokenDetailRow(
+                label: l10n.chatTokenTotal,
+                value: _fmt(cTotalAll),
+                rawValue: cTotalAll,
+                icon: Icons.summarize_rounded,
+                color: colorScheme.secondary,
+                bold: true,
+              ),
+            ],
           ],
         ),
       ),
@@ -1691,9 +2189,6 @@ class _TokenUsageBadge extends StatelessWidget {
                 fontSize: 10,
                 color: tappableColor,
                 letterSpacing: 0.2,
-                decoration: TextDecoration.underline,
-                decorationStyle: TextDecorationStyle.dotted,
-                decorationColor: tappableColor,
               ),
             ),
             if (ringColor != null) ...[
@@ -2016,7 +2511,7 @@ class _TypingIndicatorState extends State<_TypingIndicator>
 // Input bar
 // ---------------------------------------------------------------------------
 
-class _InputBar extends StatelessWidget {
+class _InputBar extends StatefulWidget {
   const _InputBar({
     required this.controller,
     required this.focusNode,
@@ -2048,18 +2543,53 @@ class _InputBar extends StatelessWidget {
   final ValueChanged<ChatAttachment> onRemoveAttachment;
 
   @override
+  State<_InputBar> createState() => _InputBarState();
+}
+
+class _InputBarState extends State<_InputBar> {
+  final _textScrollCtrl = ScrollController();
+  bool _showTopFade = false;
+  bool _showBottomFade = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _textScrollCtrl.addListener(_onTextScroll);
+  }
+
+  void _onTextScroll() {
+    if (!_textScrollCtrl.hasClients) return;
+    final offset = _textScrollCtrl.offset;
+    final maxExtent = _textScrollCtrl.position.maxScrollExtent;
+    final newTop = offset > 4.0;
+    final newBottom = maxExtent - offset > 4.0;
+    if (newTop != _showTopFade || newBottom != _showBottomFade) {
+      setState(() {
+        _showTopFade = newTop;
+        _showBottomFade = newBottom;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _textScrollCtrl.removeListener(_onTextScroll);
+    _textScrollCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return SafeArea(
       top: false,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        color: colorScheme.surface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (isEditing)
+            if (widget.isEditing)
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 8),
@@ -2081,90 +2611,121 @@ class _InputBar extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        l10n.chatMessageEditing,
+                        widget.l10n.chatMessageEditing,
                         style: Theme.of(context).textTheme.labelMedium
                             ?.copyWith(color: colorScheme.onPrimaryContainer),
                       ),
                     ),
                     TextButton(
-                      onPressed: onCancelEdit,
-                      child: Text(l10n.chatMessageEditCancel),
+                      onPressed: widget.onCancelEdit,
+                      child: Text(widget.l10n.chatMessageEditCancel),
                     ),
                   ],
                 ),
               ),
             // Attachment preview strip
-            if (pendingAttachments.isNotEmpty) ...[
+            if (widget.pendingAttachments.isNotEmpty) ...[
               _AttachmentPreviewStrip(
-                attachments: pendingAttachments,
-                onRemove: onRemoveAttachment,
+                attachments: widget.pendingAttachments,
+                onRemove: widget.onRemoveAttachment,
               ),
               const SizedBox(height: 8),
             ],
-            Container(
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(24),
+            // Floating input pill
+            Material(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+                side: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  width: 1,
+                ),
               ),
-              padding: const EdgeInsets.only(
-                left: 4,
-                right: 4,
-                top: 4,
-                bottom: 4,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              clipBehavior: Clip.antiAlias,
+              color: colorScheme.surfaceContainerHighest,
+              child: Stack(
+                alignment: Alignment.bottomCenter,
                 children: [
-                  if (canAttach)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: IconButton(
-                        icon: const Icon(Icons.attach_file_rounded),
-                        onPressed: isDisabled || isSending
-                            ? null
-                            : onPickAttachments,
-                        iconSize: 22,
-                        tooltip: l10n.attachmentPickerTitle,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    )
-                  else
-                    const SizedBox(width: 12),
-                  Expanded(
+                  // TextField natively takes the full width and handles scrolling
+                  ShaderMask(
+                    shaderCallback: (bounds) => LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        _showTopFade
+                            ? Colors.transparent
+                            : Colors.black,
+                        Colors.black,
+                        Colors.black,
+                        _showBottomFade
+                            ? Colors.transparent
+                            : Colors.black,
+                      ],
+                      stops: const [0.0, 0.12, 0.88, 1.0],
+                    ).createShader(bounds),
+                    blendMode: BlendMode.dstIn,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 120),
+                      constraints: const BoxConstraints(minHeight: 44, maxHeight: 120),
                       child: TextField(
-                        controller: controller,
-                        focusNode: focusNode,
+                        controller: widget.controller,
+                        focusNode: widget.focusNode,
+                        scrollController: _textScrollCtrl,
                         maxLines: null,
                         keyboardType: TextInputType.multiline,
                         textInputAction: TextInputAction.newline,
-                        enabled: !isDisabled,
+                        enabled: !widget.isDisabled,
                         decoration: InputDecoration(
-                          hintText: l10n.chatInputHint,
+                          hintText: widget.l10n.chatInputHint,
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
                           contentPadding: EdgeInsets.only(
-                            left: canAttach ? 0 : 4,
-                            right: 8,
+                            left: widget.canAttach ? 48 : 16,
+                            right: 48,
                             top: 12,
                             bottom: 12,
                           ),
                           isDense: true,
                         ),
-                        onSubmitted: isSending || isDisabled
+                        onSubmitted: widget.isSending || widget.isDisabled
                             ? null
-                            : (_) => onSend(),
+                            : (_) => widget.onSend(),
                       ),
                     ),
                   ),
-                  _SendButton(
-                    isSending: isSending,
-                    isDisabled: isDisabled,
-                    onSend: onSend,
-                    onStop: onStop,
-                    colorScheme: colorScheme,
+                  // Floating left button inside the pill
+                  if (widget.canAttach)
+                    Positioned(
+                      left: 4,
+                      bottom: 4,
+                      child: IconButton(
+                        icon: const Icon(Icons.attach_file_rounded),
+                        onPressed: widget.isDisabled || widget.isSending
+                            ? null
+                            : widget.onPickAttachments,
+                        iconSize: 22,
+                        tooltip: widget.l10n.attachmentPickerTitle,
+                        color: widget.isDisabled || widget.isSending
+                            ? colorScheme.onSurface.withValues(alpha: 0.38)
+                            : colorScheme.onSurfaceVariant,
+                        style: IconButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          padding: const EdgeInsets.all(8),
+                          minimumSize: const Size(36, 36),
+                        ),
+                      ),
+                    ),
+                  // Floating right button inside the pill
+                  Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: _SendButton(
+                      isSending: widget.isSending,
+                      isDisabled: widget.isDisabled,
+                      onSend: widget.onSend,
+                      onStop: widget.onStop,
+                      colorScheme: colorScheme,
+                    ),
                   ),
                 ],
               ),
@@ -2613,44 +3174,33 @@ class _SendButton extends StatelessWidget {
   Widget build(BuildContext context) {
     if (isDisabled && !isSending) {
       return Container(
-        width: 44,
-        height: 44,
-        decoration: const BoxDecoration(
-          color: Colors.transparent,
-          shape: BoxShape.circle,
-        ),
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
+        color: Colors.transparent,
         child: Icon(
           Icons.arrow_upward_rounded,
           color: colorScheme.onSurface.withValues(alpha: 0.38),
+          size: 20,
         ),
       );
     }
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: isSending ? colorScheme.errorContainer : colorScheme.primary,
-        shape: BoxShape.circle,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: isSending ? onStop : onSend,
-          child: Center(
-            child: isSending
-                ? Icon(
-                    Icons.stop_rounded,
-                    color: colorScheme.onErrorContainer,
-                    size: 24,
-                  )
-                : Icon(
-                    Icons.arrow_upward_rounded,
-                    color: colorScheme.onPrimary,
-                    size: 20,
-                  ),
+    return Material(
+      color: isSending ? colorScheme.errorContainer : colorScheme.primary,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: isSending ? onStop : onSend,
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Icon(
+            isSending ? Icons.stop_rounded : Icons.arrow_upward_rounded,
+            color: isSending
+                ? colorScheme.onErrorContainer
+                : colorScheme.onPrimary,
+            size: 20,
           ),
         ),
       ),

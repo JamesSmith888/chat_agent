@@ -393,6 +393,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsCheckUpdateError => 'Check failed, please retry';
 
   @override
+  String get settingsUpdateNow => 'Update Now';
+
+  @override
+  String settingsUpdateDownloading(int progress) {
+    return 'Downloading... $progress%';
+  }
+
+  @override
+  String get settingsUpdateReadyToInstall => 'Download complete';
+
+  @override
+  String get settingsUpdateInstallNow => 'Install Now';
+
+  @override
+  String get settingsUpdateInstallLater => 'Install Later';
+
+  @override
+  String get settingsUpdateCancelDownload => 'Cancel Download';
+
+  @override
   String get skillsSettingsTitle => 'Agent Skills';
 
   @override
@@ -520,7 +540,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apiconfigModelRequired => 'Please select a model';
 
   @override
-  String get apiconfigSave => 'Save & activate';
+  String get apiconfigSave => 'Save';
+
+  @override
+  String get apiconfigLabel => 'Label (optional)';
+
+  @override
+  String get apiconfigLabelHint => 'A name to distinguish this config';
+
+  @override
+  String get apiconfigSwitchKey => 'Switch Key';
 
   @override
   String get apiconfigActive => 'Active';
@@ -870,6 +899,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatContextWindowUnknown => 'Unknown model limit';
 
   @override
+  String get chatTokenConversationTotal => 'Conversation Total';
+
+  @override
+  String chatTokenConversationTurns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count turns',
+      one: '$count turn',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get settingsChangePassword => 'Change password';
 
   @override
@@ -908,4 +951,113 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get changePasswordMismatch => 'Passwords do not match';
+
+  @override
+  String get retryButton => 'Retry';
+
+  @override
+  String get marketplaceTitle => 'Marketplace';
+
+  @override
+  String get marketplaceAll => 'All';
+
+  @override
+  String get marketplaceSkill => 'Skills';
+
+  @override
+  String get marketplaceSearch => 'Search extensions...';
+
+  @override
+  String get marketplaceCategories => 'Categories';
+
+  @override
+  String get marketplaceSortPopular => 'Most Popular';
+
+  @override
+  String get marketplaceSortNewest => 'Newest';
+
+  @override
+  String get marketplaceSortRating => 'Top Rated';
+
+  @override
+  String marketplaceTotal(int count) {
+    return '$count items';
+  }
+
+  @override
+  String get marketplaceInstall => 'Install';
+
+  @override
+  String get marketplaceInstalled => 'Installed';
+
+  @override
+  String get marketplaceUninstall => 'Remove';
+
+  @override
+  String get marketplaceInstallSuccess => 'Installed successfully';
+
+  @override
+  String get marketplaceManageSkills => 'Manage skills';
+
+  @override
+  String get marketplaceUninstallSuccess => 'Removed';
+
+  @override
+  String get marketplaceInstallFailed => 'Installation failed';
+
+  @override
+  String get marketplaceRating => 'Ratings';
+
+  @override
+  String get marketplaceRateThis => 'Rate this extension';
+
+  @override
+  String get marketplaceYourRating => 'Your rating';
+
+  @override
+  String get marketplaceFeatured => 'Featured';
+
+  @override
+  String get marketplaceExplore => 'All Extensions';
+
+  @override
+  String get marketplaceDescription => 'About';
+
+  @override
+  String get marketplaceServerUrl => 'Server URL';
+
+  @override
+  String get marketplaceRequiresAuth =>
+      'Requires user authorization before use';
+
+  @override
+  String get marketplaceTags => 'Tags';
+
+  @override
+  String get marketplaceAuthor => 'Author';
+
+  @override
+  String get marketplaceNoItems => 'No items found';
+
+  @override
+  String get marketplaceEndOfList => 'You\'ve reached the end';
+
+  @override
+  String get marketplaceBrowseMarket => 'Browse Marketplace';
+
+  @override
+  String get marketplaceRegistriesTitle => 'Third-Party Registries';
+
+  @override
+  String get marketplaceRegistriesSubtitle =>
+      'Community-maintained MCP and Skills registries where you can discover more great extensions.';
+
+  @override
+  String get marketplaceOpenInBrowser => 'Open in Browser';
+
+  @override
+  String get marketplaceOpenFailed => 'Cannot open link';
+
+  @override
+  String get marketplaceRegistryTypeBoth => 'MCP & Skills';
 }

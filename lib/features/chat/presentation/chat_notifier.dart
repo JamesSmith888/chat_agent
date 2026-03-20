@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -60,6 +63,7 @@ class ChatState {
     this.lastRequestTokens,
     this.pendingInterrupt,
     this.isResuming = false,
+    this.selectedConfigId,
   });
 
   /// All persisted conversations (sorted newest first).
@@ -109,6 +113,12 @@ class ChatState {
   /// True while a resume request SSE stream is active.
   final bool isResuming;
 
+  /// The API config UUID to use for this conversation.
+  /// When set, overrides the user's globally active config for the duration of
+  /// this conversation (passed as ``config_id`` in the chat request so Python
+  /// fetches that specific key instead of the active one).
+  final String? selectedConfigId;
+
   /// True when the input bar should be blocked (generating or awaiting interrupt).
   bool get isInputBlocked => isSending || isResuming || pendingInterrupt != null;
 
@@ -140,6 +150,8 @@ class ChatState {
     InterruptData? pendingInterrupt,
     bool clearInterrupt = false,
     bool? isResuming,
+    String? selectedConfigId,
+    bool clearSelectedConfigId = false,
   }) {
     return ChatState(
       conversations: conversations ?? this.conversations,
@@ -159,16 +171,25 @@ class ChatState {
       lastRequestTokens: clearLastUsage ? null : lastRequestTokens ?? this.lastRequestTokens,
       pendingInterrupt: clearInterrupt ? null : pendingInterrupt ?? this.pendingInterrupt,
       isResuming: isResuming ?? this.isResuming,
+      selectedConfigId: clearSelectedConfigId ? null : selectedConfigId ?? this.selectedConfigId,
     );
   }
 }
 
-class ChatNotifier extends Notifier<ChatState> {
+class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   CancelToken? _cancelToken;
+
+  /// Set to true when app is backgrounded during an active stream.
+  /// Used to suppress spurious network errors caused by Android killing the
+  /// connection when the app goes to background.
+  bool _cancelledByBackground = false;
+
   static const _uuid = Uuid();
 
   @override
   ChatState build() {
+    WidgetsBinding.instance.addObserver(this);
+    ref.onDispose(() => WidgetsBinding.instance.removeObserver(this));
     // Load persisted conversations on startup
     final conversations = ref.read(conversationRepositoryProvider).loadAll();
     // Load anonymous quota from server asynchronously
@@ -199,6 +220,32 @@ class ChatNotifier extends Notifier<ChatState> {
   }
 
   // ---------------------------------------------------------------------------
+  // App lifecycle
+  // ---------------------------------------------------------------------------
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState appState) {
+    if (appState == AppLifecycleState.paused) {
+      _onAppBackgrounded();
+    } else if (appState == AppLifecycleState.resumed) {
+      _cancelledByBackground = false;
+    }
+  }
+
+  /// Proactively cancels any active SSE stream when the app goes to background.
+  /// Android will kill long-lived network connections shortly after the app is
+  /// paused; by cancelling first we get a clean CancelToken exception instead
+  /// of a raw socket error, which lets us save partial content without showing
+  /// an error to the user.
+  void _onAppBackgrounded() {
+    if (_cancelToken != null && !_cancelToken!.isCancelled) {
+      debugPrint('[ChatNotifier] App backgrounded — cancelling active stream gracefully');
+      _cancelledByBackground = true;
+      _cancelToken!.cancel('app_backgrounded');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Official model selection
   // ---------------------------------------------------------------------------
 
@@ -212,6 +259,29 @@ class ChatNotifier extends Notifier<ChatState> {
       officialModel: modelId,
       officialModelSupportsVision: supportsVision,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Config selection (per-conversation key override)
+  // ---------------------------------------------------------------------------
+
+  /// Select a specific API config for the current conversation.
+  /// Pass null to clear the override and use the globally active config.
+  /// The selection is persisted to SharedPreferences keyed by conversation ID.
+  Future<void> selectConfig(String? configId) async {
+    final convId = state.activeConversationId;
+    if (convId != null) {
+      final prefs = ref.read(sharedPreferencesProvider);
+      final key = 'conv_${convId}_configId';
+      if (configId != null) {
+        await prefs.setString(key, configId);
+      } else {
+        await prefs.remove(key);
+      }
+    }
+    state = configId != null
+        ? state.copyWith(selectedConfigId: configId)
+        : state.copyWith(clearSelectedConfigId: true);
   }
 
   // ---------------------------------------------------------------------------
@@ -353,6 +423,7 @@ class ChatNotifier extends Notifier<ChatState> {
       history: history,
       messageId: assistantId,
       attachments: attachments,
+      configId: state.selectedConfigId,
     );
   }
 
@@ -427,6 +498,7 @@ class ChatNotifier extends Notifier<ChatState> {
     required List<Map<String, String>> history,
     required String messageId,
     List<ChatAttachment> attachments = const [],
+    String? configId,
   }) async {
     String accumulated = '';
     _cancelToken = CancelToken();
@@ -448,6 +520,7 @@ class ChatNotifier extends Notifier<ChatState> {
         model: state.officialModel,
         systemPrompt: systemPrompt.isNotEmpty ? systemPrompt : null,
         cancelToken: _cancelToken,
+        configId: configId,
       );
       await for (final event in stream) {
         switch (event) {
@@ -460,6 +533,11 @@ class ChatNotifier extends Notifier<ChatState> {
             }
 
           case ToolCallEvent(:final toolCallId, :final toolName, :final args):
+            // Intercept client-side tool calls (prefix: client__) and
+            // execute the matching native action without blocking the stream.
+            if (toolName.startsWith('client__')) {
+              _handleClientTool(toolName, args);
+            }
             _addToolCall(messageId, ToolCallItem(
               toolCallId: toolCallId,
               toolName: toolName,
@@ -523,8 +601,10 @@ class ChatNotifier extends Notifier<ChatState> {
       _updateAssistantMessage(messageId, accumulated, isStreaming: false, usage: pendingUsage);
       await _persistCurrentConversation();
     } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) {
-        debugPrint('[ChatNotifier] Request was cancelled by user');
+      if (CancelToken.isCancel(e) || _cancelledByBackground) {
+        // Stream was cancelled cleanly (user or app backgrounded) — save
+        // whatever partial content was received without showing an error.
+        debugPrint('[ChatNotifier] Stream interrupted (cancelled or app backgrounded)');
       } else {
         debugPrint('[ChatNotifier] Stream error: $e');
         state = state.copyWith(error: e.message ?? 'Network error');
@@ -532,12 +612,17 @@ class ChatNotifier extends Notifier<ChatState> {
       _updateAssistantMessage(messageId, accumulated, isStreaming: false);
       await _persistCurrentConversation();
     } catch (e) {
-      debugPrint('[ChatNotifier] Stream error: $e');
+      if (_cancelledByBackground) {
+        debugPrint('[ChatNotifier] Stream error suppressed (app backgrounded): $e');
+      } else {
+        debugPrint('[ChatNotifier] Stream error: $e');
+        state = state.copyWith(error: e.toString());
+      }
       _updateAssistantMessage(messageId, accumulated, isStreaming: false);
-      state = state.copyWith(error: e.toString());
       await _persistCurrentConversation();
     } finally {
       _cancelToken = null;
+      _cancelledByBackground = false;
       state = state.copyWith(isSending: false);
     }
   }
@@ -595,6 +680,9 @@ class ChatNotifier extends Notifier<ChatState> {
             }
 
           case ToolCallEvent(:final toolCallId, :final toolName, :final args):
+            if (toolName.startsWith('client__')) {
+              _handleClientTool(toolName, args);
+            }
             _addToolCall(assistantId, ToolCallItem(
               toolCallId: toolCallId,
               toolName: toolName,
@@ -651,8 +739,8 @@ class ChatNotifier extends Notifier<ChatState> {
       _updateAssistantMessage(assistantId, accumulated, isStreaming: false, usage: pendingUsage);
       await _persistCurrentConversation();
     } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) {
-        debugPrint('[ChatNotifier] Resume cancelled by user');
+      if (CancelToken.isCancel(e) || _cancelledByBackground) {
+        debugPrint('[ChatNotifier] Resume interrupted (cancelled or app backgrounded)');
       } else {
         state = state.copyWith(error: e.message ?? 'Network error');
       }
@@ -660,10 +748,13 @@ class ChatNotifier extends Notifier<ChatState> {
       await _persistCurrentConversation();
     } catch (e) {
       _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
-      state = state.copyWith(error: e.toString());
+      if (!_cancelledByBackground) {
+        state = state.copyWith(error: e.toString());
+      }
       await _persistCurrentConversation();
     } finally {
       _cancelToken = null;
+      _cancelledByBackground = false;
       state = state.copyWith(isResuming: false);
     }
   }
@@ -773,6 +864,75 @@ class ChatNotifier extends Notifier<ChatState> {
 
   void clearWarning() {
     state = state.copyWith(clearWarning: true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Client-side tool execution
+  //
+  // Tools whose names begin with "client__" are handled natively on the device.
+  // The Python backend dispatches the tool_call SSE event as normal (so the
+  // tool-call card is rendered in the UI), but the mobile client simultaneously
+  // performs the matching native action — no user tap required.
+  // ---------------------------------------------------------------------------
+
+  /// Dispatches a client-side tool to the appropriate native handler.
+  /// Called fire-and-forget from the SSE stream loop; errors are swallowed.
+  void _handleClientTool(String toolName, String args) {
+    try {
+      final decoded = jsonDecode(args) as Map<String, dynamic>;
+      if (toolName == 'client__launch_navigation') {
+        final destination = (decoded['destination'] as String?) ?? '';
+        final mode = (decoded['mode'] as String?) ?? 'driving';
+        _launchAmapNavigation(destination, mode);
+      }
+    } catch (e) {
+      debugPrint('[ClientTool] Failed to handle $toolName: $e');
+    }
+  }
+
+  /// Opens Amap (高德地图) with the given destination and travel mode.
+  /// Silently skips if Amap is not installed; the tool-result card still
+  /// shows the deep links as a manual fallback.
+  Future<void> _launchAmapNavigation(String destination, String mode) async {
+    if (destination.isEmpty) return;
+
+    final modeCodes = {'driving': 0, 'transit': 1, 'walking': 2, 'cycling': 3};
+    final t = modeCodes[mode] ?? 0;
+    const source = 'AIChatAgent';
+
+    // Uri() with queryParameters handles encoding of Chinese characters.
+    final uri = Platform.isIOS
+        ? Uri(
+            scheme: 'iosamap',
+            host: 'path',
+            queryParameters: {
+              'sourceApplication': source,
+              'dname': destination,
+              'dev': '0',
+              't': '$t',
+            },
+          )
+        : Uri(
+            scheme: 'androidamap',
+            host: 'route',
+            queryParameters: {
+              'sourceApplication': source,
+              'dname': destination,
+              'dev': '0',
+              't': '$t',
+            },
+          );
+
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+        debugPrint('[ClientTool] Amap launched for destination: $destination');
+      } else {
+        debugPrint('[ClientTool] Amap not installed, skipping auto-launch');
+      }
+    } catch (e) {
+      debugPrint('[ClientTool] Amap launch failed: $e');
+    }
   }
 
   /// Encodes [ChatAttachment]s with bytes into transport dicts.

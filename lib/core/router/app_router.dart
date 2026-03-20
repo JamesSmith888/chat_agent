@@ -15,6 +15,10 @@ import '../../../features/apiconfig/presentation/pages/apiconfig_settings_page.d
 import '../../../features/memory/presentation/pages/memory_page.dart';
 import '../../../features/settings/presentation/pages/settings_page.dart';
 import '../../../features/settings/presentation/pages/system_prompt_page.dart';
+import '../../../features/marketplace/domain/marketplace_item.dart';
+import '../../../features/marketplace/presentation/pages/marketplace_page.dart';
+import '../../../features/marketplace/presentation/pages/marketplace_detail_page.dart';
+import '../../../features/marketplace/presentation/pages/third_party_registries_page.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -94,6 +98,24 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppConstants.systemPromptSettingsPath,
         builder: (context, state) => const SystemPromptPage(),
+      ),
+      GoRoute(
+        path: AppConstants.marketplacePath,
+        builder: (context, state) {
+          final type = state.extra as String?;
+          return MarketplacePage(initialType: type);
+        },
+      ),
+      GoRoute(
+        path: AppConstants.marketplaceDetailPath,
+        builder: (context, state) {
+          final summary = state.extra! as MarketplaceItemSummary;
+          return MarketplaceDetailPage(summary: summary);
+        },
+      ),
+      GoRoute(
+        path: AppConstants.marketplaceRegistriesPath,
+        builder: (context, state) => const ThirdPartyRegistriesPage(),
       ),
       GoRoute(
         path: AppConstants.privacyPolicyPath,

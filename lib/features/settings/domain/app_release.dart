@@ -6,6 +6,7 @@ class AppRelease {
     required this.releaseNotes,
     required this.releaseUrl,
     required this.preRelease,
+    this.apkDownloadUrl,
   });
 
   /// Version tag, e.g. "v1.2.0".
@@ -22,4 +23,8 @@ class AppRelease {
 
   /// Whether this is a pre-release build.
   final bool preRelease;
+
+  /// Direct download URL for the APK asset (Android only).
+  /// Null when no .apk file is attached to the release.
+  final String? apkDownloadUrl;
 }

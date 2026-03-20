@@ -387,6 +387,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsCheckUpdateError => '检查失败，请重试';
 
   @override
+  String get settingsUpdateNow => '立即更新';
+
+  @override
+  String settingsUpdateDownloading(int progress) {
+    return '正在下载... $progress%';
+  }
+
+  @override
+  String get settingsUpdateReadyToInstall => '下载完成，可以安装';
+
+  @override
+  String get settingsUpdateInstallNow => '立即安装';
+
+  @override
+  String get settingsUpdateInstallLater => '稍后安装';
+
+  @override
+  String get settingsUpdateCancelDownload => '取消下载';
+
+  @override
   String get skillsSettingsTitle => 'Agent 技能管理';
 
   @override
@@ -507,7 +527,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apiconfigModelRequired => '请选择模型';
 
   @override
-  String get apiconfigSave => '保存并激活';
+  String get apiconfigSave => '保存';
+
+  @override
+  String get apiconfigLabel => '备注名称';
+
+  @override
+  String get apiconfigLabelHint => '可选，便于区分该配置';
+
+  @override
+  String get apiconfigSwitchKey => '切换 Key';
 
   @override
   String get apiconfigActive => '使用中';
@@ -849,6 +878,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatContextWindowUnknown => '未知模型上限';
 
   @override
+  String get chatTokenConversationTotal => '对话累计';
+
+  @override
+  String chatTokenConversationTurns(int count) {
+    return '$count轮';
+  }
+
+  @override
   String get settingsChangePassword => '修改密码';
 
   @override
@@ -883,4 +920,112 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get changePasswordMismatch => '两次输入的密码不一致';
+
+  @override
+  String get retryButton => '重试';
+
+  @override
+  String get marketplaceTitle => '扩展市场';
+
+  @override
+  String get marketplaceAll => '全部';
+
+  @override
+  String get marketplaceSkill => 'Skills';
+
+  @override
+  String get marketplaceSearch => '搜索扩展...';
+
+  @override
+  String get marketplaceCategories => '分类';
+
+  @override
+  String get marketplaceSortPopular => '最热门';
+
+  @override
+  String get marketplaceSortNewest => '最新';
+
+  @override
+  String get marketplaceSortRating => '评分最高';
+
+  @override
+  String marketplaceTotal(int count) {
+    return '共 $count 个';
+  }
+
+  @override
+  String get marketplaceInstall => '安装';
+
+  @override
+  String get marketplaceInstalled => '已安装';
+
+  @override
+  String get marketplaceUninstall => '移除';
+
+  @override
+  String get marketplaceInstallSuccess => '安装成功';
+
+  @override
+  String get marketplaceManageSkills => '管理技能';
+
+  @override
+  String get marketplaceUninstallSuccess => '已移除';
+
+  @override
+  String get marketplaceInstallFailed => '安装失败';
+
+  @override
+  String get marketplaceRating => '用户评分';
+
+  @override
+  String get marketplaceRateThis => '为这个扩展评分';
+
+  @override
+  String get marketplaceYourRating => '您的评分';
+
+  @override
+  String get marketplaceFeatured => '精选推荐';
+
+  @override
+  String get marketplaceExplore => '全部扩展';
+
+  @override
+  String get marketplaceDescription => '简介';
+
+  @override
+  String get marketplaceServerUrl => '服务器 URL';
+
+  @override
+  String get marketplaceRequiresAuth => '需要用户授权后方可使用';
+
+  @override
+  String get marketplaceTags => '标签';
+
+  @override
+  String get marketplaceAuthor => '作者';
+
+  @override
+  String get marketplaceNoItems => '暂无内容';
+
+  @override
+  String get marketplaceEndOfList => '已加载全部';
+
+  @override
+  String get marketplaceBrowseMarket => '浏览市场';
+
+  @override
+  String get marketplaceRegistriesTitle => '第三方市场';
+
+  @override
+  String get marketplaceRegistriesSubtitle =>
+      '以下是社区维护的 MCP 与 Skills 第三方扩展市场，您可以在其中发现更多优质扩展。';
+
+  @override
+  String get marketplaceOpenInBrowser => '在浏览器中打开';
+
+  @override
+  String get marketplaceOpenFailed => '无法打开链接';
+
+  @override
+  String get marketplaceRegistryTypeBoth => 'MCP & Skills';
 }

@@ -24,6 +24,11 @@ class AppConstants {
   /// Memory management page path.
   static const String memorySettingsPath = '/memory-settings';
 
+  // ── Marketplace routes ───────────────────────────────────────────────────
+  static const String marketplacePath = '/marketplace';
+  static const String marketplaceDetailPath = '/marketplace/detail';
+  static const String marketplaceRegistriesPath = '/marketplace/registries';
+
   /// First-launch onboarding (age gate + AI disclosure).
   static const String onboardingPath = '/onboarding';
 

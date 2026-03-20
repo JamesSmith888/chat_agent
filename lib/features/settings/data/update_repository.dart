@@ -118,7 +118,24 @@ class UpdateRepository {
       releaseNotes: latest['body'] as String? ?? '',
       releaseUrl: urlOf(latest),
       preRelease: false,
+      apkDownloadUrl: _findApkUrl(latest),
     );
+  }
+
+  /// Extracts the direct download URL for the first .apk asset in a release,
+  /// or returns null if no APK asset is attached.
+  String? _findApkUrl(Map<String, dynamic> release) {
+    final assets = release['assets'];
+    if (assets is! List) return null;
+    for (final asset in assets) {
+      if (asset is! Map<String, dynamic>) continue;
+      final name = asset['name'] as String? ?? '';
+      if (name.toLowerCase().endsWith('.apk')) {
+        final url = asset['browser_download_url'] as String?;
+        if (url != null && url.isNotEmpty) return url;
+      }
+    }
+    return null;
   }
 
   /// Compares two version strings semantically (e.g. "v1.2.3" vs "1.2.0").
