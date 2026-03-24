@@ -59,6 +59,7 @@
   "chatMessageEditing": "Editing message",
   "chatMessageEditCancel": "Cancel editing",
   "chatMessageRegenerate": "Regenerate",
+  "chatResumePlan": "Resume",
   "chatToolCallLabel": "Tool call: {toolName}",
   "@chatToolCallLabel": {
     "placeholders": {
@@ -448,6 +449,7 @@
   },
   "marketplaceInstall": "Install",
   "marketplaceInstalled": "Installed",
+  "marketplaceBuiltin": "Built-in",
   "marketplaceUninstall": "Remove",
   "marketplaceInstallSuccess": "Installed successfully",
   "marketplaceManageSkills": "Manage skills",

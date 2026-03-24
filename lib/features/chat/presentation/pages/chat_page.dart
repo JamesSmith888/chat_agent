@@ -42,6 +42,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   final List<ChatAttachment> _pendingAttachments = [];
   bool _bannerDismissed = false;
 
+  /// ID of the assistant message whose plan bar the user has dismissed.
+  /// Reset whenever the active conversation changes so the bar shows again
+  /// for new conversations.
+  String? _dismissedPlanMessageId;
+  String? _lastSeenConversationId;
+
   @override
   void dispose() {
     _inputController.dispose();
@@ -264,6 +270,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
     final isDisabled =
         !hasToken.isLoading && !isLoggedIn && chatState.isAnonymousLimitReached;
+    final canResumePlan = ref.read(chatProvider.notifier).hasResumablePlan;
 
     // Block input while sending, resuming, or awaiting interrupt response
     final isInputBlocked = chatState.isInputBlocked || isDisabled;
@@ -273,6 +280,28 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         (effectiveConfig != null
             ? (effectiveConfig.supportsVision)
             : chatState.officialModelSupportsVision);
+
+    // Compute active plan steps for the sticky bar above the input.
+    // Show for the last assistant message that has plan steps, as long as the
+    // user hasn't explicitly dismissed it via the × button.
+    // Persists after streaming ends so the user can review; disappears only
+    // on explicit dismiss or conversation switch.
+    if (chatState.activeConversationId != _lastSeenConversationId) {
+      _dismissedPlanMessageId = null;
+      _lastSeenConversationId = chatState.activeConversationId;
+    }
+    String? activePlanMessageId;
+    List<PlanStep>? activePlanSteps;
+    for (int i = chatState.messages.length - 1; i >= 0; i--) {
+      final m = chatState.messages[i];
+      if (m.isAssistant && m.planSteps.isNotEmpty) {
+        if (m.id != _dismissedPlanMessageId) {
+          activePlanMessageId = m.id;
+          activePlanSteps = m.planSteps;
+        }
+        break;
+      }
+    }
 
     return Scaffold(
       key: _scaffoldKey,
@@ -323,6 +352,23 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           pendingInterrupt: chatState.pendingInterrupt,
                           isResuming: chatState.isResuming,
                         ),
+                ),
+                // Sticky plan execution bar — floats just above the input.
+                // Visible regardless of scroll position; persists until the
+                // user taps × to dismiss it.
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  child: activePlanSteps != null
+                      ? _StickyPlanBar(
+                          l10n: l10n,
+                          steps: activePlanSteps,
+                          showResumeAction: canResumePlan,
+                          onResume: () => ref.read(chatProvider.notifier).resumePendingPlan(),
+                          onDismiss: () => setState(
+                              () => _dismissedPlanMessageId = activePlanMessageId),
+                        )
+                      : const SizedBox.shrink(),
                 ),
                 _InputBar(
                   controller: _inputController,
@@ -1565,6 +1611,15 @@ class _MessageBubble extends StatelessWidget {
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Inline plan panel shown only for completed messages.
+                  // While streaming, the sticky bar above the input provides
+                  // visibility; we show the inline panel once streaming ends
+                  // so the user can scroll back and review the full plan.
+                  if (message.planSteps.isNotEmpty && !message.isStreaming)
+                    _PlanProgressPanel(
+                      steps: message.planSteps,
+                      isStreaming: false,
+                    ),
                   ..._buildInterleavedContent(
                     context,
                     message,
@@ -1573,6 +1628,8 @@ class _MessageBubble extends StatelessWidget {
                   ),
                   if (message.citations.isNotEmpty)
                     _CitationsPanel(citations: message.citations),
+                  if (message.activatedSkills.isNotEmpty)
+                    _ActivatedSkillsRow(skills: message.activatedSkills),
                   const SizedBox(height: 4),
                   _MessageActionButton(
                     isStreaming: message.isStreaming,
@@ -1742,6 +1799,475 @@ Widget _buildMarkdown(
       tableBorder: TableBorder.all(color: colorScheme.outlineVariant, width: 1),
     ),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Sticky plan execution bar
+//
+// Floats just above the chat input while the agent is executing a multi-step
+// plan.  Unlike the inline _PlanProgressPanel (which is embedded at the top
+// of the message and scrolls away), this widget stays fixed at the bottom of
+// the screen so the user always sees real-time step progress.
+//
+// Collapsed by default (shows progress ring + label + counter + current step
+// name).  Tap the header to expand and see every individual step row.
+// ---------------------------------------------------------------------------
+
+class _StickyPlanBar extends StatefulWidget {
+  const _StickyPlanBar({
+    required this.l10n,
+    required this.steps,
+    required this.onDismiss,
+    required this.showResumeAction,
+    required this.onResume,
+  });
+  final AppLocalizations l10n;
+  final List<PlanStep> steps;
+  final VoidCallback onDismiss;
+  final bool showResumeAction;
+  final VoidCallback onResume;
+
+  @override
+  State<_StickyPlanBar> createState() => _StickyPlanBarState();
+}
+
+class _StickyPlanBarState extends State<_StickyPlanBar> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final doneCount =
+        widget.steps.where((s) => s.status == PlanStepStatus.done).length;
+    final total = widget.steps.length;
+    final hasRunning = widget.steps.any((s) => s.status == PlanStepStatus.running);
+    final hasInterrupted = widget.steps.any((s) => s.status == PlanStepStatus.interrupted);
+    final isCompleted = total > 0 && doneCount == total;
+
+    // Find the currently running step name for the collapsed summary line.
+    PlanStep? runningStep;
+    for (final s in widget.steps) {
+      if (s.status == PlanStepStatus.running) {
+        runningStep = s;
+        break;
+      }
+    }
+
+    return Material(
+      color: cs.surfaceContainerLow,
+      elevation: 0,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Subtle top divider
+          Divider(height: 1, thickness: 0.5, color: cs.outlineVariant.withValues(alpha: 0.5)),
+          // Header row — always visible, tap to expand/collapse
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: Row(
+                children: [
+                  SizedBox.square(
+                    dimension: 16,
+                    child: Center(
+                      child: switch ((hasRunning, hasInterrupted, isCompleted)) {
+                        (true, _, _) => CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            backgroundColor: cs.outlineVariant.withValues(alpha: 0.4),
+                            valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
+                          ),
+                        (false, true, _) => Icon(
+                            Icons.pause_circle_rounded,
+                            size: 16,
+                            color: cs.tertiary,
+                          ),
+                        (false, false, true) => const Icon(
+                            Icons.check_circle_rounded,
+                            size: 16,
+                            color: Color(0xFF2E7D32),
+                          ),
+                        _ => CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            value: total > 0 ? doneCount / total : 0,
+                            backgroundColor: cs.outlineVariant.withValues(alpha: 0.4),
+                            valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
+                          ),
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '执行计划',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: cs.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$doneCount/$total',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: cs.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (widget.showResumeAction) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: widget.onResume,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: cs.tertiaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          widget.l10n.chatResumePlan,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: cs.onTertiaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  // Current step name (italic, single line, fills remaining space)
+                  if (runningStep != null)
+                    Expanded(
+                      child: Text(
+                        runningStep.title,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          fontStyle: FontStyle.italic,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    )
+                  else if (hasInterrupted)
+                    Expanded(
+                      child: Text(
+                        '任务已中断，可继续执行',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          fontStyle: FontStyle.italic,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    )
+                  else if (isCompleted)
+                    Expanded(
+                      child: Text(
+                        '任务已完成',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          fontStyle: FontStyle.italic,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    )
+                  else if (!widget.showResumeAction)
+                    const Spacer(),
+                  // Expand / collapse chevron
+                  Icon(
+                    _expanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 2),
+                  // Dismiss × button — user closes the bar when done reviewing
+                  GestureDetector(
+                    onTap: widget.onDismiss,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Expanded step list with smooth height animation
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            child: _expanded
+                ? Padding(
+                    padding: const EdgeInsets.only(left: 14, right: 14, bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: widget.steps.asMap().entries.map((e) {
+                        return _PlanStepRow(
+                          step: e.value,
+                          index: e.key,
+                          isLast: e.key == widget.steps.length - 1,
+                          theme: theme,
+                          colorScheme: cs,
+                        );
+                      }).toList(),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Plan progress panel
+//
+// Displayed at the TOP of each assistant message that has a non-empty
+// planSteps list.  Shows a compact vertical timeline of all plan steps with
+// real-time status icons that update as plan_update SSE events arrive.
+// ---------------------------------------------------------------------------
+
+/// Compact plan-progress panel shown above the assistant message content
+/// when the agent is executing a multi-step plan.
+///
+/// Each step has a status indicator:
+///   ○  pending   (dim outline circle)
+///   →  running   (small indeterminate progress ring)
+///   ✓  done      (filled check in primary colour)
+///   ✗  failed    (cancel icon in error colour)
+///
+/// A header row shows "执行计划  N/total" so the user always knows the
+/// overall progress at a glance.
+class _PlanProgressPanel extends StatelessWidget {
+  const _PlanProgressPanel({
+    required this.steps,
+    required this.isStreaming,
+  });
+
+  final List<PlanStep> steps;
+  final bool isStreaming;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final doneCount = steps.where((s) => s.status == PlanStepStatus.done).length;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, left: 2, right: 2),
+      child: Container(
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: colorScheme.outlineVariant.withOpacity(0.5),
+            width: 0.5,
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Header row: icon + label + progress counter
+            Row(
+              children: [
+                Icon(
+                  Icons.account_tree_rounded,
+                  size: 11,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '执行计划',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '$doneCount / ${steps.length}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            // Step rows
+            ...steps.asMap().entries.map((entry) => _PlanStepRow(
+                  step: entry.value,
+                  index: entry.key,
+                  isLast: entry.key == steps.length - 1,
+                  theme: theme,
+                  colorScheme: colorScheme,
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A single row inside [_PlanProgressPanel] — shows a status icon and the
+/// step title.  The running step gets a bold style and a spinner; done steps
+/// get a muted tick; failed steps are struck through.
+class _PlanStepRow extends StatelessWidget {
+  const _PlanStepRow({
+    required this.step,
+    required this.index,
+    required this.isLast,
+    required this.theme,
+    required this.colorScheme,
+  });
+
+  final PlanStep step;
+  final int index;
+  final bool isLast;
+  final ThemeData theme;
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    // Green for done steps — clearly signals success regardless of theme.
+    const doneColor = Color(0xFF2E7D32); // Material green-800
+
+    final color = switch (step.status) {
+      PlanStepStatus.done    => doneColor,
+      PlanStepStatus.running => colorScheme.tertiary,
+      PlanStepStatus.failed  => colorScheme.error,
+      PlanStepStatus.interrupted => colorScheme.tertiary,
+      PlanStepStatus.pending => colorScheme.outlineVariant,
+    };
+
+    final textColor = switch (step.status) {
+      PlanStepStatus.done    => colorScheme.onSurface.withValues(alpha: 0.75),
+      PlanStepStatus.running => colorScheme.onSurface,
+      PlanStepStatus.failed  => colorScheme.error,
+      PlanStepStatus.interrupted => colorScheme.onSurface,
+      PlanStepStatus.pending => colorScheme.onSurfaceVariant,
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // Status indicator (fixed 18×18 bounding box)
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: Center(
+              child: switch (step.status) {
+                PlanStepStatus.running => SizedBox.square(
+                    dimension: 13,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.5,
+                      valueColor: AlwaysStoppedAnimation<Color>(color),
+                    ),
+                  ),
+                PlanStepStatus.done => Icon(
+                    Icons.check_circle_rounded,
+                    size: 15,
+                    color: color,
+                  ),
+                PlanStepStatus.failed => Icon(
+                    Icons.cancel_rounded,
+                    size: 14,
+                    color: color,
+                  ),
+                PlanStepStatus.interrupted => Icon(
+                    Icons.pause_circle_rounded,
+                    size: 15,
+                    color: color,
+                  ),
+                PlanStepStatus.pending => Icon(
+                    Icons.radio_button_unchecked_rounded,
+                    size: 13,
+                    color: color,
+                  ),
+              },
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '${index + 1}. ${step.title}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: textColor,
+                fontWeight: step.status == PlanStepStatus.running
+                    ? FontWeight.w600
+                    : FontWeight.normal,
+                decoration: step.status == PlanStepStatus.failed
+                    ? TextDecoration.lineThrough
+                    : TextDecoration.none,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact row of chips shown below the AI response when one or more Agent
+/// Skills were activated during the turn (progressive disclosure Tier 2).
+/// Each chip shows the skill name, confirming to the user that specialised
+/// instructions guided the response.  Hidden during streaming and when no
+/// skills were activated.
+class _ActivatedSkillsRow extends StatelessWidget {
+  const _ActivatedSkillsRow({required this.skills});
+
+  final List<String> skills;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, left: 4),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: skills.map((name) {
+          return Chip(
+            avatar: Icon(
+              Icons.auto_awesome_rounded,
+              size: 12,
+              color: colorScheme.onSecondaryContainer,
+            ),
+            label: Text(
+              name,
+              style: TextStyle(
+                fontSize: 11,
+                color: colorScheme.onSecondaryContainer,
+              ),
+            ),
+            backgroundColor: colorScheme.secondaryContainer,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+            visualDensity: VisualDensity.compact,
+            side: BorderSide.none,
+          );
+        }).toList(),
+      ),
+    );
+  }
 }
 
 /// Collapsible "参考来源" panel displayed below an assistant message that
@@ -3325,6 +3851,7 @@ class _SendButton extends StatelessWidget {
     return Material(
       color: isSending ? colorScheme.errorContainer : colorScheme.primary,
       shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: isSending ? onStop : onSend,

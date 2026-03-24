@@ -111,6 +111,25 @@ class CitationsEvent extends ChatStreamEvent {
   final List<CitationItem> sources;
 }
 
+/// The agent has activated an Agent Skill (progressive disclosure Tier 2).
+/// Emitted in place of the generic [ToolCallEvent]/[ToolResultEvent] pair
+/// for ``activate_skill`` calls — the skill name is surfaced to the user as
+/// a compact chip below the assistant message bubble.
+class SkillActivatedEvent extends ChatStreamEvent {
+  SkillActivatedEvent(this.skillName);
+  final String skillName;
+}
+
+/// The agent has updated its multi-step execution plan.
+/// Emitted when the plan is first created, when a step begins executing,
+/// when a step completes, or when the plan is revised via ``revise_plan``.
+/// The [steps] list is a full replacement snapshot — clients should replace
+/// the stored plan rather than merging.
+class PlanUpdateEvent extends ChatStreamEvent {
+  PlanUpdateEvent({required this.steps});
+  final List<PlanStep> steps;
+}
+
 class ChatRepository {
   ChatRepository(Ref ref) : _storage = _SecureStorageReader(ref);
 
@@ -345,6 +364,20 @@ class ChatRepository {
               final message = json['message'] as String? ?? '';
               debugPrint('[ChatRepository] SSE warning: $message');
               controller.add(WarnEvent(message));
+            } else if (eventType == 'skill_activated') {
+              final skillName = json['skill_name'] as String? ?? '';
+              if (skillName.isNotEmpty) {
+                eventCount++;
+                controller.add(SkillActivatedEvent(skillName));
+              }
+            } else if (eventType == 'plan_update') {
+              final stepsJson = json['steps'] as List<dynamic>? ?? const [];
+              controller.add(PlanUpdateEvent(
+                steps: stepsJson
+                    .whereType<Map<String, dynamic>>()
+                    .map(PlanStep.fromJson)
+                    .toList(),
+              ));
             } else if (eventType == 'interrupt') {
               // Graph paused — agent needs user input before continuing.
               final interruptType = json['interrupt_type'] as String? ?? '';
@@ -510,6 +543,19 @@ class ChatRepository {
               ));
             } else if (eventType == 'warning') {
               controller.add(WarnEvent(json['message'] as String? ?? ''));
+            } else if (eventType == 'skill_activated') {
+              final skillName = json['skill_name'] as String? ?? '';
+              if (skillName.isNotEmpty) {
+                controller.add(SkillActivatedEvent(skillName));
+              }
+            } else if (eventType == 'plan_update') {
+              final stepsJson = json['steps'] as List<dynamic>? ?? const [];
+              controller.add(PlanUpdateEvent(
+                steps: stepsJson
+                    .whereType<Map<String, dynamic>>()
+                    .map(PlanStep.fromJson)
+                    .toList(),
+              ));
             } else if (eventType == 'interrupt') {
               controller.add(InterruptEvent(
                 interruptType: json['interrupt_type'] as String? ?? '',

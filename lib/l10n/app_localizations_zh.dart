@@ -168,6 +168,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatMessageRegenerate => '重新生成';
 
   @override
+  String get chatResumePlan => '继续执行';
+
+  @override
   String chatToolCallLabel(String toolName) {
     return '调用工具：$toolName';
   }
@@ -958,6 +961,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get marketplaceInstalled => '已安装';
+
+  @override
+  String get marketplaceBuiltin => '内置';
 
   @override
   String get marketplaceUninstall => '移除';

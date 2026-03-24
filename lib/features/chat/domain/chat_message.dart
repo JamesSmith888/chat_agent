@@ -4,6 +4,58 @@ export 'attachment.dart';
 
 enum MessageRole { user, assistant }
 
+/// Execution status of a single plan step.
+///
+/// `interrupted` is a Flutter-local status used when the mobile app was
+/// backgrounded / killed while a plan step was still running. The backend only
+/// emits `pending|running|done|failed`; the client derives `interrupted` so the
+/// UI can stop showing a spinner for a dead stream and offer a resume action.
+enum PlanStepStatus { pending, running, done, failed, interrupted }
+
+/// A single step in a multi-step execution plan created by the ``create_plan``
+/// tool.  Status progresses: pending → running → done | failed.
+class PlanStep {
+  const PlanStep({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.status,
+    this.result,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final PlanStepStatus status;
+
+  /// Short summary of the step result (first 500 chars of the LLM response).
+  /// Populated only when status == done.
+  final String? result;
+
+  factory PlanStep.fromJson(Map<String, dynamic> json) {
+    final statusStr = json['status'] as String? ?? 'pending';
+    final status = PlanStepStatus.values.firstWhere(
+      (s) => s.name == statusStr,
+      orElse: () => PlanStepStatus.pending,
+    );
+    return PlanStep(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      status: status,
+      result: json['result'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'description': description,
+    'status': status.name,
+    if (result != null) 'result': result,
+  };
+}
+
 class ToolCallItem {
   const ToolCallItem({
     required this.toolCallId,
@@ -90,6 +142,8 @@ class ChatMessage {
     this.attachments = const [],
     this.usage,
     this.citations = const [],
+    this.activatedSkills = const [],
+    this.planSteps = const [],
   });
 
   final String id;
@@ -109,6 +163,18 @@ class ChatMessage {
   /// Web search citation sources attached to this assistant message.
   final List<CitationItem> citations;
 
+  /// Names of Agent Skills activated during this assistant turn
+  /// (progressive disclosure Tier 2).  Used to render compact skill chips
+  /// below the AI response bubble, confirming which skill instructions
+  /// guided the answer.
+  final List<String> activatedSkills;
+
+  /// Multi-step execution plan steps for this assistant message.
+  /// Non-empty when the agent created a plan via ``create_plan``.
+  /// Each step's status progresses in real-time as plan_update SSE events
+  /// arrive: pending → running → done | failed.
+  final List<PlanStep> planSteps;
+
   ChatMessage copyWith({
     String? content,
     bool? isStreaming,
@@ -116,6 +182,8 @@ class ChatMessage {
     List<ChatAttachment>? attachments,
     UsageInfo? usage,
     List<CitationItem>? citations,
+    List<String>? activatedSkills,
+    List<PlanStep>? planSteps,
   }) {
     return ChatMessage(
       id: id,
@@ -127,6 +195,8 @@ class ChatMessage {
       attachments: attachments ?? this.attachments,
       usage: usage ?? this.usage,
       citations: citations ?? this.citations,
+      activatedSkills: activatedSkills ?? this.activatedSkills,
+      planSteps: planSteps ?? this.planSteps,
     );
   }
 

@@ -25,6 +25,7 @@ _$MarketplaceItemSummaryImpl _$$MarketplaceItemSummaryImplFromJson(
       const [],
   categoryDisplayName: json['categoryDisplayName'] as String?,
   createdAt: DateTime.parse(json['createdAt'] as String),
+  isBuiltin: json['isBuiltin'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$$MarketplaceItemSummaryImplToJson(
@@ -44,6 +45,7 @@ Map<String, dynamic> _$$MarketplaceItemSummaryImplToJson(
   'tags': instance.tags,
   'categoryDisplayName': instance.categoryDisplayName,
   'createdAt': instance.createdAt.toIso8601String(),
+  'isBuiltin': instance.isBuiltin,
 };
 
 _$MarketplaceItemDetailImpl _$$MarketplaceItemDetailImplFromJson(
@@ -71,6 +73,7 @@ _$MarketplaceItemDetailImpl _$$MarketplaceItemDetailImplFromJson(
   createdAt: DateTime.parse(json['createdAt'] as String),
   userRating: (json['userRating'] as num?)?.toInt(),
   installed: json['installed'] as bool? ?? false,
+  isBuiltin: json['isBuiltin'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$$MarketplaceItemDetailImplToJson(
@@ -96,6 +99,7 @@ Map<String, dynamic> _$$MarketplaceItemDetailImplToJson(
   'createdAt': instance.createdAt.toIso8601String(),
   'userRating': instance.userRating,
   'installed': instance.installed,
+  'isBuiltin': instance.isBuiltin,
 };
 
 _$MarketplaceCategoryImpl _$$MarketplaceCategoryImplFromJson(

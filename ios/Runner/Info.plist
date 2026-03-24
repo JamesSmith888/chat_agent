@@ -66,8 +66,30 @@
 	<!-- URL schemes that this app is allowed to query (canLaunchUrl / launchUrl) -->
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
-		<!-- Amap (高德地图) deep-link navigation -->
+		<!-- Map apps -->
 		<string>iosamap</string>
+		<string>baidumap</string>
+		<!-- Social &amp; communication -->
+		<string>weixin</string>
+		<string>mqq</string>
+		<string>sinaweibo</string>
+		<string>xhsdiscover</string>
+		<!-- Shopping &amp; delivery -->
+		<string>taobao</string>
+		<string>openapp.jdmobile</string>
+		<string>pinduoduo</string>
+		<string>fleamarket</string>
+		<string>imeituan</string>
+		<string>eleme</string>
+		<!-- Finance -->
+		<string>alipays</string>
+		<!-- Entertainment &amp; transport -->
+		<string>snssdk1128</string>
+		<string>kwai</string>
+		<string>bilibili</string>
+		<string>diditaxi</string>
+		<string>orpheus</string>
+		<string>iting</string>
 	</array>
 
 	<key>UISupportedInterfaceOrientations</key>

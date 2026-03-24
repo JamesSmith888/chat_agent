@@ -254,27 +254,29 @@ class _DetailBody extends StatelessWidget {
           // ── Install / uninstall button ────────────────────────────────
           SizedBox(
             width: double.infinity,
-            child: detail.installed
-                ? OutlinedButton.icon(
-                    onPressed: isWorking ? null : onUninstall,
-                    icon: isWorking
-                        ? SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.delete_outline_rounded, size: 18),
-                    label: Text(l10n.marketplaceUninstall),
-                  )
-                : FilledButton.icon(
-                    onPressed: isWorking ? null : onInstall,
-                    icon: isWorking
-                        ? SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: colorScheme.onPrimary))
-                        : const Icon(Icons.download_rounded, size: 18),
-                    label: Text(l10n.marketplaceInstall),
-                  ),
+            child: detail.isBuiltin
+                ? _BuiltinBadge(l10n: l10n)
+                : detail.installed
+                    ? OutlinedButton.icon(
+                        onPressed: isWorking ? null : onUninstall,
+                        icon: isWorking
+                            ? SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.delete_outline_rounded, size: 18),
+                        label: Text(l10n.marketplaceUninstall),
+                      )
+                    : FilledButton.icon(
+                        onPressed: isWorking ? null : onInstall,
+                        icon: isWorking
+                            ? SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: colorScheme.onPrimary))
+                            : const Icon(Icons.download_rounded, size: 18),
+                        label: Text(l10n.marketplaceInstall),
+                      ),
           ),
           const SizedBox(height: 16),
           // ── Description ──────────────────────────────────────────────
@@ -459,6 +461,38 @@ class _TypeBadgeLarge extends StatelessWidget {
                   : colorScheme.onTertiaryContainer,
               fontWeight: FontWeight.w700,
             ),
+      ),
+    );
+  }
+}
+
+/// Full-width badge shown in place of the install button for built-in skills.
+class _BuiltinBadge extends StatelessWidget {
+  const _BuiltinBadge({required this.l10n});
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.verified_rounded, size: 18, color: colorScheme.secondary),
+          const SizedBox(width: 8),
+          Text(
+            l10n.marketplaceBuiltin,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: colorScheme.secondary,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ],
       ),
     );
   }

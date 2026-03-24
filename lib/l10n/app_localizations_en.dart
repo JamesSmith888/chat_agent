@@ -172,6 +172,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatMessageRegenerate => 'Regenerate';
 
   @override
+  String get chatResumePlan => 'Resume';
+
+  @override
   String chatToolCallLabel(String toolName) {
     return 'Tool call: $toolName';
   }
@@ -989,6 +992,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get marketplaceInstalled => 'Installed';
+
+  @override
+  String get marketplaceBuiltin => 'Built-in';
 
   @override
   String get marketplaceUninstall => 'Remove';

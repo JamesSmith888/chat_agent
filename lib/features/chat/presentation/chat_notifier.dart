@@ -177,12 +177,20 @@ class ChatState {
 }
 
 class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
+  static const planResumeMarker = '[PLAN_RESUME]';
+
   CancelToken? _cancelToken;
 
   /// Set to true when app is backgrounded during an active stream.
   /// Used to suppress spurious network errors caused by Android killing the
   /// connection when the app goes to background.
   bool _cancelledByBackground = false;
+
+  /// Set to true just before a [client__launch_url] tool intentionally switches
+  /// the user to another app (SMS, maps, browser, etc.).  Prevents
+  /// [_onAppBackgrounded] from killing the still-running SSE stream while the
+  /// user is temporarily away.  Cleared on [AppLifecycleState.resumed].
+  bool _suppressBackgroundCancel = false;
 
   static const _uuid = Uuid();
 
@@ -229,6 +237,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       _onAppBackgrounded();
     } else if (appState == AppLifecycleState.resumed) {
       _cancelledByBackground = false;
+      _suppressBackgroundCancel = false;
     }
   }
 
@@ -237,7 +246,19 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// paused; by cancelling first we get a clean CancelToken exception instead
   /// of a raw socket error, which lets us save partial content without showing
   /// an error to the user.
+  ///
+  /// Skipped when [_suppressBackgroundCancel] is set — that flag is raised by
+  /// [client__launch_url] tools which intentionally switch to another app while
+  /// the same SSE stream must remain alive.
   void _onAppBackgrounded() {
+    if (_suppressBackgroundCancel) {
+      debugPrint('[ChatNotifier] App backgrounded by client tool — keeping stream alive');
+      // Don't cancel the token (let the stream survive as long as Android
+      // allows), but still mark as background-cancelled so error handlers
+      // suppress any eventual connection-killed error.
+      _cancelledByBackground = true;
+      return;
+    }
     if (_cancelToken != null && !_cancelToken!.isCancelled) {
       debugPrint('[ChatNotifier] App backgrounded — cancelling active stream gracefully');
       _cancelledByBackground = true;
@@ -290,6 +311,94 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
   Future<void> sendMessage(String text, {List<ChatAttachment> attachments = const []}) {
     return _submitUserTurn(prompt: text, attachments: attachments);
+  }
+
+  bool get hasResumablePlan {
+    if (state.isSending || state.isResuming) return false;
+    for (int i = state.messages.length - 1; i >= 0; i--) {
+      final message = state.messages[i];
+      if (!message.isAssistant) continue;
+      return message.planSteps.any(
+        (step) =>
+            step.status == PlanStepStatus.pending ||
+            step.status == PlanStepStatus.running ||
+            step.status == PlanStepStatus.interrupted,
+      );
+    }
+    return false;
+  }
+
+  Future<void> resumePendingPlan() async {
+    if (state.activeConversationId == null || state.isSending || state.isResuming) {
+      return;
+    }
+
+    final assistantIndex = state.messages.lastIndexWhere(
+      (message) =>
+          message.isAssistant &&
+          message.planSteps.any(
+            (step) =>
+                step.status == PlanStepStatus.pending ||
+                step.status == PlanStepStatus.running ||
+                step.status == PlanStepStatus.interrupted,
+          ),
+    );
+    if (assistantIndex == -1) return;
+
+    final assistantMessage = state.messages[assistantIndex];
+    debugPrint(
+      '[ChatNotifier] resumePendingPlan: thread=${state.activeConversationId} assistant=${assistantMessage.id}',
+    );
+
+    _updateAssistantMessage(
+      assistantMessage.id,
+      assistantMessage.content,
+      isStreaming: true,
+      usage: assistantMessage.usage,
+    );
+    _restoreInterruptedPlanSteps(assistantMessage.id);
+
+    state = state.copyWith(
+      isSending: true,
+      error: null,
+      clearWarning: true,
+      clearLastUsage: true,
+      clearInterrupt: true,
+    );
+
+    final history = _buildHistory(state.messages);
+    await _streamResponse(
+      prompt: _buildPlanResumePrompt(assistantMessage.planSteps),
+      threadId: state.activeConversationId!,
+      history: history,
+      messageId: assistantMessage.id,
+      initialContent: assistantMessage.content,
+      attachments: const [],
+      configId: state.selectedConfigId,
+    );
+  }
+
+  String _buildPlanResumePrompt(List<PlanStep> steps) {
+    final stepIndex = steps.indexWhere(
+      (step) =>
+          step.status == PlanStepStatus.pending ||
+          step.status == PlanStepStatus.running ||
+          step.status == PlanStepStatus.interrupted,
+    );
+    final payload = {
+      'plan_step_index': stepIndex == -1 ? steps.length : stepIndex,
+      'plan': steps.map((step) {
+        final json = step.toJson();
+        if (json['status'] == PlanStepStatus.interrupted.name) {
+          json['status'] = PlanStepStatus.pending.name;
+        }
+        return json;
+      }).toList(),
+    };
+    debugPrint(
+      '[ChatNotifier] resume plan payload built: steps=${steps.length} stepIndex=${payload['"'"'plan_step_index'"'"']}',
+    );
+    return '$planResumeMarker\n${jsonEncode(payload)}';
   }
 
   Future<void> editUserMessageAndResend({
@@ -422,6 +531,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       threadId: conversationId,
       history: history,
       messageId: assistantId,
+      initialContent: '',
       attachments: attachments,
       configId: state.selectedConfigId,
     );
@@ -454,8 +564,32 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
   /// Load a historical conversation into the active view.
   void loadConversation(Conversation conversation) {
+    final normalizedMessages = _normalizeInterruptedPlans(
+      List<ChatMessage>.of(conversation.messages),
+    );
+    final resumablePlan = normalizedMessages.lastWhere(
+      (message) =>
+          message.isAssistant &&
+          message.planSteps.any(
+            (step) =>
+                step.status == PlanStepStatus.pending ||
+                step.status == PlanStepStatus.running ||
+                step.status == PlanStepStatus.interrupted,
+          ),
+      orElse: () => ChatMessage(
+        id: '',
+        role: MessageRole.assistant,
+        content: '',
+        createdAt: DateTime.fromMillisecondsSinceEpoch(0),
+      ),
+    );
+    if (resumablePlan.id.isNotEmpty) {
+      debugPrint(
+        '[ChatNotifier] loadConversation: resumable plan detected in ${conversation.id}',
+      );
+    }
     state = state.copyWith(
-      messages: List.of(conversation.messages),
+      messages: normalizedMessages,
       activeConversationId: conversation.id,
       error: null,
     );
@@ -497,10 +631,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     required String threadId,
     required List<Map<String, String>> history,
     required String messageId,
+    String initialContent = '',
     List<ChatAttachment> attachments = const [],
     String? configId,
   }) async {
-    String accumulated = '';
+    String accumulated = initialContent;
     _cancelToken = CancelToken();
 
     final throttleWatch = Stopwatch()..start();
@@ -550,6 +685,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
           case CitationsEvent(:final sources):
             _updateMessageCitations(messageId, sources);
+
+          case SkillActivatedEvent(:final skillName):
+            _addActivatedSkill(messageId, skillName);
+
+          case PlanUpdateEvent(:final steps):
+            _updatePlanSteps(messageId, steps);
 
           case UsageEvent(:final totalTokens, :final requestTokens, :final responseTokens, :final contextWindow):
             pendingUsage = UsageInfo(
@@ -604,10 +745,13 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       _updateAssistantMessage(messageId, accumulated, isStreaming: false, usage: pendingUsage);
       await _persistCurrentConversation();
     } on DioException catch (e) {
-      if (CancelToken.isCancel(e) || _cancelledByBackground) {
-        // Stream was cancelled cleanly (user or app backgrounded) — save
-        // whatever partial content was received without showing an error.
-        debugPrint('[ChatNotifier] Stream interrupted (cancelled or app backgrounded)');
+      if (CancelToken.isCancel(e) || _cancelledByBackground || _suppressBackgroundCancel) {
+        // Stream was cancelled cleanly (user stop, app backgrounded, or
+        // Android killed the connection after a client tool opened another
+        // app) — save partial content without showing an error.
+        debugPrint('[ChatNotifier] Stream interrupted (cancelled=${
+            CancelToken.isCancel(e)} bg=$_cancelledByBackground suppress=$_suppressBackgroundCancel)');
+        _markPlanInterrupted(messageId);
       } else {
         debugPrint('[ChatNotifier] Stream error: $e');
         state = state.copyWith(error: e.message ?? 'Network error');
@@ -615,8 +759,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       _updateAssistantMessage(messageId, accumulated, isStreaming: false);
       await _persistCurrentConversation();
     } catch (e) {
-      if (_cancelledByBackground) {
+      if (_cancelledByBackground || _suppressBackgroundCancel) {
         debugPrint('[ChatNotifier] Stream error suppressed (app backgrounded): $e');
+        _markPlanInterrupted(messageId);
       } else {
         debugPrint('[ChatNotifier] Stream error: $e');
         state = state.copyWith(error: e.toString());
@@ -626,6 +771,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     } finally {
       _cancelToken = null;
       _cancelledByBackground = false;
+      _suppressBackgroundCancel = false;
       state = state.copyWith(isSending: false);
     }
   }
@@ -699,6 +845,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case CitationsEvent(:final sources):
             _updateMessageCitations(assistantId, sources);
 
+          case SkillActivatedEvent(:final skillName):
+            _addActivatedSkill(assistantId, skillName);
+
+          case PlanUpdateEvent(:final steps):
+            _updatePlanSteps(assistantId, steps);
+
           case UsageEvent(:final totalTokens, :final requestTokens, :final responseTokens, :final contextWindow):
             pendingUsage = UsageInfo(
               totalTokens: totalTokens,
@@ -745,8 +897,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       _updateAssistantMessage(assistantId, accumulated, isStreaming: false, usage: pendingUsage);
       await _persistCurrentConversation();
     } on DioException catch (e) {
-      if (CancelToken.isCancel(e) || _cancelledByBackground) {
-        debugPrint('[ChatNotifier] Resume interrupted (cancelled or app backgrounded)');
+      if (CancelToken.isCancel(e) || _cancelledByBackground || _suppressBackgroundCancel) {
+        debugPrint('[ChatNotifier] Resume interrupted (cancelled=${
+            CancelToken.isCancel(e)} bg=$_cancelledByBackground suppress=$_suppressBackgroundCancel)');
+        _markPlanInterrupted(assistantId);
       } else {
         state = state.copyWith(error: e.message ?? 'Network error');
       }
@@ -754,13 +908,16 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       await _persistCurrentConversation();
     } catch (e) {
       _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
-      if (!_cancelledByBackground) {
+      if (!_cancelledByBackground && !_suppressBackgroundCancel) {
         state = state.copyWith(error: e.toString());
+      } else {
+        _markPlanInterrupted(assistantId);
       }
       await _persistCurrentConversation();
     } finally {
       _cancelToken = null;
       _cancelledByBackground = false;
+      _suppressBackgroundCancel = false;
       state = state.copyWith(isResuming: false);
     }
   }
@@ -880,6 +1037,110 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     state = state.copyWith(messages: updated);
   }
 
+  /// Replaces the plan steps on an assistant message with the latest snapshot
+  /// received from a plan_update SSE event.  Full replacement — no merging.
+  void _updatePlanSteps(String messageId, List<PlanStep> steps) {
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = messages[index].copyWith(planSteps: steps);
+    state = state.copyWith(messages: updated);
+  }
+
+  void _restoreInterruptedPlanSteps(String messageId) {
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final msg = messages[index];
+    if (msg.planSteps.isEmpty) return;
+
+    var restoredAny = false;
+    final restored = msg.planSteps.map((step) {
+      if (step.status == PlanStepStatus.interrupted) {
+        restoredAny = true;
+        return PlanStep(
+          id: step.id,
+          title: step.title,
+          description: step.description,
+          status: PlanStepStatus.running,
+          result: step.result,
+        );
+      }
+      return step;
+    }).toList();
+    if (!restoredAny) return;
+
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = msg.copyWith(planSteps: restored);
+    state = state.copyWith(messages: updated);
+  }
+
+  void _markPlanInterrupted(String messageId) {
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final msg = messages[index];
+    if (msg.planSteps.isEmpty) return;
+
+    var changed = false;
+    final updatedSteps = msg.planSteps.map((step) {
+      if (step.status == PlanStepStatus.running) {
+        changed = true;
+        return PlanStep(
+          id: step.id,
+          title: step.title,
+          description: step.description,
+          status: PlanStepStatus.interrupted,
+          result: step.result,
+        );
+      }
+      return step;
+    }).toList();
+    if (!changed) return;
+
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = msg.copyWith(planSteps: updatedSteps);
+    state = state.copyWith(messages: updated);
+  }
+
+  List<ChatMessage> _normalizeInterruptedPlans(List<ChatMessage> messages) {
+    return messages.map((message) {
+      if (!message.isAssistant || message.planSteps.isEmpty) return message;
+
+      var changed = false;
+      final normalizedSteps = message.planSteps.map((step) {
+        if (step.status == PlanStepStatus.running) {
+          changed = true;
+          return PlanStep(
+            id: step.id,
+            title: step.title,
+            description: step.description,
+            status: PlanStepStatus.interrupted,
+            result: step.result,
+          );
+        }
+        return step;
+      }).toList();
+      return changed ? message.copyWith(planSteps: normalizedSteps) : message;
+    }).toList();
+  }
+
+  /// Appends a skill name to the activated-skills list on an assistant message.
+  /// Guards against duplicates so re-activations (e.g. after a resume) are idempotent.
+  void _addActivatedSkill(String messageId, String skillName) {
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final msg = messages[index];
+    if (msg.activatedSkills.contains(skillName)) return;
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = msg.copyWith(
+      activatedSkills: [...msg.activatedSkills, skillName],
+    );
+    state = state.copyWith(messages: updated);
+  }
+
   void clearError() {
     state = state.copyWith(error: null);
   }
@@ -899,61 +1160,70 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
   /// Dispatches a client-side tool to the appropriate native handler.
   /// Called fire-and-forget from the SSE stream loop; errors are swallowed.
+  ///
+  /// Currently handled tools:
+  ///   client__launch_url — launch any URL / deep link natively on the device.
+  ///
+  /// Adding support for a new URL-based app or service never requires touching
+  /// this file — only new device-capability tools (camera, clipboard, etc.)
+  /// would need an additional branch here.
   void _handleClientTool(String toolName, String args) {
     try {
       final decoded = jsonDecode(args) as Map<String, dynamic>;
-      if (toolName == 'client__launch_navigation') {
-        final destination = (decoded['destination'] as String?) ?? '';
-        final mode = (decoded['mode'] as String?) ?? 'driving';
-        _launchAmapNavigation(destination, mode);
+      if (toolName == 'client__launch_url') {
+        // Raise the flag *before* launching so the OS-level paused lifecycle
+        // event (fired when the user switches to the target app) does not
+        // kill the ongoing SSE stream.  Cleared on next resume.
+        _suppressBackgroundCancel = true;
+        _handleLaunchUrl(decoded);
       }
     } catch (e) {
       debugPrint('[ClientTool] Failed to handle $toolName: $e');
     }
   }
 
-  /// Opens Amap (高德地图) with the given destination and travel mode.
-  /// Silently skips if Amap is not installed; the tool-result card still
-  /// shows the deep links as a manual fallback.
-  Future<void> _launchAmapNavigation(String destination, String mode) async {
-    if (destination.isEmpty) return;
+  /// Launches a URL or deep link on the device.
+  ///
+  /// The Python backend constructs the platform-specific URL; Flutter simply
+  /// picks the right one and calls [launchUrl].  This single method covers:
+  ///   • App deep links  (iosamap://, weixin://, …)
+  ///   • System intents  (tel:, sms:)
+  ///   • Web URLs        (https://)
+  ///
+  /// Expected keys in [args]:
+  ///   ios_url      – URL to use on iOS (required)
+  ///   android_url  – URL to use on Android (falls back to ios_url if absent)
+  ///   fallback_url – Used when the primary URL cannot be launched (optional)
+  ///   label        – Human-readable description used in debug logs (optional)
+  Future<void> _handleLaunchUrl(Map<String, dynamic> args) async {
+    final iosUrl      = (args['ios_url']     as String?) ?? '';
+    final androidUrl  = (args['android_url'] as String?) ?? iosUrl;
+    final fallbackUrl =  args['fallback_url'] as String?;
+    final label       = (args['label']       as String?) ?? iosUrl;
 
-    final modeCodes = {'driving': 0, 'transit': 1, 'walking': 2, 'cycling': 3};
-    final t = modeCodes[mode] ?? 0;
-    const source = 'AIChatAgent';
+    final rawUrl = Platform.isIOS ? iosUrl : androidUrl;
+    if (rawUrl.isEmpty) {
+      debugPrint('[ClientTool] launch_url: no url provided');
+      return;
+    }
 
-    // Uri() with queryParameters handles encoding of Chinese characters.
-    final uri = Platform.isIOS
-        ? Uri(
-            scheme: 'iosamap',
-            host: 'path',
-            queryParameters: {
-              'sourceApplication': source,
-              'dname': destination,
-              'dev': '0',
-              't': '$t',
-            },
-          )
-        : Uri(
-            scheme: 'androidamap',
-            host: 'route',
-            queryParameters: {
-              'sourceApplication': source,
-              'dname': destination,
-              'dev': '0',
-              't': '$t',
-            },
-          );
-
-    try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-        debugPrint('[ClientTool] Amap launched for destination: $destination');
-      } else {
-        debugPrint('[ClientTool] Amap not installed, skipping auto-launch');
+    Future<bool> tryLaunch(String raw) async {
+      final uri = Uri.tryParse(raw);
+      if (uri == null) return false;
+      try {
+        if (await canLaunchUrl(uri)) {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+          debugPrint('[ClientTool] launched: $label → $raw');
+          return true;
+        }
+      } catch (e) {
+        debugPrint('[ClientTool] launch failed for $raw: $e');
       }
-    } catch (e) {
-      debugPrint('[ClientTool] Amap launch failed: $e');
+      return false;
+    }
+
+    if (!await tryLaunch(rawUrl) && fallbackUrl != null) {
+      await tryLaunch(fallbackUrl);
     }
   }
 

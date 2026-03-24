@@ -59,6 +59,7 @@
   "chatMessageEditing": "正在编辑消息",
   "chatMessageEditCancel": "取消编辑",
   "chatMessageRegenerate": "重新生成",
+  "chatResumePlan": "继续执行",
   "chatToolCallLabel": "调用工具：{toolName}",
   "@chatToolCallLabel": {
     "placeholders": {
@@ -448,6 +449,7 @@
   },
   "marketplaceInstall": "安装",
   "marketplaceInstalled": "已安装",
+  "marketplaceBuiltin": "内置",
   "marketplaceUninstall": "移除",
   "marketplaceInstallSuccess": "安装成功",
   "marketplaceManageSkills": "管理技能",

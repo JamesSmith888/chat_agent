@@ -115,6 +115,7 @@ class MarketplaceItemCard extends StatelessWidget {
                   const Spacer(),
                   _InstallChip(
                     isInstalled: isInstalled,
+                    isBuiltin: item.isBuiltin,
                     onInstall: onInstall,
                     l10n: l10n,
                   ),
@@ -155,6 +156,12 @@ class _ItemIcon extends StatelessWidget {
     'hub': Icons.hub_rounded,
     'api': Icons.api_rounded,
     'build': Icons.build_rounded,
+    // client-tool skills
+    'navigation': Icons.navigation_rounded,
+    'phone': Icons.phone_rounded,
+    'sms': Icons.sms_rounded,
+    'public': Icons.public_rounded,
+    'apps': Icons.apps_rounded,
   };
 
   @override
@@ -208,16 +215,40 @@ class _TypeBadge extends StatelessWidget {
 class _InstallChip extends StatelessWidget {
   const _InstallChip({
     required this.isInstalled,
+    required this.isBuiltin,
     required this.onInstall,
     required this.l10n,
   });
   final bool isInstalled;
+  final bool isBuiltin;
   final VoidCallback? onInstall;
   final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+
+    // Built-in skills are always active — no installation needed.
+    if (isBuiltin) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: colorScheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.verified_rounded, size: 14, color: colorScheme.secondary),
+          const SizedBox(width: 4),
+          Text(
+            l10n.marketplaceBuiltin,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colorScheme.secondary,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ]),
+      );
+    }
 
     if (isInstalled) {
       return Container(

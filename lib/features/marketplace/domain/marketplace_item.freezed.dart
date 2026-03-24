@@ -37,6 +37,7 @@ mixin _$MarketplaceItemSummary {
   List<String> get tags => throw _privateConstructorUsedError;
   String? get categoryDisplayName => throw _privateConstructorUsedError;
   DateTime get createdAt => throw _privateConstructorUsedError;
+  bool get isBuiltin => throw _privateConstructorUsedError;
 
   /// Serializes this MarketplaceItemSummary to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -70,6 +71,7 @@ abstract class $MarketplaceItemSummaryCopyWith<$Res> {
     List<String> tags,
     String? categoryDisplayName,
     DateTime createdAt,
+    bool isBuiltin,
   });
 }
 
@@ -105,6 +107,7 @@ class _$MarketplaceItemSummaryCopyWithImpl<
     Object? tags = null,
     Object? categoryDisplayName = freezed,
     Object? createdAt = null,
+    Object? isBuiltin = null,
   }) {
     return _then(
       _value.copyWith(
@@ -164,6 +167,10 @@ class _$MarketplaceItemSummaryCopyWithImpl<
                 ? _value.createdAt
                 : createdAt // ignore: cast_nullable_to_non_nullable
                       as DateTime,
+            isBuiltin: null == isBuiltin
+                ? _value.isBuiltin
+                : isBuiltin // ignore: cast_nullable_to_non_nullable
+                      as bool,
           )
           as $Val,
     );
@@ -194,6 +201,7 @@ abstract class _$$MarketplaceItemSummaryImplCopyWith<$Res>
     List<String> tags,
     String? categoryDisplayName,
     DateTime createdAt,
+    bool isBuiltin,
   });
 }
 
@@ -226,6 +234,7 @@ class __$$MarketplaceItemSummaryImplCopyWithImpl<$Res>
     Object? tags = null,
     Object? categoryDisplayName = freezed,
     Object? createdAt = null,
+    Object? isBuiltin = null,
   }) {
     return _then(
       _$MarketplaceItemSummaryImpl(
@@ -285,6 +294,10 @@ class __$$MarketplaceItemSummaryImplCopyWithImpl<$Res>
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
                   as DateTime,
+        isBuiltin: null == isBuiltin
+            ? _value.isBuiltin
+            : isBuiltin // ignore: cast_nullable_to_non_nullable
+                  as bool,
       ),
     );
   }
@@ -308,6 +321,7 @@ class _$MarketplaceItemSummaryImpl implements _MarketplaceItemSummary {
     final List<String> tags = const [],
     this.categoryDisplayName,
     required this.createdAt,
+    this.isBuiltin = false,
   }) : _tags = tags;
 
   factory _$MarketplaceItemSummaryImpl.fromJson(Map<String, dynamic> json) =>
@@ -354,10 +368,13 @@ class _$MarketplaceItemSummaryImpl implements _MarketplaceItemSummary {
   final String? categoryDisplayName;
   @override
   final DateTime createdAt;
+  @override
+  @JsonKey()
+  final bool isBuiltin;
 
   @override
   String toString() {
-    return 'MarketplaceItemSummary(id: $id, itemType: $itemType, name: $name, displayName: $displayName, shortDescription: $shortDescription, author: $author, iconName: $iconName, installCount: $installCount, averageRating: $averageRating, ratingCount: $ratingCount, featured: $featured, tags: $tags, categoryDisplayName: $categoryDisplayName, createdAt: $createdAt)';
+    return 'MarketplaceItemSummary(id: $id, itemType: $itemType, name: $name, displayName: $displayName, shortDescription: $shortDescription, author: $author, iconName: $iconName, installCount: $installCount, averageRating: $averageRating, ratingCount: $ratingCount, featured: $featured, tags: $tags, categoryDisplayName: $categoryDisplayName, createdAt: $createdAt, isBuiltin: $isBuiltin)';
   }
 
   @override
@@ -388,7 +405,9 @@ class _$MarketplaceItemSummaryImpl implements _MarketplaceItemSummary {
             (identical(other.categoryDisplayName, categoryDisplayName) ||
                 other.categoryDisplayName == categoryDisplayName) &&
             (identical(other.createdAt, createdAt) ||
-                other.createdAt == createdAt));
+                other.createdAt == createdAt) &&
+            (identical(other.isBuiltin, isBuiltin) ||
+                other.isBuiltin == isBuiltin));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -409,6 +428,7 @@ class _$MarketplaceItemSummaryImpl implements _MarketplaceItemSummary {
     const DeepCollectionEquality().hash(_tags),
     categoryDisplayName,
     createdAt,
+    isBuiltin,
   );
 
   /// Create a copy of MarketplaceItemSummary
@@ -445,6 +465,7 @@ abstract class _MarketplaceItemSummary implements MarketplaceItemSummary {
     final List<String> tags,
     final String? categoryDisplayName,
     required final DateTime createdAt,
+    final bool isBuiltin,
   }) = _$MarketplaceItemSummaryImpl;
 
   factory _MarketplaceItemSummary.fromJson(Map<String, dynamic> json) =
@@ -478,6 +499,8 @@ abstract class _MarketplaceItemSummary implements MarketplaceItemSummary {
   String? get categoryDisplayName;
   @override
   DateTime get createdAt;
+  @override
+  bool get isBuiltin;
 
   /// Create a copy of MarketplaceItemSummary
   /// with the given fields replaced by the non-null parameter values.
@@ -516,6 +539,7 @@ mixin _$MarketplaceItemDetail {
       throw _privateConstructorUsedError; // User-specific state; null when caller is anonymous
   int? get userRating => throw _privateConstructorUsedError;
   bool get installed => throw _privateConstructorUsedError;
+  bool get isBuiltin => throw _privateConstructorUsedError;
 
   /// Serializes this MarketplaceItemDetail to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -555,6 +579,7 @@ abstract class $MarketplaceItemDetailCopyWith<$Res> {
     DateTime createdAt,
     int? userRating,
     bool installed,
+    bool isBuiltin,
   });
 }
 
@@ -596,6 +621,7 @@ class _$MarketplaceItemDetailCopyWithImpl<
     Object? createdAt = null,
     Object? userRating = freezed,
     Object? installed = null,
+    Object? isBuiltin = null,
   }) {
     return _then(
       _value.copyWith(
@@ -679,6 +705,10 @@ class _$MarketplaceItemDetailCopyWithImpl<
                 ? _value.installed
                 : installed // ignore: cast_nullable_to_non_nullable
                       as bool,
+            isBuiltin: null == isBuiltin
+                ? _value.isBuiltin
+                : isBuiltin // ignore: cast_nullable_to_non_nullable
+                      as bool,
           )
           as $Val,
     );
@@ -715,6 +745,7 @@ abstract class _$$MarketplaceItemDetailImplCopyWith<$Res>
     DateTime createdAt,
     int? userRating,
     bool installed,
+    bool isBuiltin,
   });
 }
 
@@ -753,6 +784,7 @@ class __$$MarketplaceItemDetailImplCopyWithImpl<$Res>
     Object? createdAt = null,
     Object? userRating = freezed,
     Object? installed = null,
+    Object? isBuiltin = null,
   }) {
     return _then(
       _$MarketplaceItemDetailImpl(
@@ -836,6 +868,10 @@ class __$$MarketplaceItemDetailImplCopyWithImpl<$Res>
             ? _value.installed
             : installed // ignore: cast_nullable_to_non_nullable
                   as bool,
+        isBuiltin: null == isBuiltin
+            ? _value.isBuiltin
+            : isBuiltin // ignore: cast_nullable_to_non_nullable
+                  as bool,
       ),
     );
   }
@@ -865,6 +901,7 @@ class _$MarketplaceItemDetailImpl implements _MarketplaceItemDetail {
     required this.createdAt,
     this.userRating,
     this.installed = false,
+    this.isBuiltin = false,
   }) : _tags = tags;
 
   factory _$MarketplaceItemDetailImpl.fromJson(Map<String, dynamic> json) =>
@@ -929,10 +966,13 @@ class _$MarketplaceItemDetailImpl implements _MarketplaceItemDetail {
   @override
   @JsonKey()
   final bool installed;
+  @override
+  @JsonKey()
+  final bool isBuiltin;
 
   @override
   String toString() {
-    return 'MarketplaceItemDetail(id: $id, itemType: $itemType, name: $name, displayName: $displayName, shortDescription: $shortDescription, description: $description, author: $author, iconName: $iconName, serverUrl: $serverUrl, requiresAuth: $requiresAuth, skillBody: $skillBody, installCount: $installCount, averageRating: $averageRating, ratingCount: $ratingCount, featured: $featured, tags: $tags, categoryDisplayName: $categoryDisplayName, createdAt: $createdAt, userRating: $userRating, installed: $installed)';
+    return 'MarketplaceItemDetail(id: $id, itemType: $itemType, name: $name, displayName: $displayName, shortDescription: $shortDescription, description: $description, author: $author, iconName: $iconName, serverUrl: $serverUrl, requiresAuth: $requiresAuth, skillBody: $skillBody, installCount: $installCount, averageRating: $averageRating, ratingCount: $ratingCount, featured: $featured, tags: $tags, categoryDisplayName: $categoryDisplayName, createdAt: $createdAt, userRating: $userRating, installed: $installed, isBuiltin: $isBuiltin)';
   }
 
   @override
@@ -975,7 +1015,9 @@ class _$MarketplaceItemDetailImpl implements _MarketplaceItemDetail {
             (identical(other.userRating, userRating) ||
                 other.userRating == userRating) &&
             (identical(other.installed, installed) ||
-                other.installed == installed));
+                other.installed == installed) &&
+            (identical(other.isBuiltin, isBuiltin) ||
+                other.isBuiltin == isBuiltin));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1002,6 +1044,7 @@ class _$MarketplaceItemDetailImpl implements _MarketplaceItemDetail {
     createdAt,
     userRating,
     installed,
+    isBuiltin,
   ]);
 
   /// Create a copy of MarketplaceItemDetail
@@ -1044,6 +1087,7 @@ abstract class _MarketplaceItemDetail implements MarketplaceItemDetail {
     required final DateTime createdAt,
     final int? userRating,
     final bool installed,
+    final bool isBuiltin,
   }) = _$MarketplaceItemDetailImpl;
 
   factory _MarketplaceItemDetail.fromJson(Map<String, dynamic> json) =
@@ -1089,6 +1133,8 @@ abstract class _MarketplaceItemDetail implements MarketplaceItemDetail {
   int? get userRating;
   @override
   bool get installed;
+  @override
+  bool get isBuiltin;
 
   /// Create a copy of MarketplaceItemDetail
   /// with the given fields replaced by the non-null parameter values.

@@ -38,6 +38,7 @@ class MarketplaceItemSummary with _$MarketplaceItemSummary {
     @Default([]) List<String> tags,
     String? categoryDisplayName,
     required DateTime createdAt,
+    @Default(false) bool isBuiltin,
   }) = _MarketplaceItemSummary;
 
   factory MarketplaceItemSummary.fromJson(Map<String, dynamic> json) =>
@@ -71,6 +72,7 @@ class MarketplaceItemDetail with _$MarketplaceItemDetail {
     // User-specific state; null when caller is anonymous
     int? userRating,
     @Default(false) bool installed,
+    @Default(false) bool isBuiltin,
   }) = _MarketplaceItemDetail;
 
   factory MarketplaceItemDetail.fromJson(Map<String, dynamic> json) =>

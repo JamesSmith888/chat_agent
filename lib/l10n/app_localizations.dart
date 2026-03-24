@@ -410,6 +410,12 @@ abstract class AppLocalizations {
   /// **'重新生成'**
   String get chatMessageRegenerate;
 
+  /// No description provided for @chatResumePlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续执行'**
+  String get chatResumePlan;
+
   /// No description provided for @chatToolCallLabel.
   ///
   /// In zh, this message translates to:
@@ -1897,6 +1903,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已安装'**
   String get marketplaceInstalled;
+
+  /// No description provided for @marketplaceBuiltin.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置'**
+  String get marketplaceBuiltin;
 
   /// No description provided for @marketplaceUninstall.
   ///
