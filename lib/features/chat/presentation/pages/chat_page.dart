@@ -2,15 +2,18 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/locale/locale_provider.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../apiconfig/data/apiconfig_repository.dart';
 import '../../../apiconfig/data/model_list_repository.dart';
@@ -21,7 +24,9 @@ import '../../data/conversation_repository.dart';
 import '../../domain/chat_message.dart';
 import '../chat_notifier.dart';
 import '../widgets/clarification_form.dart';
+import '../widgets/suggestion_chips_bar.dart';
 import '../widgets/tool_auth_card.dart';
+import '../../../subscriptions/presentation/subscription_notifier.dart';
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
@@ -42,18 +47,173 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   final List<ChatAttachment> _pendingAttachments = [];
   bool _bannerDismissed = false;
 
+  /// Smart auto-scroll: follows LLM output unless the user scrolled up.
+  bool _autoScroll = true;
+  static const double _autoScrollThreshold = 80.0;
+
   /// ID of the assistant message whose plan bar the user has dismissed.
   /// Reset whenever the active conversation changes so the bar shows again
   /// for new conversations.
   String? _dismissedPlanMessageId;
   String? _lastSeenConversationId;
 
+  // ---------- Voice input ----------
+  SpeechToText? _speech;
+  bool _isListening = false;
+  // Tracks whether the engine has transitioned to the active 'listening' state.
+  // On Android the platform first fires 'notListening' before 'listening', so
+  // we must ignore early terminal statuses to avoid a false reset.
+  bool _listenSessionActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScrollPositionChanged);
+  }
+
+  /// Re-enables auto-scroll when the user has scrolled back close to the
+  /// bottom (within [_autoScrollThreshold] pixels).
+  void _onScrollPositionChanged() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (!_autoScroll &&
+        (pos.maxScrollExtent - pos.pixels) < _autoScrollThreshold) {
+      setState(() => _autoScroll = true);
+    }
+  }
+
   @override
   void dispose() {
+    _scrollController.removeListener(_onScrollPositionChanged);
+    _speech?.stop();
     _inputController.dispose();
     _scrollController.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  // ---------- Voice input ----------
+
+  Future<void> _toggleVoiceInput() async {
+    final l10n = AppLocalizations.of(context)!;
+
+    // Tapping while active: stop the current session immediately.
+    if (_isListening) {
+      await _speech?.stop();
+      if (mounted) {
+        setState(() {
+          _isListening = false;
+          _listenSessionActive = false;
+        });
+      }
+      return;
+    }
+
+    // Optimistic state update — gives immediate visual feedback while the
+    // async initialisation and permission request happen in the background.
+    setState(() => _isListening = true);
+
+    try {
+      // Lazy init: only on first use (avoids premature permission prompts).
+      // If a previous init failed, _speech is left null so we retry here.
+      if (_speech == null) {
+        final instance = SpeechToText();
+        final available = await instance.initialize(
+          onError: (_) {
+            if (mounted) {
+              setState(() {
+                _isListening = false;
+                _listenSessionActive = false;
+              });
+            }
+          },
+          onStatus: (status) {
+            if (!mounted) return;
+            if (status == SpeechToText.listeningStatus) {
+              // Engine confirmed active — gate is now open for terminal statuses.
+              setState(() => _listenSessionActive = true);
+            } else if (_listenSessionActive &&
+                (status == SpeechToText.doneStatus ||
+                    status == SpeechToText.notListeningStatus)) {
+              // Only reset once we know a real session was established.
+              // This filters out the spurious 'notListening' Android fires
+              // during startup, before the engine transitions to 'listening'.
+              setState(() {
+                _isListening = false;
+                _listenSessionActive = false;
+              });
+            }
+          },
+        );
+        if (!mounted) return;
+        if (!available) {
+          // Permissions denied or STT not available — inform user and clean up.
+          // Don't cache the failed instance: next tap will retry init so the
+          // user can grant microphone permission in Settings and try again.
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(l10n.voiceInputNotAvailable),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 4),
+            ),
+          );
+          setState(() => _isListening = false);
+          return;
+        }
+        _speech = instance;
+      }
+
+      // Reset the session gate before each new listen call.
+      _listenSessionActive = false;
+
+      await _speech!.listen(
+        onResult: (result) {
+          if (!mounted) return;
+          _inputController.text = result.recognizedWords;
+          if (result.finalResult) {
+            _inputController.selection = TextSelection.fromPosition(
+              TextPosition(offset: _inputController.text.length),
+            );
+            setState(() {
+              _isListening = false;
+              _listenSessionActive = false;
+            });
+          }
+        },
+        localeId: _resolveLocaleId(),
+        listenFor: const Duration(seconds: 30),
+        pauseFor: const Duration(seconds: 3),
+        listenOptions: SpeechListenOptions(cancelOnError: true),
+      );
+      // Note: do NOT check _speech.isListening here. isListening is driven by
+      // the platform status callbacks which are dispatched asynchronously after
+      // listen() returns. Checking it immediately always returns false and
+      // would incorrectly cancel the session that is still starting up.
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isListening = false;
+          _listenSessionActive = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.voiceInputError),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Maps the current app locale to a BCP 47 locale ID for the STT engine.
+  String? _resolveLocaleId() {
+    final langCode = ref.read(localeProvider).languageCode;
+    return switch (langCode) {
+      'zh' => 'zh_CN',
+      'en' => 'en_US',
+      _ => null,
+    };
   }
 
   void _addAttachments(List<ChatAttachment> attachments) {
@@ -96,6 +256,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           .sendMessage(text, attachments: attachments);
     }
 
+    setState(() => _autoScroll = true);
     _scrollToBottom();
   }
 
@@ -164,18 +325,23 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       case _AssistantMessageAction.copyPlainText:
         await _copyToClipboard(_markdownToPlainText(message.content));
       case _AssistantMessageAction.copyPlainTextQuiet:
-        await _copyToClipboard(_markdownToPlainText(message.content), showSnackBar: false);
+        await _copyToClipboard(
+          _markdownToPlainText(message.content),
+          showSnackBar: false,
+        );
       case _AssistantMessageAction.copyMarkdown:
         await _copyToClipboard(message.content);
       case _AssistantMessageAction.regenerate:
         await ref
             .read(chatProvider.notifier)
             .regenerateAssistantResponse(message.id);
+        setState(() => _autoScroll = true);
         _scrollToBottom();
     }
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool force = false}) {
+    if (!_autoScroll && !force) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -232,6 +398,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     }
 
     ref.listen(chatProvider, (prev, next) {
+      if (prev?.activeConversationId != next.activeConversationId) {
+        _autoScroll = true;
+      }
       if (next.messages.isNotEmpty) _scrollToBottom();
       if (next.error != null) {
         if (next.error == 'anonymous_limit_reached') {
@@ -341,17 +510,25 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             child: Column(
               children: [
                 Expanded(
-                  child: chatState.messages.isEmpty
-                      ? _WelcomeView(l10n: l10n, hasToken: hasToken)
-                      : _MessageList(
-                          messages: chatState.messages,
-                          scrollController: _scrollController,
-                          onUserAction: _handleUserMessageAction,
-                          onAssistantAction: _handleAssistantMessageAction,
-                          lastUsageTotalTokens: chatState.lastUsageTotalTokens,
-                          pendingInterrupt: chatState.pendingInterrupt,
-                          isResuming: chatState.isResuming,
-                        ),
+                  child: NotificationListener<UserScrollNotification>(
+                    onNotification: (n) {
+                      if (n.direction == ScrollDirection.reverse) {
+                        setState(() => _autoScroll = false);
+                      }
+                      return false;
+                    },
+                    child: chatState.messages.isEmpty
+                        ? _WelcomeView(l10n: l10n, hasToken: hasToken)
+                        : _MessageList(
+                            messages: chatState.messages,
+                            scrollController: _scrollController,
+                            onUserAction: _handleUserMessageAction,
+                            onAssistantAction: _handleAssistantMessageAction,
+                            lastUsageTotalTokens: chatState.lastUsageTotalTokens,
+                            pendingInterrupt: chatState.pendingInterrupt,
+                            isResuming: chatState.isResuming,
+                          ),
+                  ),
                 ),
                 // Sticky plan execution bar — floats just above the input.
                 // Visible regardless of scroll position; persists until the
@@ -364,12 +541,31 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           l10n: l10n,
                           steps: activePlanSteps,
                           showResumeAction: canResumePlan,
-                          onResume: () => ref.read(chatProvider.notifier).resumePendingPlan(),
+                          onResume: () => ref
+                              .read(chatProvider.notifier)
+                              .resumePendingPlan(),
                           onDismiss: () => setState(
-                              () => _dismissedPlanMessageId = activePlanMessageId),
+                            () => _dismissedPlanMessageId = activePlanMessageId,
+                          ),
                         )
                       : const SizedBox.shrink(),
                 ),
+                // Suggestion chips — shown only when conversation is empty
+                // and idle (not sending, not in an interrupt).
+                if (chatState.messages.isEmpty &&
+                    !chatState.isInputBlocked &&
+                    chatState.aiSuggestionsEnabled &&
+                    chatState.suggestions.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: SuggestionChipsBar(
+                      suggestions: chatState.suggestions,
+                      onSelected: (text) {
+                        _inputController.text = text;
+                        _sendMessage();
+                      },
+                    ),
+                  ),
                 _InputBar(
                   controller: _inputController,
                   focusNode: _focusNode,
@@ -385,10 +581,27 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   pendingAttachments: _pendingAttachments,
                   onPickAttachments: () => _showAttachmentPicker(context),
                   onRemoveAttachment: _removeAttachment,
+                  isListening: _isListening,
+                  onVoiceToggle: _toggleVoiceInput,
                 ),
               ],
             ),
           ),
+          // Scroll-to-bottom FAB — visible while the user has scrolled up.
+          if (!_autoScroll && chatState.messages.isNotEmpty)
+            Positioned(
+              right: 16,
+              bottom: 80,
+              child: FloatingActionButton.small(
+                heroTag: 'scrollToBottom',
+                onPressed: () {
+                  setState(() => _autoScroll = true);
+                  _scrollToBottom(force: true);
+                },
+                tooltip: l10n.chatScrollToBottom,
+                child: const Icon(Icons.keyboard_arrow_down_rounded),
+              ),
+            ),
           // Floating top buttons and banner
           Positioned(
             top: 0,
@@ -452,7 +665,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     ),
                   ),
                   // Anonymous quota banner (only when not logged in and has remaining)
-                  if (!isLoggedIn && !chatState.isAnonymousLimitReached && !_bannerDismissed)
+                  if (!isLoggedIn &&
+                      !chatState.isAnonymousLimitReached &&
+                      !_bannerDismissed)
                     _AnonymousBanner(
                       remaining: chatState.anonymousRemaining,
                       l10n: l10n,
@@ -576,6 +791,7 @@ class _ModelSelectorBadge extends ConsumerStatefulWidget {
   });
 
   final UserApiConfig? activeConfig;
+
   /// All API configs owned by the user. Used to show the key switcher when
   /// more than one config exists.
   final List<UserApiConfig> allConfigs;
@@ -863,20 +1079,22 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
   /// Opens a single bottom sheet that lets the user switch API config (chips)
   /// and select a model (list) in one step.
   Future<void> _showUnifiedSheet(BuildContext context) async {
-    final result = await showModalBottomSheet<
-        ({String? configId, String? modelId, bool? supportsVision})>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => _ModelAndConfigSheet(
-        configs: widget.allConfigs,
-        selectedConfigId: widget.activeConfig?.id,
-        selectedModel: _localModel ?? widget.activeConfig?.model,
-        l10n: widget.l10n,
-      ),
-    );
+    final result =
+        await showModalBottomSheet<
+          ({String? configId, String? modelId, bool? supportsVision})
+        >(
+          context: context,
+          isScrollControlled: true,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          builder: (ctx) => _ModelAndConfigSheet(
+            configs: widget.allConfigs,
+            selectedConfigId: widget.activeConfig?.id,
+            selectedModel: _localModel ?? widget.activeConfig?.model,
+            l10n: widget.l10n,
+          ),
+        );
 
     if (result == null || !mounted) return;
 
@@ -896,8 +1114,9 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
 
     if (newModelId == null || !mounted) return;
 
-    final currentModel =
-        configChanged ? null : (_localModel ?? widget.activeConfig?.model);
+    final currentModel = configChanged
+        ? null
+        : (_localModel ?? widget.activeConfig?.model);
     if (newModelId == currentModel) return;
 
     final targetId = newConfigId ?? oldConfigId;
@@ -920,10 +1139,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: Text(error),
-              behavior: SnackBarBehavior.floating,
-            ),
+            SnackBar(content: Text(error), behavior: SnackBarBehavior.floating),
           );
       }
     } catch (e) {
@@ -944,12 +1160,12 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
   }
 
   static Color _providerColor(String provider) => switch (provider) {
-        'deepseek' => const Color(0xFF4A90E2),
-        'openai' => const Color(0xFF10A37F),
-        'anthropic' => const Color(0xFFD97706),
-        'google' => const Color(0xFF4285F4),
-        _ => const Color(0xFF6B7280),
-      };
+    'deepseek' => const Color(0xFF4A90E2),
+    'openai' => const Color(0xFF10A37F),
+    'anthropic' => const Color(0xFFD97706),
+    'google' => const Color(0xFF4285F4),
+    _ => const Color(0xFF6B7280),
+  };
 }
 
 /// Unified bottom sheet for selecting API config and model.
@@ -974,8 +1190,7 @@ class _ModelAndConfigSheet extends ConsumerStatefulWidget {
       _ModelAndConfigSheetState();
 }
 
-class _ModelAndConfigSheetState
-    extends ConsumerState<_ModelAndConfigSheet> {
+class _ModelAndConfigSheetState extends ConsumerState<_ModelAndConfigSheet> {
   late String? _configId;
   String? _model;
   List<ModelInfo> _models = [];
@@ -997,7 +1212,9 @@ class _ModelAndConfigSheetState
     setState(() => _loadingModels = true);
     try {
       final config = _selectedConfig;
-      final models = await ref.read(modelListRepositoryProvider).listModels(
+      final models = await ref
+          .read(modelListRepositoryProvider)
+          .listModels(
             provider: config?.provider ?? 'platform',
             baseUrl: config?.baseUrl,
           );
@@ -1023,8 +1240,9 @@ class _ModelAndConfigSheetState
   }
 
   void _onModelTap(ModelInfo m) {
-    Navigator.of(context)
-        .pop<({String? configId, String? modelId, bool? supportsVision})>((
+    Navigator.of(
+      context,
+    ).pop<({String? configId, String? modelId, bool? supportsVision})>((
       configId: _configId,
       modelId: m.id,
       supportsVision: m.supportsVision,
@@ -1061,8 +1279,9 @@ class _ModelAndConfigSheetState
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
               child: Text(
                 widget.l10n.apiconfigSwitchKey,
-                style: theme.textTheme.labelSmall
-                    ?.copyWith(color: colorScheme.onSurfaceVariant),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
             SizedBox(
@@ -1104,12 +1323,13 @@ class _ModelAndConfigSheetState
                       color: active
                           ? colorScheme.onPrimaryContainer
                           : colorScheme.onSurfaceVariant,
-                      fontWeight:
-                          active ? FontWeight.w600 : FontWeight.w400,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                       fontSize: 12,
                     ),
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 4, vertical: 0),
+                      horizontal: 4,
+                      vertical: 0,
+                    ),
                   );
                 },
               ),
@@ -1124,8 +1344,9 @@ class _ModelAndConfigSheetState
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
             child: Text(
               widget.l10n.apiconfigSelectModel,
-              style: theme.textTheme.labelSmall
-                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
 
@@ -1137,13 +1358,13 @@ class _ModelAndConfigSheetState
             )
           else if (_models.isEmpty)
             Padding(
-              padding:
-                  const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
               child: Center(
                 child: Text(
                   '暂无可用模型',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: colorScheme.onSurfaceVariant),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             )
@@ -1161,15 +1382,19 @@ class _ModelAndConfigSheetState
                     leading: SizedBox(
                       width: 20,
                       child: isSelected
-                          ? Icon(Icons.check_rounded,
-                              size: 16, color: colorScheme.primary)
+                          ? Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: colorScheme.primary,
+                            )
                           : null,
                     ),
                     title: Text(
                       m.displayName,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight:
-                            isSelected ? FontWeight.w600 : FontWeight.w400,
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
                       ),
                     ),
                     onTap: () => _onModelTap(m),
@@ -1185,27 +1410,27 @@ class _ModelAndConfigSheetState
   }
 
   static Color _providerColor(String provider) => switch (provider) {
-        'deepseek' => const Color(0xFF4A90E2),
-        'openai' => const Color(0xFF10A37F),
-        'anthropic' => const Color(0xFFD97706),
-        'google' => const Color(0xFF4285F4),
-        _ => const Color(0xFF6B7280),
-      };
+    'deepseek' => const Color(0xFF4A90E2),
+    'openai' => const Color(0xFF10A37F),
+    'anthropic' => const Color(0xFFD97706),
+    'google' => const Color(0xFF4285F4),
+    _ => const Color(0xFF6B7280),
+  };
 
   static String _providerName(String provider) => switch (provider) {
-        'deepseek' => 'DeepSeek',
-        'openai' => 'OpenAI',
-        'anthropic' => 'Anthropic',
-        'google' => 'Google',
-        _ => 'Custom',
-      };
+    'deepseek' => 'DeepSeek',
+    'openai' => 'OpenAI',
+    'anthropic' => 'Anthropic',
+    'google' => 'Google',
+    _ => 'Custom',
+  };
 }
 
 // ---------------------------------------------------------------------------
 // History Drawer
 // ---------------------------------------------------------------------------
 
-class _HistoryDrawer extends StatelessWidget {
+class _HistoryDrawer extends ConsumerWidget {
   const _HistoryDrawer({
     required this.conversations,
     required this.activeId,
@@ -1225,9 +1450,10 @@ class _HistoryDrawer extends StatelessWidget {
   final VoidCallback onSettingsTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
+    final unreadCount = ref.watch(inboxUnreadCountProvider);
 
     return Drawer(
       child: SafeArea(
@@ -1244,6 +1470,19 @@ class _HistoryDrawer extends StatelessWidget {
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
+                    ),
+                  ),
+                  // Notification inbox badge
+                  Badge(
+                    isLabelVisible: unreadCount > 0,
+                    label: Text('$unreadCount'),
+                    child: IconButton(
+                      icon: const Icon(Icons.notifications_outlined),
+                      tooltip: l10n.inboxTitle,
+                      onPressed: () {
+                        Navigator.of(context).pop(); // close drawer
+                        context.push(AppConstants.notificationInboxPath);
+                      },
                     ),
                   ),
                   IconButton(
@@ -1403,7 +1642,6 @@ class _WelcomeView extends StatelessWidget {
               ),
               textAlign: TextAlign.center,
             ),
-
           ],
         ),
       ),
@@ -1452,7 +1690,12 @@ class _LoginPromptCard extends StatelessWidget {
 
 enum _UserMessageAction { copy, edit }
 
-enum _AssistantMessageAction { copyPlainText, copyPlainTextQuiet, copyMarkdown, regenerate }
+enum _AssistantMessageAction {
+  copyPlainText,
+  copyPlainTextQuiet,
+  copyMarkdown,
+  regenerate,
+}
 
 class _MessageList extends StatelessWidget {
   const _MessageList({
@@ -1484,6 +1727,7 @@ class _MessageList extends StatelessWidget {
     return ListView.builder(
       controller: scrollController,
       padding: const EdgeInsets.fromLTRB(16, 60, 16, 12),
+      cacheExtent: 1200,
       itemCount: totalCount,
       itemBuilder: (context, index) {
         if (index < messages.length) {
@@ -1499,7 +1743,9 @@ class _MessageList extends StatelessWidget {
           // For the latest response, also accept the transient state value
           // (covers the window before persistence completes).
           UsageInfo? usage = message.usage;
-          if (usage == null && isLastAssistant && lastUsageTotalTokens != null) {
+          if (usage == null &&
+              isLastAssistant &&
+              lastUsageTotalTokens != null) {
             usage = UsageInfo(
               totalTokens: lastUsageTotalTokens!,
               requestTokens: 0,
@@ -1509,8 +1755,9 @@ class _MessageList extends StatelessWidget {
 
           // Collect each assistant turn's usage up to and including this message
           // so the detail popup can display a conversation cumulative section.
-          final displayUsage =
-              message.isAssistant && !message.isStreaming ? usage : null;
+          final displayUsage = message.isAssistant && !message.isStreaming
+              ? usage
+              : null;
           List<UsageInfo>? conversationUsages;
           if (displayUsage != null) {
             conversationUsages = [];
@@ -1524,6 +1771,7 @@ class _MessageList extends StatelessWidget {
           }
 
           return _MessageBubble(
+            key: ValueKey(message.id),
             message: message,
             onUserAction: onUserAction,
             onAssistantAction: onAssistantAction,
@@ -1570,8 +1818,9 @@ class _MessageList extends StatelessWidget {
   }
 }
 
-class _MessageBubble extends StatelessWidget {
+class _MessageBubble extends StatefulWidget {
   const _MessageBubble({
+    super.key,
     required this.message,
     required this.onUserAction,
     required this.onAssistantAction,
@@ -1587,10 +1836,28 @@ class _MessageBubble extends StatelessWidget {
   final List<UsageInfo>? conversationUsages;
 
   @override
+  State<_MessageBubble> createState() => _MessageBubbleState();
+}
+
+class _MessageBubbleState extends State<_MessageBubble>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => !widget.message.isStreaming;
+
+  @override
+  void didUpdateWidget(_MessageBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.isStreaming && !widget.message.isStreaming) {
+      updateKeepAlive();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isUser = message.isUser;
+    final isUser = widget.message.isUser;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -1599,44 +1866,36 @@ class _MessageBubble extends StatelessWidget {
             ? Align(
                 alignment: Alignment.centerRight,
                 child: _UserMessageSurface(
-                  message: message,
+                  message: widget.message,
                   colorScheme: colorScheme,
                   textStyle: theme.textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onPrimary,
                     height: 1.5,
                   ),
-                  onSelected: (action) => onUserAction(message, action),
+                  onSelected: (action) =>
+                      widget.onUserAction(widget.message, action),
                 ),
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Inline plan panel shown only for completed messages.
-                  // While streaming, the sticky bar above the input provides
-                  // visibility; we show the inline panel once streaming ends
-                  // so the user can scroll back and review the full plan.
-                  if (message.planSteps.isNotEmpty && !message.isStreaming)
-                    _PlanProgressPanel(
-                      steps: message.planSteps,
-                      isStreaming: false,
-                    ),
                   ..._buildInterleavedContent(
                     context,
-                    message,
+                    widget.message,
                     theme,
                     colorScheme,
                   ),
-                  if (message.citations.isNotEmpty)
-                    _CitationsPanel(citations: message.citations),
-                  if (message.activatedSkills.isNotEmpty)
-                    _ActivatedSkillsRow(skills: message.activatedSkills),
+                  if (widget.message.activatedSkills.isNotEmpty)
+                    _ActivatedSkillsRow(
+                        skills: widget.message.activatedSkills),
                   const SizedBox(height: 4),
                   _MessageActionButton(
-                    isStreaming: message.isStreaming,
+                    isStreaming: widget.message.isStreaming,
                     onAssistantSelected: (action) =>
-                        onAssistantAction(message, action),
-                    usage: usage,
-                    conversationUsages: conversationUsages,
+                        widget.onAssistantAction(widget.message, action),
+                    usage: widget.usage,
+                    conversationUsages: widget.conversationUsages,
+                    citations: widget.message.citations,
                   ),
                 ],
               ),
@@ -1734,70 +1993,131 @@ List<Widget> _buildInterleavedContent(
   return widgets;
 }
 
+// Module-level stylesheet cache — avoids re-allocating 15+ TextStyle objects
+// on every build frame during streaming.
+ThemeData? _cachedMarkdownTheme;
+MarkdownStyleSheet? _cachedMarkdownStyleSheet;
+
+MarkdownStyleSheet _buildMarkdownStyleSheet(
+    ThemeData theme, ColorScheme colorScheme) {
+  if (identical(_cachedMarkdownTheme, theme) &&
+      _cachedMarkdownStyleSheet != null) {
+    return _cachedMarkdownStyleSheet!;
+  }
+  _cachedMarkdownTheme = theme;
+  _cachedMarkdownStyleSheet = MarkdownStyleSheet.fromTheme(theme).copyWith(
+    p: theme.textTheme.bodyMedium?.copyWith(
+      color: colorScheme.onSurface,
+      height: 1.5,
+    ),
+    code: theme.textTheme.bodySmall?.copyWith(
+      fontFamily: 'monospace',
+      color: colorScheme.primary,
+      backgroundColor: Colors.transparent,
+    ),
+    codeblockDecoration: BoxDecoration(
+      color: colorScheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    codeblockPadding: const EdgeInsets.all(12),
+    blockquoteDecoration: BoxDecoration(
+      border: Border(left: BorderSide(color: colorScheme.primary, width: 3)),
+    ),
+    blockquotePadding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
+    h1: theme.textTheme.titleLarge?.copyWith(
+      color: colorScheme.onSurface,
+      fontWeight: FontWeight.w700,
+    ),
+    h2: theme.textTheme.titleMedium?.copyWith(
+      color: colorScheme.onSurface,
+      fontWeight: FontWeight.w600,
+    ),
+    h3: theme.textTheme.titleSmall?.copyWith(
+      color: colorScheme.onSurface,
+      fontWeight: FontWeight.w600,
+    ),
+    listBullet: theme.textTheme.bodyMedium?.copyWith(
+      color: colorScheme.onSurface,
+    ),
+    tableBody: theme.textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurface,
+    ),
+    tableHead: theme.textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurface,
+      fontWeight: FontWeight.w600,
+    ),
+    tableBorder: TableBorder.all(color: colorScheme.outlineVariant, width: 1),
+  );
+  return _cachedMarkdownStyleSheet!;
+}
+
+Future<void> _onMarkdownLinkTap(
+    String text, String? href, String title) async {
+  if (href == null || href.isEmpty) return;
+  // Uri.tryParse handles Unicode (Chinese characters) natively in Dart.
+  // Do NOT use Uri.encodeFull here — the markdown parser already
+  // percent-encodes non-ASCII chars, so a second pass would double-encode
+  // (e.g. %E9... → %25E9...) causing Amap to display raw percent sequences.
+  final uri = Uri.tryParse(href);
+  if (uri == null) return;
+  if (await canLaunchUrl(uri)) {
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
+
 Widget _buildMarkdown(
   String data,
   bool isStreaming,
   ThemeData theme,
   ColorScheme colorScheme,
 ) {
-  return MarkdownBody(
-    data: data,
-    selectable: !isStreaming,
-    onTapLink: (text, href, title) async {
-      if (href == null || href.isEmpty) return;
-      // Uri.tryParse handles Unicode (Chinese characters) natively in Dart.
-      // Do NOT use Uri.encodeFull here — the markdown parser already
-      // percent-encodes non-ASCII chars, so a second pass would double-encode
-      // (e.g. %E9... → %25E9...) causing Amap to display raw percent sequences.
-      final uri = Uri.tryParse(href);
-      if (uri == null) return;
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
-    },
-    styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-      p: theme.textTheme.bodyMedium?.copyWith(
-        color: colorScheme.onSurface,
-        height: 1.5,
+  final styleSheet = _buildMarkdownStyleSheet(theme, colorScheme);
+
+  if (!isStreaming) {
+    return MarkdownBody(
+      data: data,
+      selectable: true,
+      onTapLink: _onMarkdownLinkTap,
+      styleSheet: styleSheet,
+    );
+  }
+
+  // During streaming: split at the last paragraph boundary so the "frozen"
+  // prefix has a stable ValueKey — Flutter can skip re-diffing it — and only
+  // the small active tail (~1 paragraph) is re-parsed every frame.
+  final splitIdx = data.lastIndexOf('\n\n');
+  if (splitIdx <= 0) {
+    return MarkdownBody(
+      data: data,
+      selectable: false,
+      onTapLink: _onMarkdownLinkTap,
+      styleSheet: styleSheet,
+    );
+  }
+
+  final frozen = data.substring(0, splitIdx);
+  final tail = data.substring(splitIdx + 2);
+
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      KeyedSubtree(
+        key: ValueKey('md_frozen_${frozen.length}'),
+        child: MarkdownBody(
+          data: frozen,
+          selectable: false,
+          onTapLink: _onMarkdownLinkTap,
+          styleSheet: styleSheet,
+        ),
       ),
-      code: theme.textTheme.bodySmall?.copyWith(
-        fontFamily: 'monospace',
-        color: colorScheme.primary,
-        backgroundColor: Colors.transparent,
-      ),
-      codeblockDecoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      codeblockPadding: const EdgeInsets.all(12),
-      blockquoteDecoration: BoxDecoration(
-        border: Border(left: BorderSide(color: colorScheme.primary, width: 3)),
-      ),
-      blockquotePadding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
-      h1: theme.textTheme.titleLarge?.copyWith(
-        color: colorScheme.onSurface,
-        fontWeight: FontWeight.w700,
-      ),
-      h2: theme.textTheme.titleMedium?.copyWith(
-        color: colorScheme.onSurface,
-        fontWeight: FontWeight.w600,
-      ),
-      h3: theme.textTheme.titleSmall?.copyWith(
-        color: colorScheme.onSurface,
-        fontWeight: FontWeight.w600,
-      ),
-      listBullet: theme.textTheme.bodyMedium?.copyWith(
-        color: colorScheme.onSurface,
-      ),
-      tableBody: theme.textTheme.bodySmall?.copyWith(
-        color: colorScheme.onSurface,
-      ),
-      tableHead: theme.textTheme.bodySmall?.copyWith(
-        color: colorScheme.onSurface,
-        fontWeight: FontWeight.w600,
-      ),
-      tableBorder: TableBorder.all(color: colorScheme.outlineVariant, width: 1),
-    ),
+      if (tail.isNotEmpty)
+        MarkdownBody(
+          data: tail,
+          selectable: false,
+          onTapLink: _onMarkdownLinkTap,
+          styleSheet: styleSheet,
+        ),
+    ],
   );
 }
 
@@ -1836,165 +2156,115 @@ class _StickyPlanBarState extends State<_StickyPlanBar> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.steps.isEmpty) return const SizedBox.shrink();
+
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final doneCount =
-        widget.steps.where((s) => s.status == PlanStepStatus.done).length;
+    final doneCount = widget.steps
+        .where((s) => s.status == PlanStepStatus.done)
+        .length;
     final total = widget.steps.length;
-    final hasRunning = widget.steps.any((s) => s.status == PlanStepStatus.running);
-    final hasInterrupted = widget.steps.any((s) => s.status == PlanStepStatus.interrupted);
-    final isCompleted = total > 0 && doneCount == total;
 
-    // Find the currently running step name for the collapsed summary line.
-    PlanStep? runningStep;
-    for (final s in widget.steps) {
-      if (s.status == PlanStepStatus.running) {
-        runningStep = s;
-        break;
-      }
-    }
-
-    return Material(
-      color: cs.surfaceContainerLow,
-      elevation: 0,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Subtle top divider
-          Divider(height: 1, thickness: 0.5, color: cs.outlineVariant.withValues(alpha: 0.5)),
-          // Header row — always visible, tap to expand/collapse
-          InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+    return Padding(
+      padding: const EdgeInsets.only(left: 12, right: 12, bottom: 12),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHigh.withValues(alpha: 0.9),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.4),
+                  width: 0.5,
+                ),
+              ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox.square(
-                    dimension: 16,
-                    child: Center(
-                      child: switch ((hasRunning, hasInterrupted, isCompleted)) {
-                        (true, _, _) => CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            backgroundColor: cs.outlineVariant.withValues(alpha: 0.4),
-                            valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
+                  InkWell(
+                    onTap: () => setState(() => _expanded = !_expanded),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.account_tree_rounded,
+                            size: 14,
+                            color: cs.primary,
                           ),
-                        (false, true, _) => Icon(
-                            Icons.pause_circle_rounded,
-                            size: 16,
-                            color: cs.tertiary,
+                          const SizedBox(width: 8),
+                          Text(
+                            '执行计划 ($doneCount/$total)',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: cs.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        (false, false, true) => const Icon(
-                            Icons.check_circle_rounded,
-                            size: 16,
-                            color: Color(0xFF2E7D32),
+                          const SizedBox(width: 6),
+                          Icon(
+                            _expanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 14,
+                            color: cs.onSurfaceVariant,
                           ),
-                        _ => CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            value: total > 0 ? doneCount / total : 0,
-                            backgroundColor: cs.outlineVariant.withValues(alpha: 0.4),
-                            valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
-                          ),
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '执行计划',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: cs.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: cs.primaryContainer,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '$doneCount/$total',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: cs.onPrimaryContainer,
-                        fontWeight: FontWeight.w600,
+                        ],
                       ),
                     ),
                   ),
-                  if (widget.showResumeAction) ...[
-                    const SizedBox(width: 8),
-                    GestureDetector(
+                  if (widget.showResumeAction && !_expanded) ...[
+                    Container(
+                      width: 1,
+                      height: 12,
+                      color: cs.outlineVariant.withValues(alpha: 0.5),
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                    InkWell(
                       onTap: widget.onResume,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: cs.tertiaryContainer,
-                          borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
                         ),
                         child: Text(
                           widget.l10n.chatResumePlan,
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: cs.onTertiaryContainer,
+                            color: cs.tertiary,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
                   ],
-                  const SizedBox(width: 8),
-                  // Current step name (italic, single line, fills remaining space)
-                  if (runningStep != null)
-                    Expanded(
-                      child: Text(
-                        runningStep.title,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          fontStyle: FontStyle.italic,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    )
-                  else if (hasInterrupted)
-                    Expanded(
-                      child: Text(
-                        '任务已中断，可继续执行',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          fontStyle: FontStyle.italic,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    )
-                  else if (isCompleted)
-                    Expanded(
-                      child: Text(
-                        '任务已完成',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          fontStyle: FontStyle.italic,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    )
-                  else if (!widget.showResumeAction)
-                    const Spacer(),
-                  // Expand / collapse chevron
-                  Icon(
-                    _expanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                    size: 18,
-                    color: cs.onSurfaceVariant,
+                  Container(
+                    width: 1,
+                    height: 12,
+                    color: cs.outlineVariant.withValues(alpha: 0.5),
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
                   ),
-                  const SizedBox(width: 2),
-                  // Dismiss × button — user closes the bar when done reviewing
-                  GestureDetector(
+                  InkWell(
                     onTap: widget.onDismiss,
+                    borderRadius: BorderRadius.circular(16),
                     child: Padding(
-                      padding: const EdgeInsets.only(left: 4),
+                      padding: const EdgeInsets.only(
+                        left: 6,
+                        right: 10,
+                        top: 6,
+                        bottom: 6,
+                      ),
                       child: Icon(
                         Icons.close_rounded,
-                        size: 16,
+                        size: 14,
                         color: cs.onSurfaceVariant,
                       ),
                     ),
@@ -2002,30 +2272,75 @@ class _StickyPlanBarState extends State<_StickyPlanBar> {
                 ],
               ),
             ),
-          ),
-          // Expanded step list with smooth height animation
-          AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            child: _expanded
-                ? Padding(
-                    padding: const EdgeInsets.only(left: 14, right: 14, bottom: 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: widget.steps.asMap().entries.map((e) {
-                        return _PlanStepRow(
-                          step: e.value,
-                          index: e.key,
-                          isLast: e.key == widget.steps.length - 1,
-                          theme: theme,
-                          colorScheme: cs,
-                        );
-                      }).toList(),
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              alignment: Alignment.bottomLeft,
+              child: _expanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: cs.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: cs.outlineVariant.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.showResumeAction) ...[
+                              Row(
+                                children: [
+                                  const Spacer(),
+                                  GestureDetector(
+                                    onTap: widget.onResume,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: cs.tertiaryContainer,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        widget.l10n.chatResumePlan,
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: cs.onTertiaryContainer,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            ...widget.steps.asMap().entries.map((e) {
+                              return _PlanStepRow(
+                                step: e.value,
+                                index: e.key,
+                                isLast: e.key == widget.steps.length - 1,
+                                theme: theme,
+                                colorScheme: cs,
+                              );
+                            }).toList(),
+                          ],
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2050,79 +2365,6 @@ class _StickyPlanBarState extends State<_StickyPlanBar> {
 ///
 /// A header row shows "执行计划  N/total" so the user always knows the
 /// overall progress at a glance.
-class _PlanProgressPanel extends StatelessWidget {
-  const _PlanProgressPanel({
-    required this.steps,
-    required this.isStreaming,
-  });
-
-  final List<PlanStep> steps;
-  final bool isStreaming;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final doneCount = steps.where((s) => s.status == PlanStepStatus.done).length;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 2, right: 2),
-      child: Container(
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: colorScheme.outlineVariant.withOpacity(0.5),
-            width: 0.5,
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Header row: icon + label + progress counter
-            Row(
-              children: [
-                Icon(
-                  Icons.account_tree_rounded,
-                  size: 11,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '执行计划',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.4,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  '$doneCount / ${steps.length}',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            // Step rows
-            ...steps.asMap().entries.map((entry) => _PlanStepRow(
-                  step: entry.value,
-                  index: entry.key,
-                  isLast: entry.key == steps.length - 1,
-                  theme: theme,
-                  colorScheme: colorScheme,
-                )),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// A single row inside [_PlanProgressPanel] — shows a status icon and the
 /// step title.  The running step gets a bold style and a spinner; done steps
 /// get a muted tick; failed steps are struck through.
@@ -2147,17 +2389,17 @@ class _PlanStepRow extends StatelessWidget {
     const doneColor = Color(0xFF2E7D32); // Material green-800
 
     final color = switch (step.status) {
-      PlanStepStatus.done    => doneColor,
+      PlanStepStatus.done => doneColor,
       PlanStepStatus.running => colorScheme.tertiary,
-      PlanStepStatus.failed  => colorScheme.error,
+      PlanStepStatus.failed => colorScheme.error,
       PlanStepStatus.interrupted => colorScheme.tertiary,
       PlanStepStatus.pending => colorScheme.outlineVariant,
     };
 
     final textColor = switch (step.status) {
-      PlanStepStatus.done    => colorScheme.onSurface.withValues(alpha: 0.75),
+      PlanStepStatus.done => colorScheme.onSurface.withValues(alpha: 0.75),
       PlanStepStatus.running => colorScheme.onSurface,
-      PlanStepStatus.failed  => colorScheme.error,
+      PlanStepStatus.failed => colorScheme.error,
       PlanStepStatus.interrupted => colorScheme.onSurface,
       PlanStepStatus.pending => colorScheme.onSurfaceVariant,
     };
@@ -2174,32 +2416,32 @@ class _PlanStepRow extends StatelessWidget {
             child: Center(
               child: switch (step.status) {
                 PlanStepStatus.running => SizedBox.square(
-                    dimension: 13,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 1.5,
-                      valueColor: AlwaysStoppedAnimation<Color>(color),
-                    ),
+                  dimension: 13,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.5,
+                    valueColor: AlwaysStoppedAnimation<Color>(color),
                   ),
+                ),
                 PlanStepStatus.done => Icon(
-                    Icons.check_circle_rounded,
-                    size: 15,
-                    color: color,
-                  ),
+                  Icons.check_circle_rounded,
+                  size: 15,
+                  color: color,
+                ),
                 PlanStepStatus.failed => Icon(
-                    Icons.cancel_rounded,
-                    size: 14,
-                    color: color,
-                  ),
+                  Icons.cancel_rounded,
+                  size: 14,
+                  color: color,
+                ),
                 PlanStepStatus.interrupted => Icon(
-                    Icons.pause_circle_rounded,
-                    size: 15,
-                    color: color,
-                  ),
+                  Icons.pause_circle_rounded,
+                  size: 15,
+                  color: color,
+                ),
                 PlanStepStatus.pending => Icon(
-                    Icons.radio_button_unchecked_rounded,
-                    size: 13,
-                    color: color,
-                  ),
+                  Icons.radio_button_unchecked_rounded,
+                  size: 13,
+                  color: color,
+                ),
               },
             ),
           ),
@@ -2265,140 +2507,6 @@ class _ActivatedSkillsRow extends StatelessWidget {
             side: BorderSide.none,
           );
         }).toList(),
-      ),
-    );
-  }
-}
-
-/// Collapsible "参考来源" panel displayed below an assistant message that
-/// performed a web search.  Each citation opens in an in-app browser.
-class _CitationsPanel extends StatelessWidget {
-  const _CitationsPanel({required this.citations});
-
-  final List<CitationItem> citations;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
-      child: Theme(
-        data: theme.copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
-          childrenPadding: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.5)),
-          ),
-          collapsedShape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: BorderSide(color: colorScheme.outlineVariant.withOpacity(0.5)),
-          ),
-          leading: Icon(
-            Icons.language_rounded,
-            size: 16,
-            color: colorScheme.primary,
-          ),
-          title: Text(
-            '参考来源 (${citations.length})',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          initiallyExpanded: false,
-          children: citations.asMap().entries.map((entry) {
-            final index = entry.key;
-            final src = entry.value;
-            return Column(
-              children: [
-                if (index > 0)
-                  Divider(
-                    height: 1,
-                    indent: 12,
-                    endIndent: 12,
-                    color: colorScheme.outlineVariant.withOpacity(0.5),
-                  ),
-                InkWell(
-                  borderRadius: BorderRadius.circular(4),
-                  onTap: () async {
-                    final uri = Uri.tryParse(src.url);
-                    if (uri != null) {
-                      await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
-                    }
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2, right: 8),
-                          child: Text(
-                            '${index + 1}',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.outline,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                src.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.primary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              if (src.snippet.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  src.snippet,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 2),
-                              Text(
-                                src.url,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.outline,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.open_in_new_rounded,
-                          size: 12,
-                          color: colorScheme.outline,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }).toList(),
-        ),
       ),
     );
   }
@@ -2503,12 +2611,14 @@ class _MessageActionButton extends StatefulWidget {
     required this.onAssistantSelected,
     this.usage,
     this.conversationUsages,
+    this.citations = const [],
   });
 
   final bool isStreaming;
   final ValueChanged<_AssistantMessageAction> onAssistantSelected;
   final UsageInfo? usage;
   final List<UsageInfo>? conversationUsages;
+  final List<CitationItem> citations;
 
   @override
   State<_MessageActionButton> createState() => _MessageActionButtonState();
@@ -2516,6 +2626,7 @@ class _MessageActionButton extends StatefulWidget {
 
 class _MessageActionButtonState extends State<_MessageActionButton> {
   bool _copied = false;
+  bool _citationsExpanded = false;
 
   Future<void> _quickCopy() async {
     widget.onAssistantSelected(_AssistantMessageAction.copyPlainTextQuiet);
@@ -2526,71 +2637,243 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = theme.colorScheme;
     final iconColor = colorScheme.onSurfaceVariant;
 
     if (widget.isStreaming) return const SizedBox.shrink();
 
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // Action buttons — left side for better accessibility and standard chat UI
         Row(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Quick copy button
-            IconButton(
-              icon: Icon(
-                _copied ? Icons.check_rounded : Icons.copy_rounded,
-                size: 15,
-                color: _copied ? colorScheme.primary : iconColor,
-              ),
-              tooltip: l10n.chatMessageCopyPlainText,
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.all(4),
-              constraints: const BoxConstraints(),
-              onPressed: _quickCopy,
-            ),
-            const SizedBox(width: 2),
-            // Regenerate button
-            IconButton(
-              icon: Icon(Icons.refresh_rounded, size: 15, color: iconColor),
-              tooltip: l10n.chatMessageRegenerate,
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.all(4),
-              constraints: const BoxConstraints(),
-              onPressed: () =>
-                  widget.onAssistantSelected(_AssistantMessageAction.regenerate),
-            ),
-            const SizedBox(width: 2),
-            // More (copy markdown, etc.)
-            PopupMenuButton<_AssistantMessageAction>(
-              tooltip: l10n.chatMessageActions,
-              color: colorScheme.surfaceContainerHigh,
-              onSelected: widget.onAssistantSelected,
-              itemBuilder: (context) => [
-                PopupMenuItem<_AssistantMessageAction>(
-                  value: _AssistantMessageAction.copyPlainText,
-                  child: Text(l10n.chatMessageCopyPlainText),
+            // Action buttons — left side for better accessibility and standard chat UI
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Quick copy button
+                IconButton(
+                  icon: Icon(
+                    _copied ? Icons.check_rounded : Icons.copy_rounded,
+                    size: 15,
+                    color: _copied ? colorScheme.primary : iconColor,
+                  ),
+                  tooltip: l10n.chatMessageCopyPlainText,
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.all(4),
+                  constraints: const BoxConstraints(),
+                  onPressed: _quickCopy,
                 ),
-                PopupMenuItem<_AssistantMessageAction>(
-                  value: _AssistantMessageAction.copyMarkdown,
-                  child: Text(l10n.chatMessageCopyMarkdown),
+                const SizedBox(width: 2),
+                // Regenerate button
+                IconButton(
+                  icon: Icon(Icons.refresh_rounded, size: 15, color: iconColor),
+                  tooltip: l10n.chatMessageRegenerate,
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.all(4),
+                  constraints: const BoxConstraints(),
+                  onPressed: () => widget.onAssistantSelected(
+                    _AssistantMessageAction.regenerate,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                // More (copy markdown, etc.)
+                PopupMenuButton<_AssistantMessageAction>(
+                  tooltip: l10n.chatMessageActions,
+                  color: colorScheme.surfaceContainerHigh,
+                  onSelected: widget.onAssistantSelected,
+                  itemBuilder: (context) => [
+                    PopupMenuItem<_AssistantMessageAction>(
+                      value: _AssistantMessageAction.copyPlainText,
+                      child: Text(l10n.chatMessageCopyPlainText),
+                    ),
+                    PopupMenuItem<_AssistantMessageAction>(
+                      value: _AssistantMessageAction.copyMarkdown,
+                      child: Text(l10n.chatMessageCopyMarkdown),
+                    ),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
+                    ),
+                    child: Icon(
+                      Icons.more_horiz_rounded,
+                      size: 15,
+                      color: iconColor,
+                    ),
+                  ),
                 ),
               ],
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                child: Icon(Icons.more_horiz_rounded, size: 15, color: iconColor),
-              ),
             ),
+
+            // Citations Toggle
+            if (widget.citations.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () =>
+                    setState(() => _citationsExpanded = !_citationsExpanded),
+                borderRadius: BorderRadius.circular(4),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.language_rounded,
+                        size: 13,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '参考来源 (${widget.citations.length})',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ), // Removed underline
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        _citationsExpanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 14,
+                        color: colorScheme.primary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+
+            const Spacer(),
+            // Token usage badge — right side
+            if (widget.usage != null)
+              _TokenUsageBadge(
+                usage: widget.usage!,
+                conversationUsages: widget.conversationUsages,
+              ),
           ],
         ),
-        const Spacer(),
-        // Token usage badge — right side
-        if (widget.usage != null)
-          _TokenUsageBadge(
-            usage: widget.usage!,
-            conversationUsages: widget.conversationUsages,
+
+        // Expanded citations list below the actions
+        if (widget.citations.isNotEmpty)
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: !_citationsExpanded
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 4),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: colorScheme.outlineVariant.withOpacity(0.5),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: widget.citations.asMap().entries.map((entry) {
+                          final index = entry.key;
+                          final src = entry.value;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (index > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 12,
+                                  endIndent: 12,
+                                  color: colorScheme.outlineVariant.withOpacity(
+                                    0.5,
+                                  ),
+                                ),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(4),
+                                onTap: () async {
+                                  final uri = Uri.tryParse(src.url);
+                                  if (uri != null) {
+                                    await launchUrl(
+                                      uri,
+                                      mode: LaunchMode.inAppBrowserView,
+                                    );
+                                  }
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: 2,
+                                          right: 8,
+                                        ),
+                                        child: Text(
+                                          '${index + 1}',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: colorScheme.outline,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              src.title,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: colorScheme.primary,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                            ),
+                                            if (src.snippet.isNotEmpty) ...[
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                src.snippet,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                      color: colorScheme
+                                                          .onSurfaceVariant,
+                                                      height: 1.3,
+                                                    ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
           ),
       ],
     );
@@ -2603,18 +2886,23 @@ class _TokenUsageBadge extends StatelessWidget {
   const _TokenUsageBadge({required this.usage, this.conversationUsages});
 
   final UsageInfo usage;
-  /// All assistant-turn usages up to and including this message (ordered).  
+
+  /// All assistant-turn usages up to and including this message (ordered).
   /// Used to display a cumulative section when there are 2+ turns.
   final List<UsageInfo>? conversationUsages;
 
   static String _fmt(int n) {
     if (n >= 1_000_000) {
       final m = n / 1_000_000;
-      return m == m.roundToDouble() ? '${m.round()}M' : '${m.toStringAsFixed(1)}M';
+      return m == m.roundToDouble()
+          ? '${m.round()}M'
+          : '${m.toStringAsFixed(1)}M';
     }
     if (n >= 1000) {
       final k = n / 1000;
-      return k == k.roundToDouble() ? '${k.round()}k' : '${k.toStringAsFixed(1)}k';
+      return k == k.roundToDouble()
+          ? '${k.round()}k'
+          : '${k.toStringAsFixed(1)}k';
     }
     return '$n';
   }
@@ -2634,8 +2922,9 @@ class _TokenUsageBadge extends StatelessWidget {
     final ratio = (cw != null && cw > 0)
         ? (usage.requestTokens / cw).clamp(0.0, 1.0)
         : null;
-    final ringColor =
-        ratio != null ? _ringColor(ratio, colorScheme) : colorScheme.primary;
+    final ringColor = ratio != null
+        ? _ringColor(ratio, colorScheme)
+        : colorScheme.primary;
 
     // Cumulative aggregation — only shown when there are 2+ assistant turns.
     final cUsages = conversationUsages;
@@ -2660,13 +2949,17 @@ class _TokenUsageBadge extends StatelessWidget {
         titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
         title: Row(
           children: [
-            Icon(Icons.generating_tokens_outlined,
-                size: 18, color: colorScheme.primary),
+            Icon(
+              Icons.generating_tokens_outlined,
+              size: 18,
+              color: colorScheme.primary,
+            ),
             const SizedBox(width: 8),
             Text(
               l10n.chatTokenUsageDetail,
-              style: theme.textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),
@@ -2735,7 +3028,9 @@ class _TokenUsageBadge extends StatelessWidget {
                     Text(
                       cw != null
                           ? l10n.chatContextWindowUsage(
-                              _fmt(usage.requestTokens), _fmt(cw))
+                              _fmt(usage.requestTokens),
+                              _fmt(cw),
+                            )
                           : _fmt(usage.requestTokens),
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
@@ -2747,7 +3042,8 @@ class _TokenUsageBadge extends StatelessWidget {
                     if (ratio != null)
                       Text(
                         l10n.chatContextWindowUsagePercent(
-                            (ratio * 100).toStringAsFixed(1)),
+                          (ratio * 100).toStringAsFixed(1),
+                        ),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: ringColor,
                           fontWeight: FontWeight.w600,
@@ -2757,8 +3053,9 @@ class _TokenUsageBadge extends StatelessWidget {
                       Text(
                         l10n.chatContextWindowUnknown,
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant
-                              .withValues(alpha: 0.6),
+                          color: colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.6,
+                          ),
                         ),
                       ),
                   ],
@@ -2766,7 +3063,7 @@ class _TokenUsageBadge extends StatelessWidget {
               ],
             ),
             // ── Conversation cumulative ─────────────────────────────────
-            if (showCumulative) ...[             
+            if (showCumulative) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Divider(height: 1, color: colorScheme.outlineVariant),
@@ -2785,8 +3082,9 @@ class _TokenUsageBadge extends StatelessWidget {
                   Text(
                     l10n.chatTokenConversationTurns(cUsages!.length),
                     style: theme.textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant
-                          .withValues(alpha: 0.65),
+                      color: colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.65,
+                      ),
                     ),
                   ),
                 ],
@@ -2861,8 +3159,7 @@ class _TokenUsageBadge extends StatelessWidget {
                 child: CircularProgressIndicator(
                   value: ratio,
                   strokeWidth: 2.0,
-                  backgroundColor:
-                      colorScheme.surfaceContainerHighest,
+                  backgroundColor: colorScheme.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(ringColor),
                 ),
               ),
@@ -3188,6 +3485,8 @@ class _InputBar extends StatefulWidget {
     required this.pendingAttachments,
     required this.onPickAttachments,
     required this.onRemoveAttachment,
+    required this.isListening,
+    required this.onVoiceToggle,
   });
 
   final TextEditingController controller;
@@ -3203,20 +3502,34 @@ class _InputBar extends StatefulWidget {
   final List<ChatAttachment> pendingAttachments;
   final VoidCallback onPickAttachments;
   final ValueChanged<ChatAttachment> onRemoveAttachment;
+  final bool isListening;
+  final VoidCallback onVoiceToggle;
 
   @override
   State<_InputBar> createState() => _InputBarState();
 }
 
-class _InputBarState extends State<_InputBar> {
+class _InputBarState extends State<_InputBar> with SingleTickerProviderStateMixin {
   final _textScrollCtrl = ScrollController();
   bool _showTopFade = false;
   bool _showBottomFade = false;
+  bool _hasText = false;
+  late final AnimationController _pulseController;
+  late final Animation<double> _pulseAnimation;
 
   @override
   void initState() {
     super.initState();
     _textScrollCtrl.addListener(_onTextScroll);
+    widget.controller.addListener(_onControllerChanged);
+    _hasText = widget.controller.text.isNotEmpty;
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.2).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
   }
 
   void _onTextScroll() {
@@ -3233,9 +3546,33 @@ class _InputBarState extends State<_InputBar> {
     }
   }
 
+  void _onControllerChanged() {
+    final has = widget.controller.text.isNotEmpty;
+    if (has != _hasText) setState(() => _hasText = has);
+  }
+
+  @override
+  void didUpdateWidget(_InputBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+      _hasText = widget.controller.text.isNotEmpty;
+    }
+    if (widget.isListening && !oldWidget.isListening) {
+      _pulseController.repeat(reverse: true);
+    } else if (!widget.isListening && oldWidget.isListening) {
+      _pulseController
+        ..stop()
+        ..reset();
+    }
+  }
+
   @override
   void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
     _textScrollCtrl.removeListener(_onTextScroll);
+    _pulseController.dispose();
     _textScrollCtrl.dispose();
     super.dispose();
   }
@@ -3314,20 +3651,19 @@ class _InputBarState extends State<_InputBar> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        _showTopFade
-                            ? Colors.transparent
-                            : Colors.black,
+                        _showTopFade ? Colors.transparent : Colors.black,
                         Colors.black,
                         Colors.black,
-                        _showBottomFade
-                            ? Colors.transparent
-                            : Colors.black,
+                        _showBottomFade ? Colors.transparent : Colors.black,
                       ],
                       stops: const [0.0, 0.12, 0.88, 1.0],
                     ).createShader(bounds),
                     blendMode: BlendMode.dstIn,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 44, maxHeight: 120),
+                      constraints: const BoxConstraints(
+                        minHeight: 44,
+                        maxHeight: 120,
+                      ),
                       child: TextField(
                         controller: widget.controller,
                         focusNode: widget.focusNode,
@@ -3337,7 +3673,9 @@ class _InputBarState extends State<_InputBar> {
                         textInputAction: TextInputAction.newline,
                         enabled: !widget.isDisabled,
                         decoration: InputDecoration(
-                          hintText: widget.l10n.chatInputHint,
+                          hintText: widget.isListening
+                              ? widget.l10n.voiceInputListening
+                              : widget.l10n.chatInputHint,
                           border: InputBorder.none,
                           enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none,
@@ -3381,13 +3719,7 @@ class _InputBarState extends State<_InputBar> {
                   Positioned(
                     right: 4,
                     bottom: 4,
-                    child: _SendButton(
-                      isSending: widget.isSending,
-                      isDisabled: widget.isDisabled,
-                      onSend: widget.onSend,
-                      onStop: widget.onStop,
-                      colorScheme: colorScheme,
-                    ),
+                    child: _buildRightButton(colorScheme),
                   ),
                 ],
               ),
@@ -3396,6 +3728,53 @@ class _InputBarState extends State<_InputBar> {
         ),
       ),
     );
+  }
+
+  /// Builds the right-side pill button, switching dynamically between:
+  /// stop (streaming) → disabled arrow → listening mic → send → idle mic.
+  Widget _buildRightButton(ColorScheme colorScheme) {
+    // 1. LLM is streaming → stop button (highest priority).
+    if (widget.isSending) {
+      return _SendButton(
+        isSending: true,
+        isDisabled: widget.isDisabled,
+        onSend: widget.onSend,
+        onStop: widget.onStop,
+        colorScheme: colorScheme,
+      );
+    }
+    // 2. Input blocked (interrupt / anonymous limit) → faded arrow.
+    if (widget.isDisabled) {
+      return SizedBox(
+        width: 36,
+        height: 36,
+        child: Icon(
+          Icons.arrow_upward_rounded,
+          color: colorScheme.onSurface.withValues(alpha: 0.38),
+          size: 20,
+        ),
+      );
+    }
+    // 3. Voice recording active → animated mic (tap to stop).
+    if (widget.isListening) {
+      return _ListeningButton(
+        animation: _pulseAnimation,
+        onTap: widget.onVoiceToggle,
+        colorScheme: colorScheme,
+      );
+    }
+    // 4. Text entered → send button.
+    if (_hasText) {
+      return _SendButton(
+        isSending: false,
+        isDisabled: false,
+        onSend: widget.onSend,
+        onStop: widget.onStop,
+        colorScheme: colorScheme,
+      );
+    }
+    // 5. Empty text, idle → microphone button.
+    return _MicButton(onTap: widget.onVoiceToggle, colorScheme: colorScheme);
   }
 }
 
@@ -3864,6 +4243,74 @@ class _SendButton extends StatelessWidget {
                 ? colorScheme.onErrorContainer
                 : colorScheme.onPrimary,
             size: 20,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Voice input widgets
+// ---------------------------------------------------------------------------
+
+/// Idle microphone icon — shown when the text field is empty and not sending.
+/// Tapping begins a new voice recording session.
+class _MicButton extends StatelessWidget {
+  const _MicButton({required this.onTap, required this.colorScheme});
+
+  final VoidCallback onTap;
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    // Matches the attachment button's visual weight: no background, icon only.
+    return IconButton(
+      icon: const Icon(Icons.mic_rounded),
+      onPressed: onTap,
+      iconSize: 22,
+      color: colorScheme.onSurfaceVariant,
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.all(8),
+        minimumSize: const Size(36, 36),
+      ),
+    );
+  }
+}
+
+/// Animated microphone button shown while the STT engine is actively listening.
+/// Pulses with a scale animation; tapping it stops the recording session.
+class _ListeningButton extends StatelessWidget {
+  const _ListeningButton({
+    required this.animation,
+    required this.onTap,
+    required this.colorScheme,
+  });
+
+  final Animation<double> animation;
+  final VoidCallback onTap;
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: animation,
+      child: Material(
+        color: colorScheme.error,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(
+              Icons.mic_rounded,
+              color: colorScheme.onError,
+              size: 20,
+            ),
           ),
         ),
       ),

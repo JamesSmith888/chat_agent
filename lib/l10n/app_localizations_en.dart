@@ -175,6 +175,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatResumePlan => 'Resume';
 
   @override
+  String get chatScrollToBottom => 'Scroll to bottom';
+
+  @override
   String chatToolCallLabel(String toolName) {
     return 'Tool call: $toolName';
   }
@@ -1141,4 +1144,97 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get genericError => 'Operation failed, please try again';
+
+  @override
+  String get subscriptionsTitle => 'Subscriptions';
+
+  @override
+  String get subscriptionsEmpty => 'No subscriptions yet';
+
+  @override
+  String get subscriptionsEmptyHint =>
+      'Tap + to create one, or ask the AI in chat';
+
+  @override
+  String get newSubscription => 'New Subscription';
+
+  @override
+  String get subscriptionName => 'Name';
+
+  @override
+  String get subscriptionPrompt =>
+      'Content prompt (tell AI what to search for)';
+
+  @override
+  String get daily => 'Daily';
+
+  @override
+  String get weekly => 'Weekly';
+
+  @override
+  String get dayOfWeek => 'Day of week';
+
+  @override
+  String get deliveryTime => 'Delivery time';
+
+  @override
+  String get deleteSubscriptionTitle => 'Delete Subscription';
+
+  @override
+  String deleteSubscriptionContent(String name) {
+    return 'Delete subscription “$name”?';
+  }
+
+  @override
+  String get inboxTitle => 'Notification Inbox';
+
+  @override
+  String get inboxEmpty => 'Inbox is empty';
+
+  @override
+  String get markAllRead => 'Mark all read';
+
+  @override
+  String get continueInChat => 'Continue in Chat';
+
+  @override
+  String get sources => 'Sources';
+
+  @override
+  String get aiSuggestionsEnabled => 'AI Personalised Suggestions';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
+  String get requiredField => 'Please fill in all required fields';
+
+  @override
+  String get editSubscription => 'Edit Subscription';
+
+  @override
+  String get selectDayOfWeek => 'Please select a day of the week';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String get voiceInputListening => 'Listening...';
+
+  @override
+  String get voiceInputNotAvailable =>
+      'No speech recognition service found. Please enable Voice Input in system settings.';
+
+  @override
+  String get voiceInputPermissionDenied =>
+      'Microphone permission is required for voice input';
+
+  @override
+  String get voiceInputError => 'Speech recognition failed, please try again';
 }

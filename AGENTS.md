@@ -67,6 +67,7 @@ Flutter（移动端）
 | 包信息 | `package_info_plus`，用于读取当前应用版本号 |
 | URL 跳转 | `url_launcher`，用于在外部浏览器打开更新链接（iOS / 无 APK 时的降级路径）|
 | 附件选择 | `image_picker ^1.1.2`（图片/相机）、`file_picker ^8.1.2`（文档/音频）、`mime ^2.0.0`（MIME 类型推断）|
+| 语音输入 | `speech_to_text ^7.0.0`（调用系统原生 STT：iOS SFSpeechRecognizer / Android SpeechRecognizer，免费、无需 API Key、设备端处理）|
 
 ---
 
@@ -120,12 +121,12 @@ chat_agent/
 │   │   │   │   └── chat_message.dart              # ChatMessage（role/content/streaming/toolCalls/attachments/usage）、UsageInfo（totalTokens/requestTokens/responseTokens，随消息持久化）、ToolCallItem（工具调用条目）、ChatAttachment（附件）、AttachmentType
 │   │   │   └── attachment.dart                # ChatAttachment + AttachmentType（由 chat_message.dart re-export）
 │   │   │   └── presentation/
-│   │   │       ├── chat_notifier.dart             # ChatNotifier + ChatState（多会话、匿名计数服务端同步、历史持久化、工具调用事件累积、历史消息编辑后重发 / assistant 重新生成、附件编码传输、WarnEvent 处理、UsageEvent 四字段全量捕获（totalTokens/requestTokens/responseTokens/contextWindow）并写入 ChatMessage.usage）；含 contextWindow/lastRequestTokens 状态（用于上下文进度条）；含 InterruptData 类 + pendingInterrupt/isResuming 状态 + isInputBlocked getter + respondToInterrupt()/cancelInterrupt()；含 selectedConfigId（会话级 API Key 覆盖 UUID）+ selectConfig() 方法；使用 UUID v4 生成新对话 thread_id；**`client__` 工具拦截**：SSE loop 中检测 `tool_name.startsWith('client__')` → `_handleClientTool()` → `_launchAmapNavigation()`（自动唤起高德地图，支持 iOS/Android）；**Skills 支持**：处理 `SkillActivatedEvent` → `_addActivatedSkill(msgId, skillName)` 将技能名追加到 `ChatMessage.activatedSkills`（渐进式披露 Tier 2 客户端侧）；**Plan 支持**：处理 `PlanUpdateEvent` → `_updatePlanSteps(msgId, steps)` 全量替换 `ChatMessage.planSteps`（实时渲染进度面板）；提供 `resumePendingPlan()`：在移动端冷启动或系统回收后，向同一 `thread_id` 发送隐藏的 `"[PLAN_RESUME]"` 恢复提示，并继续续写到原 assistant 消息
+│   │   │       ├── chat_notifier.dart             # ChatNotifier + ChatState（多会话、匿名计数服务端同步、历史持久化、工具调用事件累积、历史消息编辑后重发 / assistant 重新生成、附件编码传输、WarnEvent 处理、UsageEvent 四字段全量捕获（totalTokens/requestTokens/responseTokens/contextWindow）并写入 ChatMessage.usage）；含 contextWindow/lastRequestTokens 状态（用于上下文进度条）；含 InterruptData 类 + pendingInterrupt/isResuming 状态 + isInputBlocked getter + respondToInterrupt()/cancelInterrupt()；含 selectedConfigId（会话级 API Key 覆盖 UUID）+ selectConfig() 方法；使用 UUID v4 生成新对话 thread_id；**`client__` 工具拦截**：SSE loop 中检测 `tool_name.startsWith('client__')` → `_handleClientTool()` → `_launchAmapNavigation()`（自动唤起高德地图，支持 iOS/Android）；**Skills 支持**：处理 `SkillActivatedEvent` → `_addActivatedSkill(msgId, skillName)` 将技能名追加到 `ChatMessage.activatedSkills`（渐进式披露 Tier 2 客户端侧）；**Plan 支持**：处理 `PlanUpdateEvent` → `_updatePlanSteps(msgId, steps)` 全量替换 `ChatMessage.planSteps`（实时渲染进度面板）；提供 `resumePendingPlan()`：在移动端冷启动或系统回收后，向同一 `thread_id` 发送隐藏的 `"[PLAN_RESUME]"` 恢复提示，并继续续写到原 assistant 消息；**站内信续对话**：`openNotificationInChat()` 将站内信 title/content/citations 注入为合成 user + assistant 消息对（citations 正确写入 assistantMsg 以便持久化和 UI 渲染），用户可在此基础上继续 Agent 对话
 │   │   │       ├── widgets/
 │   │   │       │   ├── tool_auth_card.dart         # 工具授权卡片（内联）：显示工具名、风险等级徽章（高/中/低）、描述；授权/拒绝按钮；interrupt_type=tool_authorization
 │   │   │       │   └── clarification_form.dart    # 动态澄清表单（内联）：single_select/multi_select/text/confirm 字段类型；使用 RadioGroup<String>；提交/取消按钮；interrupt_type=clarification
 │   │   │       └── pages/
-│   │   │           └── chat_page.dart             # 聊天主页（Drawer 历史、匿名额度 Banner、消息气泡 + 流式打字 + 工具调用卡片默认折叠；消息菜单支持复制 / 编辑 / 重新生成；附件按针在 supportsVision=true 时可见；warning Snackbar；_TokenUsageBadge 显示每条 assistant 消息的 token 用量徽章，含 request→response 分解与总计）；_ContextWindowIndicator 在输入框上方展示会话上下文使用量进度条（彩色分级：绶<50%/黄<75%/橙<90%/红≥ 90%）；待中断时在消息列表末尾内联渲染 ToolAuthCard 或 ClarificationForm；输入框在中断/发送/恢复期间禁用（isInputBlocked）；左上角 _ModelSelectorBadge：登录用户始终可见；无自有 API Key 时显示平台模型选择器（官方模式，调用 `provider=platform` 接口，选择结果存入 ChatState/SharedPreferences）；有自有 API Key 时可通过 _ConfigPickerSheet 底部汉择择定会话级配置覆盖（选定后调用 selectConfig(configId)）；计划执行时在输入框上方显示可折叠 `_StickyPlanBar`，系统回收/冷启动后若存在未完成步骤则展示“继续执行”按钮；_changeModel 选模型后调用 apiConfigNotifier.update()；_buildMarkdown 含 **onTapLink** 回调：通过 `Uri.tryParse(href)` 直接解析（不用 encodeFull，避免 markdown 库已编码的中文被二次编码）+ `launchUrl(externalApplication)` 直接唤起高德地图等原生 App
+│   │   │           └── chat_page.dart             # 聊天主页（Drawer 历史、匿名额度 Banner、消息气泡 + 流式打字 + 工具调用卡片默认折叠；消息菜单支持复制 / 编辑 / 重新生成；附件按针在 supportsVision=true 时可见；warning Snackbar；**语音输入**：输入框右侧按钮动态切换——文字为空时显示麦克风图标（`_MicButton`），点击后以懒加载方式初始化 `SpeechToText`（首次触发权限弹窗），录音期间显示脉冲动画麦克风（`_ListeningButton`，`ScaleTransition 1.0→1.2`），识别结果实时填入输入框，final result 时光标移至末尾并停止录音；发送时 `isSending=true` 右侧变为停止按钮；输入框有文字时显示发送按钮；`_toggleVoiceInput()` 为懒初始化 + 权限拒绝 Snackbar 兜底；`localeId` 由 `localeProvider` 动态映射（zh→zh_CN / en→en_US）；_TokenUsageBadge 显示每条 assistant 消息的 token 用量徽章，含 request→response 分解与总计）；_ContextWindowIndicator 在输入框上方展示会话上下文使用量进度条（彩色分级：绶<50%/黄<75%/橙<90%/红≥ 90%）；待中断时在消息列表末尾内联渲染 ToolAuthCard 或 ClarificationForm；输入框在中断/发送/恢复期间禁用（isInputBlocked）；左上角 _ModelSelectorBadge：登录用户始终可见；无自有 API Key 时显示平台模型选择器（官方模式，调用 `provider=platform` 接口，选择结果存入 ChatState/SharedPreferences）；有自有 API Key 时可通过 _ConfigPickerSheet 底部汉择择定会话级配置覆盖（选定后调用 selectConfig(configId)）；计划执行时在输入框上方显示可折叠 `_StickyPlanBar`，系统回收/冷启动后若存在未完成步骤则展示"继续执行"按钮；_changeModel 选模型后调用 apiConfigNotifier.update()；_buildMarkdown 含 **onTapLink** 回调：通过 `Uri.tryParse(href)` 直接解析（不用 encodeFull，避免 markdown 库已编码的中文被二次编码）+ `launchUrl(externalApplication)` 直接唤起高德地图等原生 App；**性能优化**：streaming 期间 `_buildMarkdown` 以**分段渲染**（chunked rendering）减少 MarkdownBody 重解析——在最后一个 `\n\n` 处分割，已完成的"冻结前缀"赋予 `ValueKey('md_frozen_${len}')` 使 Flutter 跳过 diff，仅对末尾活跃段做 AST 解析；streaming 结束后退化为完整 `MarkdownBody(selectable: true)`；`_buildMarkdownStyleSheet()` 缓存 MarkdownStyleSheet（`identical(theme)` 身份检测，主题切换时才重建，避免每帧分配 15+ 对象）；`_MessageBubble` 为 `StatefulWidget` + `AutomaticKeepAliveClientMixin`，`wantKeepAlive = !isStreaming`，streaming 结束时 `updateKeepAlive()` 锁定，`ValueKey(message.id)` 确保跨操作正确 reconcile；`ListView.builder cacheExtent: 1200`（扩大预渲染区域）；streaming 状态更新节流 64ms（~16fps）；**智能自动滚动**：`_autoScroll` bool 标志控制是否跟随 LLM 输出自动滚底；`NotificationListener<UserScrollNotification>` 包裹消息列表，`ScrollDirection.reverse` 时设 `_autoScroll = false`（暂停）；`_onScrollPositionChanged`（ScrollController listener）检测距底部 < 80px 时恢复；暂停期间右下角显示"回到底部"FAB（`heroTag: 'scrollToBottom'`），点击后 `_autoScroll = true` + `_scrollToBottom(force: true)`；发送新消息 / regenerate / 切换会话时均强制重置 `_autoScroll = true`
 │   │   ├── agent/                                 # Agent 控制面板（工具授权卡片 + 澄清表单已迁移至 chat/presentation/widgets/）
 │   │   ├── skills/                                # Agent Skills 管理
 │   │   │   ├── data/
@@ -202,6 +203,17 @@ chat_agent/
 │                                          # 分区结构：账号（用户信息+退出） → AI 配置（扩展市场[无需登录]+自定义提示词+MCP+Skills+API Key+**网络搜索**+AI 记忆，仅登录可见）
 │                                          # → 外观（主题+语言合并，SegmentedButton 紧凑布局） → 隐私与法律 → 关于 → 危险区域（删除账号，沉底，仅登录可见）
 │                                          # 更新对话框：Android 有 apkDownloadUrl 时走应用内下载+安装流程（_UpdateDialog ConsumerWidget 含进度条）；iOS 或无 apkUrl 时退化为跳转外部链接
+│   ├── subscriptions/                         # 订阅推送（站内信）
+│   │   ├── data/
+│   │   │   └── subscription_repository.dart  # Dio HTTP 调用 Java Subscriptions/Notification API（create/list/update/delete/toggle/listInbox/getDetail/markRead/markAllRead）
+│   │   ├── domain/
+│   │   │   ├── notification_content.dart      # freezed NotificationContent（id/title/content/summary/citations/isRead/createdAt）+ CitationSource + NotificationInboxResult
+│   │   │   └── user_subscription.dart         # freezed UserSubscription（id/name/prompt/frequency/hourUtc/minuteUtc/dayOfWeek/enabled/nextExecuteAt/createdAt）
+│   │   └── presentation/
+│   │       ├── subscription_notifier.dart     # SubscriptionNotifier + InboxNotifier（sealed states）
+│   │       └── pages/
+│   │           ├── subscription_page.dart     # 订阅管理页（定时推送任务 CRUD）
+│   │           └── notification_inbox_page.dart # 收件箱列表 + 详情 bottom sheet；详情 sheet 为 ConsumerStatefulWidget，initState 调用 getDetail API 获取完整正文（列表接口 content 为空字符串），以 MarkdownBody 渲染；底部 FilledButton "在对话中继续" 调用 chatNotifier.openNotificationInChat() 后跳转 homePath
 │   ├── onboarding/                            # 首次启动引导流程（合规要求）
 │   │   └── presentation/
 │   │       └── pages/

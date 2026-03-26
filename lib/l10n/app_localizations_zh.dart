@@ -171,6 +171,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatResumePlan => '继续执行';
 
   @override
+  String get chatScrollToBottom => '回到底部';
+
+  @override
   String chatToolCallLabel(String toolName) {
     return '调用工具：$toolName';
   }
@@ -1108,4 +1111,93 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get genericError => '操作失败，请重试';
+
+  @override
+  String get subscriptionsTitle => '订阅推送';
+
+  @override
+  String get subscriptionsEmpty => '还没有订阅';
+
+  @override
+  String get subscriptionsEmptyHint => '点击右下角 + 新建，或在聊天中对话 AI 创建';
+
+  @override
+  String get newSubscription => '新建订阅';
+
+  @override
+  String get subscriptionName => '名称';
+
+  @override
+  String get subscriptionPrompt => '内容指令（告诉 AI 要搜索什么）';
+
+  @override
+  String get daily => '每天';
+
+  @override
+  String get weekly => '每周';
+
+  @override
+  String get dayOfWeek => '推送星期';
+
+  @override
+  String get deliveryTime => '推送时间';
+
+  @override
+  String get deleteSubscriptionTitle => '删除订阅';
+
+  @override
+  String deleteSubscriptionContent(String name) {
+    return '确定删除订阅「$name」吗？';
+  }
+
+  @override
+  String get inboxTitle => '消息收件箱';
+
+  @override
+  String get inboxEmpty => '收件箱为空';
+
+  @override
+  String get markAllRead => '全部已读';
+
+  @override
+  String get continueInChat => '在对话中继续';
+
+  @override
+  String get sources => '参考来源';
+
+  @override
+  String get aiSuggestionsEnabled => 'AI 个性化建议';
+
+  @override
+  String get retry => '重试';
+
+  @override
+  String get requiredField => '请填写必填项';
+
+  @override
+  String get editSubscription => '编辑订阅';
+
+  @override
+  String get selectDayOfWeek => '请选择推送星期';
+
+  @override
+  String get cancel => '取消';
+
+  @override
+  String get delete => '删除';
+
+  @override
+  String get save => '保存';
+
+  @override
+  String get voiceInputListening => '正在聆听...';
+
+  @override
+  String get voiceInputNotAvailable => '设备未配置语音识别服务，请在系统设置中开启语音输入';
+
+  @override
+  String get voiceInputPermissionDenied => '需要麦克风权限才能使用语音输入';
+
+  @override
+  String get voiceInputError => '语音识别出错，请重试';
 }

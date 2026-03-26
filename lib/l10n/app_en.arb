@@ -60,6 +60,7 @@
   "chatMessageEditCancel": "Cancel editing",
   "chatMessageRegenerate": "Regenerate",
   "chatResumePlan": "Resume",
+  "chatScrollToBottom": "Scroll to bottom",
   "chatToolCallLabel": "Tool call: {toolName}",
   "@chatToolCallLabel": {
     "placeholders": {
@@ -505,5 +506,44 @@
   "actionSave": "Save",
   "actionEdit": "Edit",
   "actionRetry": "Retry",
-  "genericError": "Operation failed, please try again"
+  "genericError": "Operation failed, please try again",
+
+  "subscriptionsTitle": "Subscriptions",
+  "subscriptionsEmpty": "No subscriptions yet",
+  "subscriptionsEmptyHint": "Tap + to create one, or ask the AI in chat",
+  "newSubscription": "New Subscription",
+  "subscriptionName": "Name",
+  "subscriptionPrompt": "Content prompt (tell AI what to search for)",
+  "daily": "Daily",
+  "weekly": "Weekly",
+  "dayOfWeek": "Day of week",
+  "deliveryTime": "Delivery time",
+  "deleteSubscriptionTitle": "Delete Subscription",
+  "deleteSubscriptionContent": "Delete subscription \u201c{name}\u201d?",
+  "@deleteSubscriptionContent": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+
+  "inboxTitle": "Notification Inbox",
+  "inboxEmpty": "Inbox is empty",
+  "markAllRead": "Mark all read",
+  "continueInChat": "Continue in Chat",
+  "sources": "Sources",
+
+  "aiSuggestionsEnabled": "AI Personalised Suggestions",
+
+  "retry": "Retry",
+  "requiredField": "Please fill in all required fields",
+  "editSubscription": "Edit Subscription",
+  "selectDayOfWeek": "Please select a day of the week",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "save": "Save",
+
+  "voiceInputListening": "Listening...",
+  "voiceInputNotAvailable": "No speech recognition service found. Please enable Voice Input in system settings.",
+  "voiceInputPermissionDenied": "Microphone permission is required for voice input",
+  "voiceInputError": "Speech recognition failed, please try again"
 }

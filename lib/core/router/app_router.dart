@@ -20,6 +20,8 @@ import '../../../features/marketplace/domain/marketplace_item.dart';
 import '../../../features/marketplace/presentation/pages/marketplace_page.dart';
 import '../../../features/marketplace/presentation/pages/marketplace_detail_page.dart';
 import '../../../features/marketplace/presentation/pages/third_party_registries_page.dart';
+import '../../../features/subscriptions/presentation/pages/subscription_page.dart';
+import '../../../features/subscriptions/presentation/pages/notification_inbox_page.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -129,6 +131,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppConstants.termsOfServicePath,
         builder: (context, state) => const LegalPage.termsOfService(),
+      ),
+      GoRoute(
+        path: AppConstants.subscriptionsPath,
+        builder: (context, state) => const SubscriptionPage(),
+      ),
+      GoRoute(
+        path: AppConstants.notificationInboxPath,
+        builder: (context, state) => const NotificationInboxPage(),
       ),
     ],
   );

@@ -35,6 +35,10 @@ class AppConstants {
   /// First-launch onboarding (age gate + AI disclosure).
   static const String onboardingPath = '/onboarding';
 
+  // ── Subscription & inbox routes ──────────────────────────────────────────
+  static const String subscriptionsPath = '/subscriptions';
+  static const String notificationInboxPath = '/notification-inbox';
+
   // ── Agent API endpoints ──────────────────────────────────────────────────
   /// SSE chat stream: POST ${agentBaseUrl}${chatStreamPath}
   static const String chatStreamPath = '/api/v1/chat/stream';
@@ -42,10 +46,26 @@ class AppConstants {
   /// Resume a paused HITL thread: POST ${agentBaseUrl}${chatResumePath}
   static const String chatResumePath = '/api/v1/chat/resume';
 
+  /// Personalised suggestion chips: POST ${agentBaseUrl}${chatSuggestionsPath}
+  static const String chatSuggestionsPath = '/api/v1/chat/suggestions';
+
   // ── Java REST endpoints: memory ──────────────────────────────────────────
   static const String memoryListPath  = '/api/v1/memory/list';
   static const String memoryDeletePath = '/api/v1/memory/delete';
   static const String memoryClearPath = '/api/v1/memory/clear';
+
+  // ── Java REST endpoints: subscriptions ──────────────────────────────────
+  static const String subscriptionsCreatePath   = '/api/v1/subscriptions/create';
+  static const String subscriptionsListPath     = '/api/v1/subscriptions/list';
+  static const String subscriptionsUpdatePath   = '/api/v1/subscriptions/update';
+  static const String subscriptionsDeletePath   = '/api/v1/subscriptions/delete';
+  static const String subscriptionsTogglePath   = '/api/v1/subscriptions/toggle';
+
+  // ── Java REST endpoints: notification inbox ──────────────────────────────
+  static const String notificationInboxListPath    = '/api/v1/notification/inbox/list';
+  static const String notificationInboxDetailPath  = '/api/v1/notification/inbox/detail';
+  static const String notificationInboxReadPath    = '/api/v1/notification/inbox/read';
+  static const String notificationInboxReadAllPath = '/api/v1/notification/inbox/read-all';
 
   static const String accessTokenKey = 'access_token';
   static const String refreshTokenKey = 'refresh_token';
@@ -70,6 +90,12 @@ class AppConstants {
 
   /// Max allowed length (characters) for the custom system prompt.
   static const int systemPromptMaxLength = 4096;
+
+  /// SharedPreferences key for cached suggestion chips (JSON: {date, items}).
+  static const String suggestionsCacheKey = 'suggestions_cache';
+
+  /// SharedPreferences key controlling whether AI suggestion chips are shown.
+  static const String aiSuggestionsEnabledKey = 'ai_suggestions_enabled';
 
   /// Max number of chat messages allowed for unauthenticated (anonymous) users.
   static const int anonymousMessageLimit = 5;

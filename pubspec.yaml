@@ -2,7 +2,7 @@ name: chat_agent
 description: "AI Chat Agent mobile application"
 publish_to: 'none'
 
-version: 0.1.7+8
+version: 0.1.8+9
 
 environment:
   sdk: ^3.11.1
@@ -43,6 +43,9 @@ dependencies:
   image_picker: ^1.1.2
   file_picker: ^8.1.2
   mime: ^2.0.0
+
+  # Voice input (on-device STT: iOS SFSpeechRecognizer / Android SpeechRecognizer)
+  speech_to_text: ^7.0.0
 
 dev_dependencies:
   flutter_test:

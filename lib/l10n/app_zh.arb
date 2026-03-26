@@ -60,6 +60,7 @@
   "chatMessageEditCancel": "取消编辑",
   "chatMessageRegenerate": "重新生成",
   "chatResumePlan": "继续执行",
+  "chatScrollToBottom": "回到底部",
   "chatToolCallLabel": "调用工具：{toolName}",
   "@chatToolCallLabel": {
     "placeholders": {
@@ -505,5 +506,42 @@
   "actionSave": "保存",
   "actionEdit": "编辑",
   "actionRetry": "重试",
-  "genericError": "操作失败，请重试"
+  "genericError": "操作失败，请重试",
+
+  "subscriptionsTitle": "订阅推送",
+  "subscriptionsEmpty": "还没有订阅",
+  "subscriptionsEmptyHint": "点击右下角 + 新建，或在聊天中对话 AI 创建",
+  "newSubscription": "新建订阅",
+  "subscriptionName": "名称",
+  "subscriptionPrompt": "内容指令（告诉 AI 要搜索什么）",
+  "daily": "每天",
+  "weekly": "每周",
+  "dayOfWeek": "推送星期",
+  "deliveryTime": "推送时间",
+  "deleteSubscriptionTitle": "删除订阅",
+  "deleteSubscriptionContent": "确定删除订阅「{name}」吗？",
+  "@deleteSubscriptionContent": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+
+  "inboxTitle": "消息收件箱",
+  "inboxEmpty": "收件箱为空",
+  "markAllRead": "全部已读",  "continueInChat": "在对话中继续",  "sources": "参考来源",
+
+  "aiSuggestionsEnabled": "AI 个性化建议",
+
+  "retry": "重试",
+  "requiredField": "请填写必填项",
+  "editSubscription": "编辑订阅",
+  "selectDayOfWeek": "请选择推送星期",
+  "cancel": "取消",
+  "delete": "删除",
+  "save": "保存",
+
+  "voiceInputListening": "正在聆听...",
+  "voiceInputNotAvailable": "设备未配置语音识别服务，请在系统设置中开启语音输入",
+  "voiceInputPermissionDenied": "需要麦克风权限才能使用语音输入",
+  "voiceInputError": "语音识别出错，请重试"
 }

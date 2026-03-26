@@ -416,6 +416,12 @@ abstract class AppLocalizations {
   /// **'继续执行'**
   String get chatResumePlan;
 
+  /// No description provided for @chatScrollToBottom.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到底部'**
+  String get chatScrollToBottom;
+
   /// No description provided for @chatToolCallLabel.
   ///
   /// In zh, this message translates to:
@@ -2185,6 +2191,180 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'操作失败，请重试'**
   String get genericError;
+
+  /// No description provided for @subscriptionsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'订阅推送'**
+  String get subscriptionsTitle;
+
+  /// No description provided for @subscriptionsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有订阅'**
+  String get subscriptionsEmpty;
+
+  /// No description provided for @subscriptionsEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击右下角 + 新建，或在聊天中对话 AI 创建'**
+  String get subscriptionsEmptyHint;
+
+  /// No description provided for @newSubscription.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建订阅'**
+  String get newSubscription;
+
+  /// No description provided for @subscriptionName.
+  ///
+  /// In zh, this message translates to:
+  /// **'名称'**
+  String get subscriptionName;
+
+  /// No description provided for @subscriptionPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容指令（告诉 AI 要搜索什么）'**
+  String get subscriptionPrompt;
+
+  /// No description provided for @daily.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天'**
+  String get daily;
+
+  /// No description provided for @weekly.
+  ///
+  /// In zh, this message translates to:
+  /// **'每周'**
+  String get weekly;
+
+  /// No description provided for @dayOfWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'推送星期'**
+  String get dayOfWeek;
+
+  /// No description provided for @deliveryTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'推送时间'**
+  String get deliveryTime;
+
+  /// No description provided for @deleteSubscriptionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除订阅'**
+  String get deleteSubscriptionTitle;
+
+  /// No description provided for @deleteSubscriptionContent.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定删除订阅「{name}」吗？'**
+  String deleteSubscriptionContent(String name);
+
+  /// No description provided for @inboxTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'消息收件箱'**
+  String get inboxTitle;
+
+  /// No description provided for @inboxEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'收件箱为空'**
+  String get inboxEmpty;
+
+  /// No description provided for @markAllRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部已读'**
+  String get markAllRead;
+
+  /// No description provided for @continueInChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'在对话中继续'**
+  String get continueInChat;
+
+  /// No description provided for @sources.
+  ///
+  /// In zh, this message translates to:
+  /// **'参考来源'**
+  String get sources;
+
+  /// No description provided for @aiSuggestionsEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 个性化建议'**
+  String get aiSuggestionsEnabled;
+
+  /// No description provided for @retry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get retry;
+
+  /// No description provided for @requiredField.
+  ///
+  /// In zh, this message translates to:
+  /// **'请填写必填项'**
+  String get requiredField;
+
+  /// No description provided for @editSubscription.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑订阅'**
+  String get editSubscription;
+
+  /// No description provided for @selectDayOfWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'请选择推送星期'**
+  String get selectDayOfWeek;
+
+  /// No description provided for @cancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get cancel;
+
+  /// No description provided for @delete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get delete;
+
+  /// No description provided for @save.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get save;
+
+  /// No description provided for @voiceInputListening.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在聆听...'**
+  String get voiceInputListening;
+
+  /// No description provided for @voiceInputNotAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'设备未配置语音识别服务，请在系统设置中开启语音输入'**
+  String get voiceInputNotAvailable;
+
+  /// No description provided for @voiceInputPermissionDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要麦克风权限才能使用语音输入'**
+  String get voiceInputPermissionDenied;
+
+  /// No description provided for @voiceInputError.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音识别出错，请重试'**
+  String get voiceInputError;
 }
 
 class _AppLocalizationsDelegate

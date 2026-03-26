@@ -9,6 +9,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/locale/locale_provider.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../auth/data/auth_repository.dart';
+import '../../../chat/presentation/chat_notifier.dart';
 import '../../data/update_repository.dart';
 import '../../domain/app_release.dart';
 import '../update_notifier.dart';
@@ -295,6 +296,27 @@ class SettingsPage extends ConsumerWidget {
                   onTap: isLoggedIn
                       ? () => context.push(AppConstants.memorySettingsPath)
                       : null,
+                ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                ListTile(
+                  enabled: isLoggedIn,
+                  leading: Icon(Icons.notifications_outlined,
+                      color: colorScheme.primary),
+                  title: Text(l10n.subscriptionsTitle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: isLoggedIn
+                      ? () => context.push(AppConstants.subscriptionsPath)
+                      : null,
+                ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                SwitchListTile(
+                  secondary: Icon(Icons.lightbulb_outline,
+                      color: colorScheme.primary),
+                  title: Text(l10n.aiSuggestionsEnabled),
+                  value: ref.watch(chatProvider).aiSuggestionsEnabled,
+                  onChanged: (v) => ref
+                      .read(chatProvider.notifier)
+                      .setAiSuggestionsEnabled(v),
                 ),
               ],
             ),

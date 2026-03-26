@@ -64,6 +64,8 @@ class ChatState {
     this.pendingInterrupt,
     this.isResuming = false,
     this.selectedConfigId,
+    this.suggestions = const [],
+    this.aiSuggestionsEnabled = true,
   });
 
   /// All persisted conversations (sorted newest first).
@@ -119,6 +121,13 @@ class ChatState {
   /// fetches that specific key instead of the active one).
   final String? selectedConfigId;
 
+  /// AI-generated personalised suggestion chips shown when the conversation
+  /// is empty.  Falls back to default templates when the API is unavailable.
+  final List<String> suggestions;
+
+  /// Whether AI suggestion chips are shown.  Persisted to SharedPreferences.
+  final bool aiSuggestionsEnabled;
+
   /// True when the input bar should be blocked (generating or awaiting interrupt).
   bool get isInputBlocked => isSending || isResuming || pendingInterrupt != null;
 
@@ -152,6 +161,8 @@ class ChatState {
     bool? isResuming,
     String? selectedConfigId,
     bool clearSelectedConfigId = false,
+    List<String>? suggestions,
+    bool? aiSuggestionsEnabled,
   }) {
     return ChatState(
       conversations: conversations ?? this.conversations,
@@ -172,6 +183,8 @@ class ChatState {
       pendingInterrupt: clearInterrupt ? null : pendingInterrupt ?? this.pendingInterrupt,
       isResuming: isResuming ?? this.isResuming,
       selectedConfigId: clearSelectedConfigId ? null : selectedConfigId ?? this.selectedConfigId,
+      suggestions: suggestions ?? this.suggestions,
+      aiSuggestionsEnabled: aiSuggestionsEnabled ?? this.aiSuggestionsEnabled,
     );
   }
 }
@@ -207,10 +220,15 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final officialModel = prefs.getString(AppConstants.officialModelKey);
     final officialModelSupportsVision =
         prefs.getBool(AppConstants.officialModelSupportsVisionKey) ?? true;
+    final aiSuggestionsEnabled =
+        prefs.getBool(AppConstants.aiSuggestionsEnabledKey) ?? true;
+    // Load suggestion chips asynchronously (don't block startup)
+    Future.microtask(() => _loadSuggestions());
     return ChatState(
       conversations: conversations,
       officialModel: officialModel,
       officialModelSupportsVision: officialModelSupportsVision,
+      aiSuggestionsEnabled: aiSuggestionsEnabled,
     );
   }
 
@@ -225,6 +243,143 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       final count = await _quotaRepo.fetchAnonymousCount();
       state = state.copyWith(anonymousMessageCount: count);
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Suggestion chips
+  // ---------------------------------------------------------------------------
+
+  static const _defaultSuggestions = [
+    '帮我搜索最新科技资讯',
+    '给我推荐一本值得读的书',
+    '告诉我一个实用的生活建议',
+    '给我讲一个有趣的冷知识',
+  ];
+
+  /// Loads (or refreshes) personalised suggestion chips.
+  ///
+  /// Cache strategy: one set per calendar day stored in SharedPreferences as
+  /// JSON ``{"date": "YYYY-MM-DD", "items": [...]}``  
+  /// On cache hit reuse; on miss or error fall back to default templates.
+  Future<void> _loadSuggestions() async {
+    if (!state.aiSuggestionsEnabled) return;
+    try {
+      final prefs = ref.read(sharedPreferencesProvider);
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final cached = prefs.getString(AppConstants.suggestionsCacheKey);
+      if (cached != null) {
+        final map = jsonDecode(cached) as Map<String, dynamic>;
+        if (map['date'] == today) {
+          final items = (map['items'] as List<dynamic>).cast<String>();
+          if (items.isNotEmpty) {
+            state = state.copyWith(suggestions: items);
+            return;
+          }
+        }
+      }
+
+      // Check if logged in — suggestions are personalised only for auth'd users
+      final isLoggedIn = await _isLoggedIn();
+      if (!isLoggedIn) {
+        state = state.copyWith(suggestions: _defaultSuggestions);
+        return;
+      }
+
+      final dio = ref.read(agentDioProvider);
+      final response = await dio.post(AppConstants.chatSuggestionsPath);
+      final data = (response.data as Map<String, dynamic>)['suggestions'];
+      if (data is List && data.isNotEmpty) {
+        final items = data.cast<String>();
+        await prefs.setString(
+          AppConstants.suggestionsCacheKey,
+          jsonEncode({'date': today, 'items': items}),
+        );
+        state = state.copyWith(suggestions: items);
+      } else {
+        state = state.copyWith(suggestions: _defaultSuggestions);
+      }
+    } catch (_) {
+      // Never break startup — silently fall back to defaults
+      if (state.suggestions.isEmpty) {
+        state = state.copyWith(suggestions: _defaultSuggestions);
+      }
+    }
+  }
+
+  /// Enable or disable AI suggestion chips, persisting the preference.
+  Future<void> setAiSuggestionsEnabled(bool enabled) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setBool(AppConstants.aiSuggestionsEnabledKey, enabled);
+    state = state.copyWith(aiSuggestionsEnabled: enabled);
+    if (enabled && state.suggestions.isEmpty) {
+      await _loadSuggestions();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Open a notification content item inside a new chat conversation
+  // ---------------------------------------------------------------------------
+
+  /// Creates a read-only pseudo-conversation for [content] so the user can
+  /// view the full article inline without leaving the chat interface.
+  void openNotificationInChat({
+    required String id,
+    required String title,
+    required String content,
+    required List<Map<String, dynamic>> citations,
+    String? subscriptionName,
+  }) {
+    // Start a new conversation dedicated to this notification
+    final convId = _uuid.v4();
+    final now = DateTime.now();
+
+    final userMsg = ChatMessage(
+      id: '${convId}_user',
+      role: MessageRole.user,
+      content: subscriptionName ?? title,
+      createdAt: now,
+    );
+
+    final parsedCitations = citations
+        .map(
+          (c) => CitationItem(
+            title: c['title'] as String? ?? '',
+            url: c['url'] as String? ?? '',
+            snippet: c['snippet'] as String? ?? '',
+          ),
+        )
+        .toList();
+
+    final assistantMsg = ChatMessage(
+      id: '${convId}_assistant',
+      role: MessageRole.assistant,
+      content: content,
+      createdAt: now.add(const Duration(milliseconds: 1)),
+      isStreaming: false,
+      citations: parsedCitations,
+    );
+
+    final messages = [userMsg, assistantMsg];
+    final conversation = Conversation(
+      id: convId,
+      title: title,
+      messages: messages,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    // Persist and activate
+    _convRepo.save(conversation);
+    final updated = [
+      conversation,
+      ...state.conversations.where((c) => c.id != convId),
+    ];
+    state = state.copyWith(
+      conversations: updated,
+      activeConversationId: convId,
+      messages: messages,
+      clearInterrupt: true,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -661,8 +816,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         switch (event) {
           case TextDeltaEvent(:final content):
             accumulated += content;
-            // Throttle state updates to ~30fps (32ms) to optimize massive markdown re-rendering
-            if (throttleWatch.elapsedMilliseconds - lastUpdate > 32) {
+            // Throttle UI state updates to ~16 fps (64 ms).
+            // Text() rendering during streaming is O(1) so we no longer need
+            // 32 ms to keep up with MarkdownBody parse cost.  Halving the
+            // broadcast rate halves Riverpod notification overhead, Flutter
+            // reconciliation work, and GC pressure from List copies.
+            if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
               _updateAssistantMessage(messageId, accumulated, isStreaming: true);
               lastUpdate = throttleWatch.elapsedMilliseconds;
             }
@@ -823,7 +982,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         switch (event) {
           case TextDeltaEvent(:final content):
             accumulated += content;
-            if (throttleWatch.elapsedMilliseconds - lastUpdate > 32) {
+            if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
               _updateAssistantMessage(assistantId, accumulated, isStreaming: true);
               lastUpdate = throttleWatch.elapsedMilliseconds;
             }
