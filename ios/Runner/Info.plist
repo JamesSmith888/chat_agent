@@ -24,8 +24,40 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>iosamap</string>
+		<string>baidumap</string>
+		<string>weixin</string>
+		<string>mqq</string>
+		<string>sinaweibo</string>
+		<string>xhsdiscover</string>
+		<string>taobao</string>
+		<string>openapp.jdmobile</string>
+		<string>pinduoduo</string>
+		<string>fleamarket</string>
+		<string>imeituan</string>
+		<string>eleme</string>
+		<string>alipays</string>
+		<string>snssdk1128</string>
+		<string>kwai</string>
+		<string>bilibili</string>
+		<string>diditaxi</string>
+		<string>orpheus</string>
+		<string>iting</string>
+	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>This app uses the camera so you can take photos and attach them to your messages.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>This app uses the microphone to let you attach audio files and use voice input to send messages.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>This app saves images to your photo library when requested.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>This app accesses your photo library so you can attach images to your messages.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>This app uses speech recognition to convert your voice into text for sending messages.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -53,47 +85,6 @@
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
-	<!-- Privacy usage descriptions (required by App Store for runtime permission requests) -->
-	<key>NSCameraUsageDescription</key>
-	<string>This app uses the camera so you can take photos and attach them to your messages.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This app accesses your photo library so you can attach images to your messages.</string>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>This app saves images to your photo library when requested.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>This app uses the microphone to let you attach audio files and use voice input to send messages.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>This app uses speech recognition to convert your voice into text for sending messages.</string>
-
-	<!-- URL schemes that this app is allowed to query (canLaunchUrl / launchUrl) -->
-	<key>LSApplicationQueriesSchemes</key>
-	<array>
-		<!-- Map apps -->
-		<string>iosamap</string>
-		<string>baidumap</string>
-		<!-- Social &amp; communication -->
-		<string>weixin</string>
-		<string>mqq</string>
-		<string>sinaweibo</string>
-		<string>xhsdiscover</string>
-		<!-- Shopping &amp; delivery -->
-		<string>taobao</string>
-		<string>openapp.jdmobile</string>
-		<string>pinduoduo</string>
-		<string>fleamarket</string>
-		<string>imeituan</string>
-		<string>eleme</string>
-		<!-- Finance -->
-		<string>alipays</string>
-		<!-- Entertainment &amp; transport -->
-		<string>snssdk1128</string>
-		<string>kwai</string>
-		<string>bilibili</string>
-		<string>diditaxi</string>
-		<string>orpheus</string>
-		<string>iting</string>
-	</array>
-
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

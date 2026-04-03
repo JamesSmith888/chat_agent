@@ -34,8 +34,8 @@ class SubscriptionRepository {
         'utcOffsetHours': utcOffsetHours,
       },
     );
-    final data = (response.data as Map<String, dynamic>)['data']
-        as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     return UserSubscription.fromJson(data);
   }
 
@@ -43,8 +43,8 @@ class SubscriptionRepository {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/subscriptions/list',
     );
-    final data = (response.data as Map<String, dynamic>)['data']
-        as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final subs = data['subscriptions'] as List<dynamic>;
     return subs
         .map((s) => UserSubscription.fromJson(s as Map<String, dynamic>))
@@ -74,8 +74,8 @@ class SubscriptionRepository {
         if (utcOffsetHours != null) 'utcOffsetHours': utcOffsetHours,
       },
     );
-    final data = (response.data as Map<String, dynamic>)['data']
-        as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     return UserSubscription.fromJson(data);
   }
 
@@ -91,8 +91,8 @@ class SubscriptionRepository {
       '${AppConstants.apiPrefix}/subscriptions/toggle',
       data: {'id': id, 'enabled': enabled},
     );
-    final data = (response.data as Map<String, dynamic>)['data']
-        as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     return UserSubscription.fromJson(data);
   }
 
@@ -103,8 +103,8 @@ class SubscriptionRepository {
       '${AppConstants.apiPrefix}/notification/inbox/list',
       data: {'page': page},
     );
-    final data = (response.data as Map<String, dynamic>)['data']
-        as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     return NotificationInboxResult.fromJson(data);
   }
 
@@ -113,8 +113,8 @@ class SubscriptionRepository {
       '${AppConstants.apiPrefix}/notification/inbox/detail',
       data: {'id': id},
     );
-    final data = (response.data as Map<String, dynamic>)['data']
-        as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     return NotificationContent.fromJson(data);
   }
 
@@ -126,9 +126,7 @@ class SubscriptionRepository {
   }
 
   Future<void> markAllRead() async {
-    await _dio.post(
-      '${AppConstants.apiPrefix}/notification/inbox/read-all',
-    );
+    await _dio.post('${AppConstants.apiPrefix}/notification/inbox/read-all');
   }
 }
 

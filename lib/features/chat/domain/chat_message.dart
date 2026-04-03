@@ -101,16 +101,16 @@ class CitationItem {
   final String snippet;
 
   factory CitationItem.fromJson(Map<String, dynamic> json) => CitationItem(
-        title: json['title'] as String? ?? '',
-        url: json['url'] as String? ?? '',
-        snippet: json['snippet'] as String? ?? '',
-      );
+    title: json['title'] as String? ?? '',
+    url: json['url'] as String? ?? '',
+    snippet: json['snippet'] as String? ?? '',
+  );
 
   Map<String, dynamic> toJson() => {
-        'title': title,
-        'url': url,
-        'snippet': snippet,
-      };
+    'title': title,
+    'url': url,
+    'snippet': snippet,
+  };
 }
 
 /// Token usage statistics for a single assistant response.

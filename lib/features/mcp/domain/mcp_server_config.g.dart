@@ -15,6 +15,11 @@ _$McpServerConfigImpl _$$McpServerConfigImplFromJson(
   enabled: json['enabled'] as bool,
   requiresAuth: json['requiresAuth'] as bool? ?? false,
   createdAt: DateTime.parse(json['createdAt'] as String),
+  headersMasked:
+      (json['headersMasked'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(k, e as String),
+      ) ??
+      const {},
 );
 
 Map<String, dynamic> _$$McpServerConfigImplToJson(
@@ -26,4 +31,5 @@ Map<String, dynamic> _$$McpServerConfigImplToJson(
   'enabled': instance.enabled,
   'requiresAuth': instance.requiresAuth,
   'createdAt': instance.createdAt.toIso8601String(),
+  'headersMasked': instance.headersMasked,
 };

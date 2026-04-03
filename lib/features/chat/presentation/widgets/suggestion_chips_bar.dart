@@ -38,9 +38,7 @@ class SuggestionChipsBar extends StatelessWidget {
             onPressed: () => onSelected(text),
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             visualDensity: VisualDensity.compact,
-            side: BorderSide(
-              color: theme.colorScheme.outlineVariant,
-            ),
+            side: BorderSide(color: theme.colorScheme.outlineVariant),
             backgroundColor: theme.colorScheme.surfaceContainerHighest,
           );
         },

@@ -27,6 +27,8 @@ import '../widgets/clarification_form.dart';
 import '../widgets/suggestion_chips_bar.dart';
 import '../widgets/tool_auth_card.dart';
 import '../../../subscriptions/presentation/subscription_notifier.dart';
+import '../../../../core/services/android_accessibility_service.dart';
+import '../../../../core/services/floating_overlay_service.dart';
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
@@ -311,7 +313,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   ) async {
     switch (action) {
       case _UserMessageAction.copy:
-        await _copyToClipboard(message.content);
+        await _copyToClipboard(message.content, showSnackBar: false);
       case _UserMessageAction.edit:
         _startEditingMessage(message);
     }
@@ -400,6 +402,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     ref.listen(chatProvider, (prev, next) {
       if (prev?.activeConversationId != next.activeConversationId) {
         _autoScroll = true;
+        // Hide any floating overlay that may have been left visible from an
+        // android__ tool executing in the previous conversation.
+        FloatingOverlayService.hideOverlay();
       }
       if (next.messages.isNotEmpty) _scrollToBottom();
       if (next.error != null) {
@@ -435,7 +440,33 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         );
         ref.read(chatProvider.notifier).clearWarning();
       }
+      // When an android__ tool fails because the Accessibility Service is not
+      // enabled, surface a targeted prompt with a one-tap "Enable" shortcut.
+      // The hint auto-clears when the user returns from system settings.
+      if (next.accessibilityServiceNeeded &&
+          !(prev?.accessibilityServiceNeeded ?? false)) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(l10n.androidAccessibilityHint),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 8),
+              action: SnackBarAction(
+                label: l10n.androidAccessibilityHintAction,
+                onPressed: () => AndroidAccessibilityService.openSettings(),
+              ),
+            ),
+          );
+        ref.read(chatProvider.notifier).clearAccessibilityHint();
+      }
     });
+
+    // ── PiP compact view ──────────────────────────────────────────────────
+    // In PiP mode the window is ~240×135 dp — render only a minimal status.
+    if (chatState.isInPipMode) {
+      return _PipCompactView(isSending: chatState.isSending, l10n: l10n);
+    }
 
     final isDisabled =
         !hasToken.isLoading && !isLoggedIn && chatState.isAnonymousLimitReached;
@@ -524,7 +555,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                             scrollController: _scrollController,
                             onUserAction: _handleUserMessageAction,
                             onAssistantAction: _handleAssistantMessageAction,
-                            lastUsageTotalTokens: chatState.lastUsageTotalTokens,
+                            lastUsageTotalTokens:
+                                chatState.lastUsageTotalTokens,
                             pendingInterrupt: chatState.pendingInterrupt,
                             isResuming: chatState.isResuming,
                           ),
@@ -779,6 +811,60 @@ class _AnonymousBanner extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
+// PiP compact view
+// ---------------------------------------------------------------------------
+
+/// Minimal view rendered when the app is in Picture-in-Picture mode.
+///
+/// The PiP window is very small (~240×135 dp), so only a status icon and a
+/// one-line label are shown.  The widget is intentionally a plain [Scaffold]
+/// so it replaces the full chat UI entirely — no input bars, drawers, etc.
+class _PipCompactView extends StatelessWidget {
+  const _PipCompactView({required this.isSending, required this.l10n});
+
+  final bool isSending;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: colorScheme.surface,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isSending)
+              SizedBox(
+                width: 32,
+                height: 32,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: colorScheme.primary,
+                ),
+              )
+            else
+              Icon(
+                Icons.check_circle_rounded,
+                size: 32,
+                color: colorScheme.primary,
+              ),
+            const SizedBox(height: 8),
+            Text(
+              isSending ? l10n.pipAgentRunning : l10n.pipAgentDone,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: colorScheme.onSurface),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Model Selector Badge
 // ---------------------------------------------------------------------------
 
@@ -818,7 +904,11 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     if (_isOfficialMode) {
       _loadPlatformModels();
     } else {
-      _loadModels(widget.activeConfig!.provider, widget.activeConfig!.baseUrl);
+      _loadModels(
+        widget.activeConfig!.provider,
+        widget.activeConfig!.baseUrl,
+        widget.activeConfig!.id,
+      );
     }
   }
 
@@ -835,7 +925,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
       if (config == null) {
         _loadPlatformModels();
       } else {
-        _loadModels(config.provider, config.baseUrl);
+        _loadModels(config.provider, config.baseUrl, config.id);
       }
       return;
     }
@@ -846,7 +936,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
             oldConfig.baseUrl != config.baseUrl)) {
       _models = [];
       _localModel = null;
-      _loadModels(config.provider, config.baseUrl);
+      _loadModels(config.provider, config.baseUrl, config.id);
     }
   }
 
@@ -861,18 +951,22 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     }
   }
 
-  Future<void> _loadModels(String provider, String? baseUrl) async {
+  Future<void> _loadModels(
+    String provider,
+    String? baseUrl,
+    String? configId,
+  ) async {
     try {
       final models = await ref
           .read(modelListRepositoryProvider)
-          .listModels(provider: provider, baseUrl: baseUrl);
+          .listModels(provider: provider, baseUrl: baseUrl, configId: configId);
       if (mounted) setState(() => _models = models);
     } catch (_) {
       // silent fail
     }
   }
 
-  Future<void> _changeModel(String modelId) async {
+  Future<void> _changeModel(String modelId, {bool? supportsVision}) async {
     if (_isSaving) return;
     final currentModel =
         _localModel ??
@@ -889,7 +983,11 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     try {
       final selectedInfo = _models.firstWhere(
         (m) => m.id == modelId,
-        orElse: () => ModelInfo(id: modelId, displayName: modelId),
+        orElse: () => ModelInfo(
+          id: modelId,
+          displayName: modelId,
+          supportsVision: supportsVision ?? true,
+        ),
       );
 
       if (_isOfficialMode) {
@@ -948,7 +1046,6 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     final colorScheme = Theme.of(context).colorScheme;
     final bg = colorScheme.secondaryContainer.withValues(alpha: 0.85);
     final fg = colorScheme.onSecondaryContainer;
-    final canSelect = _models.isNotEmpty && !_isSaving;
 
     final String displayModel;
     if (_isOfficialMode) {
@@ -959,6 +1056,11 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     } else {
       displayModel = _localModel ?? widget.activeConfig!.model;
     }
+
+    // Official mode becomes interactive once models are fetched; own-key mode
+    // is always interactive (models are fetched inside the sheet on demand).
+    final bool canOpen =
+        !_isSaving && (_isOfficialMode ? _models.isNotEmpty : true);
 
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -998,100 +1100,56 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
               height: 10,
               child: CircularProgressIndicator(strokeWidth: 1.5, color: fg),
             )
-          else if (canSelect || !_isOfficialMode)
+          else if (canOpen)
             Icon(Icons.expand_more_rounded, size: 14, color: fg),
         ],
       ),
     );
 
-    // Own-key mode: unified sheet for switching config and model.
-    if (!_isOfficialMode) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => _showUnifiedSheet(context),
-          child: chip,
-        ),
-      );
-    }
-
-    // Official/platform mode: lightweight popup to pick a model.
-    if (!canSelect) {
+    if (!canOpen) {
       return Align(alignment: Alignment.centerLeft, child: chip);
     }
 
-    final currentDisplayModel = _localModel ?? chatState.officialModel;
-
     return Align(
       alignment: Alignment.centerLeft,
-      child: PopupMenuButton<String>(
-        onSelected: _changeModel,
-        tooltip: '',
-        offset: const Offset(0, 36),
-        constraints: const BoxConstraints(minWidth: 160, maxWidth: 280),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        itemBuilder: (ctx) {
-          final theme = Theme.of(ctx);
-          return _models.map((m) {
-            final isSelected = m.id == currentDisplayModel;
-            return PopupMenuItem<String>(
-              value: m.id,
-              height: 40,
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 20,
-                    child: isSelected
-                        ? Icon(
-                            Icons.check_rounded,
-                            size: 14,
-                            color: colorScheme.primary,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      m.displayName,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }).toList();
-        },
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _showModelSheet(context),
         child: chip,
       ),
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Unified config + model bottom sheet
+  // Model picker sheet (shared by official and own-key modes)
   // ---------------------------------------------------------------------------
 
-  /// Opens a single bottom sheet that lets the user switch API config (chips)
-  /// and select a model (list) in one step.
-  Future<void> _showUnifiedSheet(BuildContext context) async {
+  /// Opens the unified model picker sheet.
+  ///
+  /// In *official mode* (no active API config) the sheet lists platform models
+  /// without config-switcher chips, and calls [ChatNotifier.selectOfficialModel].
+  /// In *own-key mode* it also shows config-switcher chips and updates the
+  /// remote config via [ApiConfigNotifier.update].
+  Future<void> _showModelSheet(BuildContext context) async {
+    final chatState = ref.read(chatProvider);
+    final currentModel =
+        _localModel ??
+        (_isOfficialMode
+            ? chatState.officialModel
+            : widget.activeConfig?.model);
+
     final result =
         await showModalBottomSheet<
           ({String? configId, String? modelId, bool? supportsVision})
         >(
           context: context,
           isScrollControlled: true,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          builder: (ctx) => _ModelAndConfigSheet(
-            configs: widget.allConfigs,
-            selectedConfigId: widget.activeConfig?.id,
-            selectedModel: _localModel ?? widget.activeConfig?.model,
+          useSafeArea: true,
+          backgroundColor: Colors.transparent,
+          builder: (ctx) => _ModelPickerSheet(
+            configs: _isOfficialMode ? const [] : widget.allConfigs,
+            selectedConfigId: _isOfficialMode ? null : widget.activeConfig?.id,
+            selectedModel: currentModel,
             l10n: widget.l10n,
           ),
         );
@@ -1100,10 +1158,19 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
 
     final String? newConfigId = result.configId;
     final String? newModelId = result.modelId;
+
+    if (_isOfficialMode) {
+      // Official mode: update local model preference only.
+      if (newModelId != null) {
+        await _changeModel(newModelId, supportsVision: result.supportsVision);
+      }
+      return;
+    }
+
+    // Own-key mode: optionally switch config, then update model.
     final String? oldConfigId = widget.activeConfig?.id;
     final configChanged = newConfigId != null && newConfigId != oldConfigId;
 
-    // Switch config first if the user picked a different key.
     if (configChanged) {
       setState(() {
         _models = [];
@@ -1114,10 +1181,10 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
 
     if (newModelId == null || !mounted) return;
 
-    final currentModel = configChanged
+    final currentModelAfterSwitch = configChanged
         ? null
         : (_localModel ?? widget.activeConfig?.model);
-    if (newModelId == currentModel) return;
+    if (newModelId == currentModelAfterSwitch) return;
 
     final targetId = newConfigId ?? oldConfigId;
     if (targetId == null) return;
@@ -1164,16 +1231,29 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     'openai' => const Color(0xFF10A37F),
     'anthropic' => const Color(0xFFD97706),
     'google' => const Color(0xFF4285F4),
+    'openrouter' => const Color(0xFF6366F1),
     _ => const Color(0xFF6B7280),
   };
 }
 
-/// Unified bottom sheet for selecting API config and model.
+/// Threshold above which the model picker adds a search bar and
+/// auto-expands to full screen (mirrors [ApiConfigSettingsPage]).
+const int _kModelPickerSearchThreshold = 8;
+
+/// Unified bottom sheet for selecting the active AI model.
 ///
-/// Config chips allow switching keys inline; tapping a model closes the sheet
-/// and returns the selection as a named record.
-class _ModelAndConfigSheet extends ConsumerStatefulWidget {
-  const _ModelAndConfigSheet({
+/// Works for both *official/platform mode* ([configs] is empty) and
+/// *own-key mode* ([configs] has items with a [selectedConfigId]).
+///
+/// Behaviour:
+/// - Shows a drag handle when the sheet is not full-screen; hides it when
+///   the sheet reaches the top of the viewport.
+/// - When the fetched model list exceeds [_kModelPickerSearchThreshold], the
+///   sheet auto-animates to full screen and reveals a search bar.
+/// - Config-switcher chips are shown only when the user has more than one
+///   saved API key.
+class _ModelPickerSheet extends ConsumerStatefulWidget {
+  const _ModelPickerSheet({
     required this.configs,
     required this.selectedConfigId,
     required this.selectedModel,
@@ -1186,43 +1266,89 @@ class _ModelAndConfigSheet extends ConsumerStatefulWidget {
   final AppLocalizations l10n;
 
   @override
-  ConsumerState<_ModelAndConfigSheet> createState() =>
-      _ModelAndConfigSheetState();
+  ConsumerState<_ModelPickerSheet> createState() => _ModelPickerSheetState();
 }
 
-class _ModelAndConfigSheetState extends ConsumerState<_ModelAndConfigSheet> {
+class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
+  final _dsController = DraggableScrollableController();
+  final _searchCtrl = TextEditingController();
+  final _isFullScreen = ValueNotifier<bool>(false);
+
   late String? _configId;
   String? _model;
   List<ModelInfo> _models = [];
   bool _loadingModels = false;
+
+  bool get _isOfficialMode => widget.configs.isEmpty;
+
+  UserApiConfig? get _selectedConfig =>
+      widget.configs.where((c) => c.id == _configId).firstOrNull;
+
+  List<ModelInfo> get _filteredModels {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    if (q.isEmpty) return _models;
+    return _models
+        .where(
+          (m) =>
+              m.id.toLowerCase().contains(q) ||
+              m.displayName.toLowerCase().contains(q),
+        )
+        .toList();
+  }
 
   @override
   void initState() {
     super.initState();
     _configId = widget.selectedConfigId;
     _model = widget.selectedModel;
+    _searchCtrl.addListener(() => setState(() {}));
+    _dsController.addListener(_onSizeChange);
     _fetchModels();
   }
 
-  UserApiConfig? get _selectedConfig =>
-      widget.configs.where((c) => c.id == _configId).firstOrNull;
+  @override
+  void dispose() {
+    _dsController.removeListener(_onSizeChange);
+    _dsController.dispose();
+    _searchCtrl.dispose();
+    _isFullScreen.dispose();
+    super.dispose();
+  }
+
+  void _onSizeChange() {
+    if (!_dsController.isAttached) return;
+    final full = _dsController.size >= 0.99;
+    if (full != _isFullScreen.value) _isFullScreen.value = full;
+  }
 
   Future<void> _fetchModels() async {
     if (!mounted) return;
-    setState(() => _loadingModels = true);
+    setState(() {
+      _loadingModels = true;
+      _models = [];
+    });
     try {
-      final config = _selectedConfig;
+      final config = _isOfficialMode ? null : _selectedConfig;
       final models = await ref
           .read(modelListRepositoryProvider)
           .listModels(
             provider: config?.provider ?? 'platform',
             baseUrl: config?.baseUrl,
+            configId: config?.id,
           );
-      if (mounted) {
-        setState(() {
-          _models = models;
-          _loadingModels = false;
-        });
+      if (!mounted) return;
+      setState(() {
+        _models = models;
+        _loadingModels = false;
+      });
+      // Auto-expand to full screen when there are many models.
+      if (models.length > _kModelPickerSearchThreshold &&
+          _dsController.isAttached) {
+        await _dsController.animateTo(
+          1.0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
       }
     } catch (_) {
       if (mounted) setState(() => _loadingModels = false);
@@ -1233,7 +1359,6 @@ class _ModelAndConfigSheetState extends ConsumerState<_ModelAndConfigSheet> {
     if (configId == _configId) return;
     setState(() {
       _configId = configId;
-      _models = [];
       _model = null;
     });
     _fetchModels();
@@ -1253,158 +1378,205 @@ class _ModelAndConfigSheetState extends ConsumerState<_ModelAndConfigSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final hasMultiple = widget.configs.length > 1;
+    final hasManyModels = _models.length > _kModelPickerSearchThreshold;
+    final hasMultipleConfigs = !_isOfficialMode && widget.configs.length > 1;
 
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Drag handle
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(top: 10, bottom: 8),
-              decoration: BoxDecoration(
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-
-          // Config chips — shown when the user has multiple API keys
-          if (hasMultiple) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-              child: Text(
-                widget.l10n.apiconfigSwitchKey,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            SizedBox(
-              height: 38,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: widget.configs.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (_, i) {
-                  final c = widget.configs[i];
-                  final active = c.id == _configId;
-                  final label = c.label?.isNotEmpty == true
-                      ? c.label!
-                      : _providerName(c.provider);
-                  return FilterChip(
-                    selected: active,
-                    label: Text(label),
-                    avatar: CircleAvatar(
-                      radius: 8,
-                      backgroundColor: active
-                          ? colorScheme.onPrimaryContainer
-                          : _providerColor(c.provider),
-                      child: Text(
-                        label[0].toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                        ),
+    return DraggableScrollableSheet(
+      controller: _dsController,
+      expand: false,
+      initialChildSize: 0.45,
+      minChildSize: 0.3,
+      maxChildSize: 1.0,
+      builder: (ctx, scrollCtrl) => ValueListenableBuilder<bool>(
+        valueListenable: _isFullScreen,
+        builder: (_, isFullScreen, __) => Material(
+          color: colorScheme.surface,
+          borderRadius: isFullScreen
+              ? BorderRadius.zero
+              : const BorderRadius.vertical(top: Radius.circular(20)),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ── Drag handle — hidden at full screen ─────────────────────
+              if (!isFullScreen)
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 10, bottom: 6),
+                    decoration: BoxDecoration(
+                      color: colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.3,
                       ),
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    showCheckmark: false,
-                    onSelected: (_) => _onConfigTap(c.id),
-                    side: BorderSide.none,
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    selectedColor: colorScheme.primaryContainer,
-                    labelStyle: TextStyle(
-                      color: active
-                          ? colorScheme.onPrimaryContainer
-                          : colorScheme.onSurfaceVariant,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                      fontSize: 12,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 0,
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
-            Divider(height: 1, color: colorScheme.outlineVariant),
-            const SizedBox(height: 4),
-          ],
+                  ),
+                ),
 
-          // Model section header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-            child: Text(
-              widget.l10n.apiconfigSelectModel,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
+              // ── Config chips (multi-key own-key mode only) ──────────────
+              if (hasMultipleConfigs) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Text(
+                    widget.l10n.apiconfigSwitchKey,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  height: 38,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: widget.configs.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) {
+                      final c = widget.configs[i];
+                      final active = c.id == _configId;
+                      final label = c.label?.isNotEmpty == true
+                          ? c.label!
+                          : _providerName(c.provider);
+                      return FilterChip(
+                        selected: active,
+                        label: Text(label),
+                        avatar: CircleAvatar(
+                          radius: 8,
+                          backgroundColor: active
+                              ? colorScheme.onPrimaryContainer
+                              : _providerColor(c.provider),
+                          child: Text(
+                            label[0].toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        showCheckmark: false,
+                        onSelected: (_) => _onConfigTap(c.id),
+                        side: BorderSide.none,
+                        backgroundColor: colorScheme.surfaceContainerHighest,
+                        selectedColor: colorScheme.primaryContainer,
+                        labelStyle: TextStyle(
+                          color: active
+                              ? colorScheme.onPrimaryContainer
+                              : colorScheme.onSurfaceVariant,
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          fontSize: 12,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Divider(height: 1, color: colorScheme.outlineVariant),
+              ],
 
-          // Model list
-          if (_loadingModels)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else if (_models.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-              child: Center(
+              // ── Section header ──────────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: Text(
-                  '暂无可用模型',
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  widget.l10n.apiconfigSelectModel,
+                  style: theme.textTheme.labelSmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
-            )
-          else
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: _models.length,
-                itemBuilder: (_, i) {
-                  final m = _models[i];
-                  final isSelected = m.id == _model;
-                  return ListTile(
-                    dense: true,
-                    minLeadingWidth: 24,
-                    leading: SizedBox(
-                      width: 20,
-                      child: isSelected
-                          ? Icon(
-                              Icons.check_rounded,
-                              size: 16,
-                              color: colorScheme.primary,
+
+              // ── Search bar — shown when models exceed threshold ──────────
+              if (hasManyModels)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: TextField(
+                    controller: _searchCtrl,
+                    decoration: InputDecoration(
+                      hintText: widget.l10n.apiconfigSearchModel,
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: _searchCtrl.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear_rounded, size: 18),
+                              onPressed: () => _searchCtrl.clear(),
                             )
                           : null,
-                    ),
-                    title: Text(
-                      m.displayName,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 12,
                       ),
                     ),
-                    onTap: () => _onModelTap(m),
-                  );
-                },
-              ),
-            ),
+                  ),
+                ),
 
-          const SizedBox(height: 8),
-        ],
+              // ── Model list ──────────────────────────────────────────────
+              if (_loadingModels)
+                const Expanded(
+                  child: Center(
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else if (_filteredModels.isEmpty)
+                Expanded(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Text(
+                        _searchCtrl.text.isNotEmpty
+                            ? widget.l10n.apiconfigNoMatchingModels
+                            : widget.l10n.apiconfigModelHint,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Expanded(
+                  child: ListView.builder(
+                    controller: scrollCtrl,
+                    itemCount: _filteredModels.length,
+                    itemBuilder: (_, i) {
+                      final m = _filteredModels[i];
+                      final isSelected = m.id == _model;
+                      return ListTile(
+                        dense: true,
+                        minLeadingWidth: 24,
+                        leading: SizedBox(
+                          width: 20,
+                          child: isSelected
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  size: 16,
+                                  color: colorScheme.primary,
+                                )
+                              : null,
+                        ),
+                        title: Text(
+                          m.displayName,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                        onTap: () => _onModelTap(m),
+                      );
+                    },
+                  ),
+                ),
+
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1414,6 +1586,7 @@ class _ModelAndConfigSheetState extends ConsumerState<_ModelAndConfigSheet> {
     'openai' => const Color(0xFF10A37F),
     'anthropic' => const Color(0xFFD97706),
     'google' => const Color(0xFF4285F4),
+    'openrouter' => const Color(0xFF6366F1),
     _ => const Color(0xFF6B7280),
   };
 
@@ -1422,6 +1595,7 @@ class _ModelAndConfigSheetState extends ConsumerState<_ModelAndConfigSheet> {
     'openai' => 'OpenAI',
     'anthropic' => 'Anthropic',
     'google' => 'Google',
+    'openrouter' => 'OpenRouter',
     _ => 'Custom',
   };
 }
@@ -1886,8 +2060,7 @@ class _MessageBubbleState extends State<_MessageBubble>
                     colorScheme,
                   ),
                   if (widget.message.activatedSkills.isNotEmpty)
-                    _ActivatedSkillsRow(
-                        skills: widget.message.activatedSkills),
+                    _ActivatedSkillsRow(skills: widget.message.activatedSkills),
                   const SizedBox(height: 4),
                   _MessageActionButton(
                     isStreaming: widget.message.isStreaming,
@@ -1999,7 +2172,9 @@ ThemeData? _cachedMarkdownTheme;
 MarkdownStyleSheet? _cachedMarkdownStyleSheet;
 
 MarkdownStyleSheet _buildMarkdownStyleSheet(
-    ThemeData theme, ColorScheme colorScheme) {
+  ThemeData theme,
+  ColorScheme colorScheme,
+) {
   if (identical(_cachedMarkdownTheme, theme) &&
       _cachedMarkdownStyleSheet != null) {
     return _cachedMarkdownStyleSheet!;
@@ -2051,8 +2226,7 @@ MarkdownStyleSheet _buildMarkdownStyleSheet(
   return _cachedMarkdownStyleSheet!;
 }
 
-Future<void> _onMarkdownLinkTap(
-    String text, String? href, String title) async {
+Future<void> _onMarkdownLinkTap(String text, String? href, String title) async {
   if (href == null || href.isEmpty) return;
   // Uri.tryParse handles Unicode (Chinese characters) natively in Dart.
   // Do NOT use Uri.encodeFull here — the markdown parser already
@@ -2512,7 +2686,7 @@ class _ActivatedSkillsRow extends StatelessWidget {
   }
 }
 
-class _UserMessageSurface extends StatelessWidget {
+class _UserMessageSurface extends StatefulWidget {
   const _UserMessageSurface({
     required this.message,
     required this.colorScheme,
@@ -2524,6 +2698,13 @@ class _UserMessageSurface extends StatelessWidget {
   final ColorScheme colorScheme;
   final TextStyle? textStyle;
   final Future<void> Function(_UserMessageAction) onSelected;
+
+  @override
+  State<_UserMessageSurface> createState() => _UserMessageSurfaceState();
+}
+
+class _UserMessageSurfaceState extends State<_UserMessageSurface> {
+  bool _copied = false;
 
   Future<void> _showMenu(BuildContext context) async {
     final itemBox = context.findRenderObject() as RenderBox?;
@@ -2555,7 +2736,12 @@ class _UserMessageSurface extends StatelessWidget {
     );
 
     if (selected != null) {
-      await onSelected(selected);
+      await widget.onSelected(selected);
+      if (selected == _UserMessageAction.copy && mounted) {
+        setState(() => _copied = true);
+        await Future<void>.delayed(const Duration(seconds: 2));
+        if (mounted) setState(() => _copied = false);
+      }
     }
   }
 
@@ -2566,7 +2752,7 @@ class _UserMessageSurface extends StatelessWidget {
         maxWidth: MediaQuery.of(context).size.width * 0.75,
       ),
       child: Material(
-        color: colorScheme.primary,
+        color: widget.colorScheme.primary,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -2577,12 +2763,27 @@ class _UserMessageSurface extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (message.attachments.isNotEmpty) ...[
-                  _AttachmentBubbleGrid(attachments: message.attachments),
-                  if (message.content.isNotEmpty) const SizedBox(height: 8),
+                if (widget.message.attachments.isNotEmpty) ...[
+                  _MessageAttachmentGrid(
+                    attachments: widget.message.attachments,
+                    messageId: widget.message.id,
+                  ),
+                  if (widget.message.content.isNotEmpty)
+                    const SizedBox(height: 8),
                 ],
-                if (message.content.isNotEmpty)
-                  Text(message.content, style: textStyle),
+                if (widget.message.content.isNotEmpty)
+                  Text(widget.message.content, style: widget.textStyle),
+                if (_copied)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 14,
+                      color: widget.colorScheme.onPrimary.withValues(
+                        alpha: 0.8,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -3250,6 +3451,7 @@ class _ToolCallCardState extends State<_ToolCallCard> {
     final colorScheme = theme.colorScheme;
     final tc = widget.toolCall;
     final isDone = tc.hasResult;
+    final isTerminated = tc.result == '[terminated]';
 
     return SizedBox(
       width: double.infinity,
@@ -3270,7 +3472,14 @@ class _ToolCallCardState extends State<_ToolCallCard> {
                     // Status indicator
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 300),
-                      child: isDone
+                      child: isTerminated
+                          ? Icon(
+                              Icons.cancel_outlined,
+                              size: 15,
+                              color: colorScheme.onSurfaceVariant,
+                              key: const ValueKey('terminated'),
+                            )
+                          : isDone
                           ? Icon(
                               Icons.check_circle_outline_rounded,
                               size: 15,
@@ -3315,7 +3524,16 @@ class _ToolCallCardState extends State<_ToolCallCard> {
                     colorScheme: colorScheme,
                     theme: theme,
                   ),
-                  if (isDone) ...[
+                  if (isTerminated) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      l10n.chatToolCallTerminated,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ] else if (isDone) ...[
                     const SizedBox(height: 6),
                     _ToolSection(
                       label: l10n.chatToolCallResult,
@@ -3509,7 +3727,8 @@ class _InputBar extends StatefulWidget {
   State<_InputBar> createState() => _InputBarState();
 }
 
-class _InputBarState extends State<_InputBar> with SingleTickerProviderStateMixin {
+class _InputBarState extends State<_InputBar>
+    with SingleTickerProviderStateMixin {
   final _textScrollCtrl = ScrollController();
   bool _showTopFade = false;
   bool _showBottomFade = false;
@@ -4310,6 +4529,233 @@ class _ListeningButton extends StatelessWidget {
               Icons.mic_rounded,
               color: colorScheme.onError,
               size: 20,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Message Attachment Grid (For rendered chat bubbles)
+// ---------------------------------------------------------------------------
+
+class _MessageAttachmentGrid extends StatelessWidget {
+  const _MessageAttachmentGrid({
+    required this.attachments,
+    required this.messageId,
+  });
+
+  final List<ChatAttachment> attachments;
+  final String messageId;
+
+  @override
+  Widget build(BuildContext context) {
+    if (attachments.length == 1 &&
+        attachments.first.type == AttachmentType.image) {
+      return _MessageAttachmentThumb(
+        attachment: attachments.first,
+        messageId: messageId,
+        isSingle: true,
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: attachments
+          .map(
+            (a) => _MessageAttachmentThumb(
+              attachment: a,
+              messageId: messageId,
+              isSingle: false,
+            ),
+          )
+          .toList(),
+    );
+  }
+}
+
+class _MessageAttachmentThumb extends StatelessWidget {
+  const _MessageAttachmentThumb({
+    required this.attachment,
+    required this.messageId,
+    required this.isSingle,
+  });
+
+  final ChatAttachment attachment;
+  final String messageId;
+  final bool isSingle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    if (attachment.type == AttachmentType.image &&
+        attachment.filePath.isNotEmpty) {
+      final file = File(attachment.filePath);
+      final heroTag = 'image_${messageId}_${attachment.id}';
+
+      final width = isSingle ? null : 100.0;
+      final height = isSingle ? null : 100.0;
+
+      Widget content;
+      if (file.existsSync()) {
+        content = Image.file(
+          file,
+          width: width,
+          height: height,
+          fit: isSingle ? BoxFit.contain : BoxFit.cover,
+        );
+        if (isSingle) {
+          content = ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 240, maxHeight: 320),
+            child: content,
+          );
+        }
+      } else {
+        content = Container(
+          width: width ?? 200,
+          height: height ?? 240,
+          color: colorScheme.onPrimary.withValues(alpha: 0.1),
+          child: Icon(
+            Icons.broken_image_rounded,
+            color: colorScheme.onPrimary.withValues(alpha: 0.6),
+          ),
+        );
+      }
+
+      return GestureDetector(
+        onTap: () {
+          if (file.existsSync()) {
+            Navigator.of(context).push(
+              PageRouteBuilder(
+                opaque: false,
+                transitionDuration: const Duration(milliseconds: 300),
+                pageBuilder: (ctx, anim, secondaryAnim) =>
+                    _FullScreenImageViewer(file: file, heroTag: heroTag),
+                transitionsBuilder: (ctx, anim, secondaryAnim, child) {
+                  return FadeTransition(opacity: anim, child: child);
+                },
+              ),
+            );
+          }
+        },
+        child: Hero(
+          tag: heroTag,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: content,
+          ),
+        ),
+      );
+    }
+
+    final icon = switch (attachment.type) {
+      AttachmentType.document => Icons.description_rounded,
+      AttachmentType.audio => Icons.audiotrack_rounded,
+      AttachmentType.video => Icons.videocam_rounded,
+      _ => Icons.attach_file_rounded,
+    };
+
+    final size = isSingle ? 120.0 : 100.0;
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: colorScheme.onPrimary.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            icon,
+            size: size * 0.35,
+            color: colorScheme.onPrimary.withValues(alpha: 0.8),
+          ),
+          if (attachment.fileName != null) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                attachment.fileName!,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontSize: 10,
+                  color: colorScheme.onPrimary,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FullScreenImageViewer extends StatefulWidget {
+  const _FullScreenImageViewer({required this.file, required this.heroTag});
+
+  final File file;
+  final String heroTag;
+
+  @override
+  State<_FullScreenImageViewer> createState() => _FullScreenImageViewerState();
+}
+
+class _FullScreenImageViewerState extends State<_FullScreenImageViewer> {
+  final _transformationController = TransformationController();
+
+  void _handleDoubleTap(TapDownDetails details) {
+    if (_transformationController.value != Matrix4.identity()) {
+      _transformationController.value = Matrix4.identity();
+    } else {
+      final position = details.localPosition;
+      _transformationController.value = Matrix4.identity()
+        ..translate(-position.dx * 1.5, -position.dy * 1.5)
+        ..scale(2.5);
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _transformationController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
+      extendBodyBehindAppBar: true,
+      body: GestureDetector(
+        onDoubleTapDown: _handleDoubleTap,
+        onTap: () => Navigator.of(context).pop(),
+        child: Container(
+          color: Colors.black,
+          alignment: Alignment.center,
+          child: InteractiveViewer(
+            transformationController: _transformationController,
+            maxScale: 6.0,
+            child: Hero(
+              tag: widget.heroTag,
+              child: Image.file(
+                widget.file,
+                fit: BoxFit.contain,
+                width: double.infinity,
+                height: double.infinity,
+              ),
             ),
           ),
         ),

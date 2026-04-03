@@ -48,9 +48,9 @@ class _SystemPromptPageState extends ConsumerState<SystemPromptPage> {
     // Invalidate the provider so other widgets see the updated value.
     ref.invalidate(systemPromptProvider);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.systemPromptSaved)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.systemPromptSaved)));
       context.pop();
     }
   }
@@ -61,9 +61,9 @@ class _SystemPromptPageState extends ConsumerState<SystemPromptPage> {
     await prefs.remove(AppConstants.customSystemPromptKey);
     ref.invalidate(systemPromptProvider);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.systemPromptCleared)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.systemPromptCleared)));
       context.pop();
     }
   }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Configuration for AgentAccessibilityService.
+
+    canRetrieveWindowContent  — read accessibility node tree (screen text, element bounds)
+    canPerformGestures        — tap, swipe, long-press (API 24+)
+    canTakeScreenshot         — capture screen bitmap (API 30+)
+
+    packageNames="" means the service observes all applications, which is
+    required for an AI agent that must work across arbitrary apps.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewScrolled"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:canTakeScreenshot="true"
+    android:notificationTimeout="100"
+    android:settingsActivity="com.chat.chat_agent.MainActivity"
+    android:description="@string/accessibility_service_description" />

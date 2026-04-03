@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../di/dio_client.dart';
 
 const _themeKey = 'theme_mode';
-
-const _storage = FlutterSecureStorage();
 
 class ThemeNotifier extends Notifier<ThemeMode> {
   @override
@@ -14,7 +12,8 @@ class ThemeNotifier extends Notifier<ThemeMode> {
   }
 
   Future<void> _loadSaved() async {
-    final saved = await _storage.read(key: _themeKey);
+    final storage = ref.read(secureStorageProvider);
+    final saved = await storage.read(key: _themeKey);
     if (saved != null) {
       state = ThemeMode.values.firstWhere(
         (m) => m.name == saved,
@@ -25,8 +24,11 @@ class ThemeNotifier extends Notifier<ThemeMode> {
 
   Future<void> setTheme(ThemeMode mode) async {
     state = mode;
-    await _storage.write(key: _themeKey, value: mode.name);
+    final storage = ref.read(secureStorageProvider);
+    await storage.write(key: _themeKey, value: mode.name);
   }
 }
 
-final themeProvider = NotifierProvider<ThemeNotifier, ThemeMode>(ThemeNotifier.new);
+final themeProvider = NotifierProvider<ThemeNotifier, ThemeMode>(
+  ThemeNotifier.new,
+);

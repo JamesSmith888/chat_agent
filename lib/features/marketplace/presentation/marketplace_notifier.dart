@@ -30,12 +30,14 @@ class MarketplaceLoaded extends MarketplaceState {
   final int totalCount;
   final int totalPages;
   final int currentPage;
+
   /// null = show all types
   final MarketplaceItemType? selectedType;
   final MarketplaceSortBy sortBy;
   final String? selectedCategoryId;
   final String keyword;
   final bool isLoadingMore;
+
   /// Item IDs that the current user has installed (for optimistic UI).
   final Set<String> installedItemIds;
 
@@ -103,10 +105,10 @@ class MarketplaceNotifier extends StateNotifier<MarketplaceState> {
         _repo.getMyInstalls(),
       ]);
 
-      final categories     = results[0] as List<MarketplaceCategory>;
-      final featured       = results[1] as List<MarketplaceItemSummary>;
-      final listResult     = results[2] as MarketplaceListResult;
-      final installedIds   = results[3] as Set<String>;
+      final categories = results[0] as List<MarketplaceCategory>;
+      final featured = results[1] as List<MarketplaceItemSummary>;
+      final listResult = results[2] as MarketplaceListResult;
+      final installedIds = results[3] as Set<String>;
 
       state = MarketplaceLoaded(
         items: listResult.items,
@@ -154,13 +156,20 @@ class MarketplaceNotifier extends StateNotifier<MarketplaceState> {
   Future<void> search(String keyword) async {
     final current = state;
     if (current is! MarketplaceLoaded) return;
-    state = current.copyWith(keyword: keyword, selectedCategoryId: null, currentPage: 0);
+    state = current.copyWith(
+      keyword: keyword,
+      selectedCategoryId: null,
+      currentPage: 0,
+    );
     await _reloadList();
   }
 
   Future<void> loadMore() async {
     final current = state;
-    if (current is! MarketplaceLoaded || !current.hasMore || current.isLoadingMore) return;
+    if (current is! MarketplaceLoaded ||
+        !current.hasMore ||
+        current.isLoadingMore)
+      return;
 
     state = current.copyWith(isLoadingMore: true);
     try {
@@ -262,7 +271,7 @@ class MarketplaceNotifier extends StateNotifier<MarketplaceState> {
   static String? _itemTypeParam(MarketplaceItemType? type) {
     if (type == null) return null;
     return switch (type) {
-      MarketplaceItemType.mcp   => 'MCP',
+      MarketplaceItemType.mcp => 'MCP',
       MarketplaceItemType.skill => 'SKILL',
     };
   }
@@ -286,7 +295,7 @@ class MarketplaceDetailError extends MarketplaceDetailState {
 
 class MarketplaceDetailNotifier extends StateNotifier<MarketplaceDetailState> {
   MarketplaceDetailNotifier(this._repo, this._itemId)
-      : super(MarketplaceDetailLoading()) {
+    : super(MarketplaceDetailLoading()) {
     load();
   }
 
@@ -353,11 +362,17 @@ class MarketplaceDetailNotifier extends StateNotifier<MarketplaceDetailState> {
 
 final marketplaceNotifierProvider =
     StateNotifierProvider<MarketplaceNotifier, MarketplaceState>((ref) {
-  return MarketplaceNotifier(ref.watch(marketplaceRepositoryProvider));
-});
+      return MarketplaceNotifier(ref.watch(marketplaceRepositoryProvider));
+    });
 
-final marketplaceDetailProvider = StateNotifierProvider.family<
-    MarketplaceDetailNotifier, MarketplaceDetailState, String>((ref, itemId) {
-  return MarketplaceDetailNotifier(
-      ref.watch(marketplaceRepositoryProvider), itemId);
-});
+final marketplaceDetailProvider =
+    StateNotifierProvider.family<
+      MarketplaceDetailNotifier,
+      MarketplaceDetailState,
+      String
+    >((ref, itemId) {
+      return MarketplaceDetailNotifier(
+        ref.watch(marketplaceRepositoryProvider),
+        itemId,
+      );
+    });

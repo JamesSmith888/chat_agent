@@ -1,13 +1,17 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/locale/locale_provider.dart';
 import '../../../../core/theme/theme_provider.dart';
+import '../../../../core/services/android_accessibility_service.dart';
+import '../../../../core/services/floating_overlay_service.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../chat/presentation/chat_notifier.dart';
 import '../../data/update_repository.dart';
@@ -28,7 +32,7 @@ class SettingsPage extends ConsumerWidget {
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text(MaterialLocalizations.of(context).okButtonLabel),
-          )
+          ),
         ],
       ),
     );
@@ -76,9 +80,10 @@ class SettingsPage extends ConsumerWidget {
 
           // ── Account section ───────────────────────────────────────────────
           _SectionHeader(
-              label: l10n.settingsAccount,
-              colorScheme: colorScheme,
-              theme: theme),
+            label: l10n.settingsAccount,
+            colorScheme: colorScheme,
+            theme: theme,
+          ),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: isLoggedIn
@@ -105,14 +110,16 @@ class SettingsPage extends ConsumerWidget {
                                 children: [
                                   Text(
                                     userInfo.valueOrNull?.$1 ?? '',
-                                    style: theme.textTheme.titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     userInfo.valueOrNull?.$2 ?? '',
                                     style: theme.textTheme.bodySmall?.copyWith(
-                                        color: colorScheme.onSurfaceVariant),
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -122,8 +129,10 @@ class SettingsPage extends ConsumerWidget {
                       ),
                       const Divider(indent: 16, endIndent: 16, height: 1),
                       ListTile(
-                        leading: Icon(Icons.lock_outline_rounded,
-                            color: colorScheme.onSurfaceVariant),
+                        leading: Icon(
+                          Icons.lock_outline_rounded,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                         title: Text(l10n.settingsChangePassword),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () =>
@@ -131,8 +140,10 @@ class SettingsPage extends ConsumerWidget {
                       ),
                       const Divider(indent: 16, endIndent: 16, height: 1),
                       ListTile(
-                        leading: Icon(Icons.logout_rounded,
-                            color: colorScheme.error),
+                        leading: Icon(
+                          Icons.logout_rounded,
+                          color: colorScheme.error,
+                        ),
                         title: Text(
                           l10n.settingsLogout,
                           style: TextStyle(color: colorScheme.error),
@@ -158,17 +169,20 @@ class SettingsPage extends ConsumerWidget {
           // ── AI Config section ─────────────────────────────────────────────
           const SizedBox(height: 8),
           _SectionHeader(
-              label: l10n.settingsAiConfig,
-              colorScheme: colorScheme,
-              theme: theme),
+            label: l10n.settingsAiConfig,
+            colorScheme: colorScheme,
+            theme: theme,
+          ),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Column(
               children: [
                 // ── Marketplace ─────────────────────────────────────────
                 ListTile(
-                  leading:
-                      Icon(Icons.storefront_rounded, color: colorScheme.primary),
+                  leading: Icon(
+                    Icons.storefront_rounded,
+                    color: colorScheme.primary,
+                  ),
                   title: Text(l10n.marketplaceTitle),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push(AppConstants.marketplacePath),
@@ -179,19 +193,25 @@ class SettingsPage extends ConsumerWidget {
                     final currentPrompt = ref.watch(systemPromptProvider);
                     return ListTile(
                       enabled: isLoggedIn,
-                      leading: Icon(Icons.tune_rounded,
-                          color: colorScheme.primary),
+                      leading: Icon(
+                        Icons.tune_rounded,
+                        color: colorScheme.primary,
+                      ),
                       title: Row(
                         children: [
                           Text(l10n.systemPromptManage),
                           const SizedBox(width: 8),
                           InkWell(
                             onTap: () => _showHelpDialog(
-                                context,
-                                l10n.systemPromptHelpTitle,
-                                l10n.systemPromptHelpContent),
-                            child: Icon(Icons.help_outline_rounded,
-                                size: 18, color: colorScheme.outline),
+                              context,
+                              l10n.systemPromptHelpTitle,
+                              l10n.systemPromptHelpContent,
+                            ),
+                            child: Icon(
+                              Icons.help_outline_rounded,
+                              size: 18,
+                              color: colorScheme.outline,
+                            ),
                           ),
                         ],
                       ),
@@ -203,8 +223,9 @@ class SettingsPage extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: currentPrompt.isEmpty
-                              ? colorScheme.onSurfaceVariant
-                                  .withValues(alpha: 0.6)
+                              ? colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.6,
+                                )
                               : colorScheme.onSurfaceVariant,
                           fontStyle: currentPrompt.isEmpty
                               ? FontStyle.italic
@@ -213,8 +234,9 @@ class SettingsPage extends ConsumerWidget {
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: isLoggedIn
-                          ? () => context
-                              .push(AppConstants.systemPromptSettingsPath)
+                          ? () => context.push(
+                              AppConstants.systemPromptSettingsPath,
+                            )
                           : null,
                     );
                   },
@@ -222,17 +244,25 @@ class SettingsPage extends ConsumerWidget {
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 ListTile(
                   enabled: isLoggedIn,
-                  leading: Icon(Icons.extension_rounded,
-                      color: colorScheme.primary),
+                  leading: Icon(
+                    Icons.extension_rounded,
+                    color: colorScheme.primary,
+                  ),
                   title: Row(
                     children: [
                       Text(l10n.mcpManageTools),
                       const SizedBox(width: 8),
                       InkWell(
-                        onTap: () => _showHelpDialog(context,
-                            l10n.mcpHelpTitle, l10n.mcpHelpContent),
-                        child: Icon(Icons.help_outline_rounded,
-                            size: 18, color: colorScheme.outline),
+                        onTap: () => _showHelpDialog(
+                          context,
+                          l10n.mcpHelpTitle,
+                          l10n.mcpHelpContent,
+                        ),
+                        child: Icon(
+                          Icons.help_outline_rounded,
+                          size: 18,
+                          color: colorScheme.outline,
+                        ),
                       ),
                     ],
                   ),
@@ -244,17 +274,25 @@ class SettingsPage extends ConsumerWidget {
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 ListTile(
                   enabled: isLoggedIn,
-                  leading: Icon(Icons.psychology_rounded,
-                      color: colorScheme.primary),
+                  leading: Icon(
+                    Icons.psychology_rounded,
+                    color: colorScheme.primary,
+                  ),
                   title: Row(
                     children: [
                       Text(l10n.skillsManageSkills),
                       const SizedBox(width: 8),
                       InkWell(
-                        onTap: () => _showHelpDialog(context,
-                            l10n.skillsHelpTitle, l10n.skillsHelpContent),
-                        child: Icon(Icons.help_outline_rounded,
-                            size: 18, color: colorScheme.outline),
+                        onTap: () => _showHelpDialog(
+                          context,
+                          l10n.skillsHelpTitle,
+                          l10n.skillsHelpContent,
+                        ),
+                        child: Icon(
+                          Icons.help_outline_rounded,
+                          size: 18,
+                          color: colorScheme.outline,
+                        ),
                       ),
                     ],
                   ),
@@ -266,8 +304,7 @@ class SettingsPage extends ConsumerWidget {
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 ListTile(
                   enabled: isLoggedIn,
-                  leading:
-                      Icon(Icons.key_rounded, color: colorScheme.primary),
+                  leading: Icon(Icons.key_rounded, color: colorScheme.primary),
                   title: Text(l10n.apiconfigManage),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: isLoggedIn
@@ -277,20 +314,23 @@ class SettingsPage extends ConsumerWidget {
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 ListTile(
                   enabled: isLoggedIn,
-                  leading: Icon(Icons.language_rounded,
-                      color: colorScheme.primary),
+                  leading: Icon(
+                    Icons.language_rounded,
+                    color: colorScheme.primary,
+                  ),
                   title: Text(l10n.websearchTitle),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: isLoggedIn
-                      ? () =>
-                          context.push(AppConstants.websearchSettingsPath)
+                      ? () => context.push(AppConstants.websearchSettingsPath)
                       : null,
                 ),
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 ListTile(
                   enabled: isLoggedIn,
-                  leading: Icon(Icons.memory_rounded,
-                      color: colorScheme.primary),
+                  leading: Icon(
+                    Icons.memory_rounded,
+                    color: colorScheme.primary,
+                  ),
                   title: Text(l10n.memoryManage),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: isLoggedIn
@@ -300,8 +340,10 @@ class SettingsPage extends ConsumerWidget {
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 ListTile(
                   enabled: isLoggedIn,
-                  leading: Icon(Icons.notifications_outlined,
-                      color: colorScheme.primary),
+                  leading: Icon(
+                    Icons.notifications_outlined,
+                    color: colorScheme.primary,
+                  ),
                   title: Text(l10n.subscriptionsTitle),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: isLoggedIn
@@ -310,39 +352,61 @@ class SettingsPage extends ConsumerWidget {
                 ),
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 SwitchListTile(
-                  secondary: Icon(Icons.lightbulb_outline,
-                      color: colorScheme.primary),
+                  secondary: Icon(
+                    Icons.lightbulb_outline,
+                    color: colorScheme.primary,
+                  ),
                   title: Text(l10n.aiSuggestionsEnabled),
                   value: ref.watch(chatProvider).aiSuggestionsEnabled,
                   onChanged: (v) => ref
                       .read(chatProvider.notifier)
                       .setAiSuggestionsEnabled(v),
                 ),
+                if (Platform.isAndroid) ...[
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  ListTile(
+                    leading: Icon(
+                      Icons.accessibility_new_rounded,
+                      color: colorScheme.primary,
+                    ),
+                    title: Text(l10n.androidAgentControlTitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () =>
+                        context.push(AppConstants.androidAgentSettingsPath),
+                  ),
+                ],
               ],
             ),
           ),
 
-          const SizedBox(height: 8),
+          // Android Agent Control moved to AI Config card
 
           // ── Appearance section (theme + language merged) ──────────────────
           _SectionHeader(
-              label: l10n.settingsAppearance,
-              colorScheme: colorScheme,
-              theme: theme),
+            label: l10n.settingsAppearance,
+            colorScheme: colorScheme,
+            theme: theme,
+          ),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Column(
               children: [
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   child: Row(
                     children: [
-                      Icon(Icons.palette_outlined,
-                          color: colorScheme.onSurfaceVariant),
+                      Icon(
+                        Icons.palette_outlined,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                       const SizedBox(width: 12),
-                      Text(l10n.settingsTheme,
-                          style: theme.textTheme.bodyMedium),
+                      Text(
+                        l10n.settingsTheme,
+                        style: theme.textTheme.bodyMedium,
+                      ),
                       const Spacer(),
                       SegmentedButton<ThemeMode>(
                         showSelectedIcon: false,
@@ -353,13 +417,11 @@ class SettingsPage extends ConsumerWidget {
                         segments: const [
                           ButtonSegment(
                             value: ThemeMode.system,
-                            icon: Icon(Icons.brightness_auto_rounded,
-                                size: 18),
+                            icon: Icon(Icons.brightness_auto_rounded, size: 18),
                           ),
                           ButtonSegment(
                             value: ThemeMode.light,
-                            icon:
-                                Icon(Icons.light_mode_rounded, size: 18),
+                            icon: Icon(Icons.light_mode_rounded, size: 18),
                           ),
                           ButtonSegment(
                             value: ThemeMode.dark,
@@ -367,24 +429,29 @@ class SettingsPage extends ConsumerWidget {
                           ),
                         ],
                         selected: {themeMode},
-                        onSelectionChanged: (s) => ref
-                            .read(themeProvider.notifier)
-                            .setTheme(s.first),
+                        onSelectionChanged: (s) =>
+                            ref.read(themeProvider.notifier).setTheme(s.first),
                       ),
                     ],
                   ),
                 ),
                 const Divider(indent: 16, endIndent: 16, height: 1),
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   child: Row(
                     children: [
-                      Icon(Icons.language_rounded,
-                          color: colorScheme.onSurfaceVariant),
+                      Icon(
+                        Icons.language_rounded,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                       const SizedBox(width: 12),
-                      Text(l10n.settingsLanguage,
-                          style: theme.textTheme.bodyMedium),
+                      Text(
+                        l10n.settingsLanguage,
+                        style: theme.textTheme.bodyMedium,
+                      ),
                       const Spacer(),
                       SegmentedButton<String>(
                         showSelectedIcon: false,
@@ -393,8 +460,7 @@ class SettingsPage extends ConsumerWidget {
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                         segments: const [
-                          ButtonSegment(
-                              value: 'zh', label: Text('中文')),
+                          ButtonSegment(value: 'zh', label: Text('中文')),
                           ButtonSegment(value: 'en', label: Text('EN')),
                         ],
                         selected: {locale.languageCode},
@@ -410,71 +476,16 @@ class SettingsPage extends ConsumerWidget {
           ),
 
           const SizedBox(height: 8),
-          // ── Legal section ─────────────────────────────────────────────────────
-          _SectionHeader(
-              label: l10n.settingsLegal,
-              colorScheme: colorScheme,
-              theme: theme),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(
-                    Icons.privacy_tip_outlined,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  title: Text(l10n.settingsPrivacyPolicy),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push(AppConstants.privacyPolicyPath),
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                ListTile(
-                  leading: Icon(
-                    Icons.gavel_rounded,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  title: Text(l10n.settingsTermsOfService),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push(AppConstants.termsOfServicePath),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 8),
-          // ── About section ──────────────────────────────────────────────────
-          _SectionHeader(
-              label: l10n.settingsAbout,
-              colorScheme: colorScheme,
-              theme: theme),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(
-              children: [
-                // Current version (read-only)
-                ListTile(
-                  leading: Icon(
-                    Icons.info_outline_rounded,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  title: Text(l10n.settingsVersion),
-                  trailing: Text(
-                    currentVersionAsync.when(
-                      data: (info) => 'v${info.version}',
-                      loading: () => '',
-                      error: (err, stack) => '',
-                    ),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                // Check for updates
-                _buildCheckUpdateTile(
-                    context, updateState, l10n, theme, colorScheme, ref),
-              ],
+            child: _buildCheckUpdateTile(
+              context,
+              updateState,
+              currentVersionAsync,
+              l10n,
+              theme,
+              colorScheme,
+              ref,
             ),
           ),
 
@@ -482,8 +493,7 @@ class SettingsPage extends ConsumerWidget {
           if (isLoggedIn) ...[
             const SizedBox(height: 24),
             Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
               child: Text(
                 l10n.settingsDangerZone,
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -496,8 +506,10 @@ class SettingsPage extends ConsumerWidget {
             Card(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: ListTile(
-                leading: Icon(Icons.delete_forever_rounded,
-                    color: colorScheme.error),
+                leading: Icon(
+                  Icons.delete_forever_rounded,
+                  color: colorScheme.error,
+                ),
                 title: Text(
                   l10n.settingsDeleteAccount,
                   style: TextStyle(color: colorScheme.error),
@@ -508,6 +520,19 @@ class SettingsPage extends ConsumerWidget {
           ],
 
           const SizedBox(height: 24),
+          Center(
+            child: TextButton(
+              onPressed: () => context.push(AppConstants.legalSettingsPath),
+              child: Text(
+                l10n.settingsLegal,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 48),
         ],
       ),
     );
@@ -516,6 +541,7 @@ class SettingsPage extends ConsumerWidget {
   Widget _buildCheckUpdateTile(
     BuildContext context,
     UpdateState updateState,
+    AsyncValue<PackageInfo> currentVersionAsync,
     AppLocalizations l10n,
     ThemeData theme,
     ColorScheme colorScheme,
@@ -532,20 +558,22 @@ class SettingsPage extends ConsumerWidget {
           width: 20,
           height: 20,
           child: CircularProgressIndicator(
-              strokeWidth: 2, color: colorScheme.primary),
+            strokeWidth: 2,
+            color: colorScheme.primary,
+          ),
         );
       case UpdateUpToDate():
         subtitle = l10n.settingsCheckUpdateUpToDate;
-        trailing =
-            Icon(Icons.check_circle_outline_rounded, color: Colors.green[600]);
+        trailing = Icon(
+          Icons.check_circle_outline_rounded,
+          color: Colors.green[600],
+        );
         onTap = () => ref.read(updateProvider.notifier).checkForUpdate();
       case UpdateAvailable(release: final rel):
         subtitle = l10n.settingsCheckUpdateNew(rel.tagName);
-        trailing =
-            Icon(Icons.new_releases_rounded, color: colorScheme.primary);
+        trailing = Icon(Icons.new_releases_rounded, color: colorScheme.primary);
         accentColor = colorScheme.primary;
-        onTap = () =>
-            _showUpdateDialog(context, ref, rel, l10n, colorScheme);
+        onTap = () => _showUpdateDialog(context, ref, rel, l10n, colorScheme);
       case UpdateDownloading(progress: final pct):
         subtitle = l10n.settingsUpdateDownloading(pct < 0 ? 0 : pct);
         trailing = SizedBox(
@@ -560,16 +588,22 @@ class SettingsPage extends ConsumerWidget {
         accentColor = colorScheme.primary;
       case UpdateReadyToInstall():
         subtitle = l10n.settingsUpdateReadyToInstall;
-        trailing =
-            Icon(Icons.install_mobile_rounded, color: colorScheme.primary);
+        trailing = Icon(
+          Icons.install_mobile_rounded,
+          color: colorScheme.primary,
+        );
         accentColor = colorScheme.primary;
         onTap = () => ref.read(updateProvider.notifier).installApk();
       case UpdateError():
         subtitle = l10n.settingsCheckUpdateError;
-        trailing =
-            Icon(Icons.error_outline_rounded, color: colorScheme.error);
+        trailing = Icon(Icons.error_outline_rounded, color: colorScheme.error);
         onTap = () => ref.read(updateProvider.notifier).checkForUpdate();
       case UpdateIdle():
+        subtitle = currentVersionAsync.when(
+          data: (info) => 'v${info.version}',
+          loading: () => null,
+          error: (_, __) => null,
+        );
         trailing = const Icon(Icons.chevron_right_rounded);
         onTap = () => ref.read(updateProvider.notifier).checkForUpdate();
     }
@@ -675,7 +709,9 @@ class SettingsPage extends ConsumerWidget {
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
                     icon: Icon(
-                      obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                      obscure
+                          ? Icons.visibility_off_rounded
+                          : Icons.visibility_rounded,
                     ),
                     onPressed: () => setDialogState(() => obscure = !obscure),
                   ),
@@ -791,7 +827,8 @@ class _UpdateDialog extends ConsumerWidget {
 
     // Close the dialog automatically only when we transition away from
     // download-related states (e.g. user tapped Install and app is restarting).
-    final isActive = state is UpdateAvailable ||
+    final isActive =
+        state is UpdateAvailable ||
         state is UpdateDownloading ||
         state is UpdateReadyToInstall ||
         state is UpdateError;
@@ -805,10 +842,17 @@ class _UpdateDialog extends ConsumerWidget {
     }
 
     return switch (state) {
-      UpdateDownloading(:final release, :final progress) =>
-        _buildDownloading(dialogContext, release, progress, notifier),
-      UpdateReadyToInstall(:final release) =>
-        _buildReadyToInstall(dialogContext, release, notifier),
+      UpdateDownloading(:final release, :final progress) => _buildDownloading(
+        dialogContext,
+        release,
+        progress,
+        notifier,
+      ),
+      UpdateReadyToInstall(:final release) => _buildReadyToInstall(
+        dialogContext,
+        release,
+        notifier,
+      ),
       _ => _buildAvailable(dialogContext, notifier),
     };
   }
@@ -930,4 +974,3 @@ class _UpdateDialog extends ConsumerWidget {
     );
   }
 }
-

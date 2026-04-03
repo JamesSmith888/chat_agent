@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/token_refresh_manager.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
 import '../domain/chat_message.dart';
@@ -131,9 +132,9 @@ class PlanUpdateEvent extends ChatStreamEvent {
 }
 
 class ChatRepository {
-  ChatRepository(Ref ref) : _storage = _SecureStorageReader(ref);
+  ChatRepository(Ref ref) : _manager = ref.read(tokenRefreshManagerProvider);
 
-  final _SecureStorageReader _storage;
+  final TokenRefreshManager _manager;
 
   /// Sends [prompt] with optional [history] and [attachments] to the Python
   /// agent and returns a stream of [ChatStreamEvent]s.
@@ -153,6 +154,7 @@ class ChatRepository {
     String? systemPrompt,
     CancelToken? cancelToken,
     String? configId,
+    bool accessibilityConnected = false,
   }) {
     final controller = StreamController<ChatStreamEvent>();
 
@@ -166,6 +168,7 @@ class ChatRepository {
       controller: controller,
       cancelToken: cancelToken,
       configId: configId,
+      accessibilityConnected: accessibilityConnected,
     );
 
     return controller.stream;
@@ -195,38 +198,6 @@ class ChatRepository {
     return controller.stream;
   }
 
-  /// Attempts to refresh the access token using the stored refresh token.
-  /// Returns the new access token on success, or null if refresh failed
-  /// (tokens are cleared on failure so the user is treated as logged-out).
-  Future<String?> _tryRefreshToken() async {
-    final refreshToken = await _storage.readRefreshToken();
-    if (refreshToken == null || refreshToken.isEmpty) return null;
-    try {
-      final refreshDio = Dio(BaseOptions(
-        baseUrl: AppConstants.baseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 10),
-        headers: {'Content-Type': 'application/json'},
-      ));
-      final response = await refreshDio.post(
-        '${AppConstants.apiPrefix}/auth/refresh',
-        data: {'refreshToken': refreshToken},
-      );
-      final data = (response.data as Map<String, dynamic>)['data']
-          as Map<String, dynamic>;
-      final newAccess = data['accessToken'] as String;
-      final newRefresh = data['refreshToken'] as String;
-      await _storage.saveTokens(newAccess, newRefresh);
-      debugPrint('[ChatRepository] Token refreshed successfully');
-      return newAccess;
-    } catch (e) {
-      debugPrint('[ChatRepository] Token refresh failed: $e — clearing tokens');
-      await _storage.clearTokens();
-      onTokensClearedHook?.call();
-      return null;
-    }
-  }
-
   Future<void> _startStreaming({
     required String prompt,
     required String threadId,
@@ -238,12 +209,15 @@ class ChatRepository {
     CancelToken? cancelToken,
     bool retried = false,
     String? configId,
+    bool accessibilityConnected = false,
   }) async {
     var shouldCloseOnFinally = true;
-    debugPrint('[ChatRepository] _startStreaming called, prompt_len=${prompt.length}');
+    debugPrint(
+      '[ChatRepository] _startStreaming called, prompt_len=${prompt.length}',
+    );
 
-    final token = await _storage.readAccessToken();
-    final isAnonymous = token == null || token.isEmpty;
+    final token = await _manager.getAccessToken();
+    final isAnonymous = token == null;
 
     if (isAnonymous) {
       debugPrint('[ChatRepository] No access token, sending as anonymous');
@@ -251,7 +225,8 @@ class ChatRepository {
       debugPrint('[ChatRepository] Token found (len=${token.length})');
     }
 
-    final targetUrl = '${AppConstants.agentBaseUrl}/api/v1/chat/stream';
+    final targetUrl =
+        '${AppConstants.effectiveAgentBaseUrl}/api/v1/chat/stream';
     debugPrint('[ChatRepository] POST $targetUrl (anonymous=$isAnonymous)');
 
     final headers = <String, dynamic>{
@@ -262,16 +237,17 @@ class ChatRepository {
       headers['Authorization'] = 'Bearer $token';
     }
 
-    final dio = Dio(BaseOptions(
-      baseUrl: AppConstants.agentBaseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(minutes: 5),
-      headers: headers,
-      responseType: ResponseType.stream,
-    ));
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: AppConstants.effectiveAgentBaseUrl,
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(minutes: 5),
+        headers: headers,
+        responseType: ResponseType.stream,
+      ),
+    );
 
     try {
-      debugPrint('[ChatRepository] Sending request...');
       final response = await dio.post<ResponseBody>(
         '/api/v1/chat/stream',
         data: {
@@ -280,8 +256,10 @@ class ChatRepository {
           'history': history,
           if (attachments.isNotEmpty) 'attachments': attachments,
           if (model != null && model.isNotEmpty) 'model': model,
-          if (systemPrompt != null && systemPrompt.isNotEmpty) 'system_prompt': systemPrompt,
+          if (systemPrompt != null && systemPrompt.isNotEmpty)
+            'system_prompt': systemPrompt,
           if (configId != null && configId.isNotEmpty) 'config_id': configId,
+          'accessibility_connected': accessibilityConnected,
         },
         cancelToken: cancelToken,
       );
@@ -310,7 +288,9 @@ class ChatRepository {
           final data = line.substring(5).trim();
 
           if (data == '[DONE]') {
-            debugPrint('[ChatRepository] Stream DONE, total events=$eventCount');
+            debugPrint(
+              '[ChatRepository] Stream DONE, total events=$eventCount',
+            );
             await controller.close();
             return;
           }
@@ -327,39 +307,50 @@ class ChatRepository {
               }
             } else if (eventType == 'tool_call') {
               eventCount++;
-              controller.add(ToolCallEvent(
-                toolCallId: json['tool_call_id'] as String? ?? '',
-                toolName: json['tool_name'] as String? ?? '',
-                args: json['args'] as String? ?? '',
-              ));
+              controller.add(
+                ToolCallEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  toolName: json['tool_name'] as String? ?? '',
+                  args: json['args'] as String? ?? '',
+                ),
+              );
             } else if (eventType == 'tool_result') {
               eventCount++;
-              controller.add(ToolResultEvent(
-                toolCallId: json['tool_call_id'] as String? ?? '',
-                result: json['result'] as String? ?? '',
-              ));
+              controller.add(
+                ToolResultEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  result: json['result'] as String? ?? '',
+                ),
+              );
             } else if (eventType == 'citations') {
               eventCount++;
               final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
-              controller.add(CitationsEvent(
-                sources: sourcesJson
-                    .whereType<Map<String, dynamic>>()
-                    .map(CitationItem.fromJson)
-                    .toList(),
-              ));
+              controller.add(
+                CitationsEvent(
+                  sources: sourcesJson
+                      .whereType<Map<String, dynamic>>()
+                      .map(CitationItem.fromJson)
+                      .toList(),
+                ),
+              );
             } else if (eventType == 'error') {
               final message = json['message'] as String? ?? 'Unknown error';
               debugPrint('[ChatRepository] SSE error: $message');
               controller.add(ErrorEvent(message));
-              await controller.close();
-              return;
+              // Do NOT return here: drain remaining buffered chunks so we process
+              // any usage / tool_summary event that the server may have already
+              // written before the error event.  The stream will close naturally
+              // after we encounter [DONE] or exhaust the connection.
             } else if (eventType == 'usage') {
-              controller.add(UsageEvent(
-                totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
-                requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
-                responseTokens: (json['response_tokens'] as num?)?.toInt() ?? 0,
-                contextWindow: (json['context_window'] as num?)?.toInt(),
-              ));
+              controller.add(
+                UsageEvent(
+                  totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
+                  requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
+                  responseTokens:
+                      (json['response_tokens'] as num?)?.toInt() ?? 0,
+                  contextWindow: (json['context_window'] as num?)?.toInt(),
+                ),
+              );
             } else if (eventType == 'warning') {
               final message = json['message'] as String? ?? '';
               debugPrint('[ChatRepository] SSE warning: $message');
@@ -372,25 +363,31 @@ class ChatRepository {
               }
             } else if (eventType == 'plan_update') {
               final stepsJson = json['steps'] as List<dynamic>? ?? const [];
-              controller.add(PlanUpdateEvent(
-                steps: stepsJson
-                    .whereType<Map<String, dynamic>>()
-                    .map(PlanStep.fromJson)
-                    .toList(),
-              ));
+              controller.add(
+                PlanUpdateEvent(
+                  steps: stepsJson
+                      .whereType<Map<String, dynamic>>()
+                      .map(PlanStep.fromJson)
+                      .toList(),
+                ),
+              );
             } else if (eventType == 'interrupt') {
               // Graph paused — agent needs user input before continuing.
               final interruptType = json['interrupt_type'] as String? ?? '';
               final tid = json['thread_id'] as String? ?? '';
-              debugPrint('[ChatRepository] SSE interrupt: type=$interruptType thread=$tid');
-              controller.add(InterruptEvent(
-                interruptType: interruptType,
-                threadId: tid,
-                toolName: json['tool_name'] as String?,
-                description: json['description'] as String?,
-                riskLevel: json['risk_level'] as String?,
-                form: json['form'] as Map<String, dynamic>?,
-              ));
+              debugPrint(
+                '[ChatRepository] SSE interrupt: type=$interruptType thread=$tid',
+              );
+              controller.add(
+                InterruptEvent(
+                  interruptType: interruptType,
+                  threadId: tid,
+                  toolName: json['tool_name'] as String?,
+                  description: json['description'] as String?,
+                  riskLevel: json['risk_level'] as String?,
+                  form: json['form'] as Map<String, dynamic>?,
+                ),
+              );
             } else if (json.containsKey('error')) {
               // Legacy error format
               final message = json['error'] as String? ?? 'Unknown error';
@@ -406,20 +403,30 @@ class ChatRepository {
       }
       debugPrint('[ChatRepository] Stream ended without [DONE]');
     } on DioException catch (e) {
-      debugPrint('[ChatRepository] DioException type=${e.type} status=${e.response?.statusCode} message=${e.message}');
-      debugPrint('[ChatRepository] DioException response body=${e.response?.data}');
+      debugPrint(
+        '[ChatRepository] DioException type=${e.type} status=${e.response?.statusCode} message=${e.message}',
+      );
+      debugPrint(
+        '[ChatRepository] DioException response body=${e.response?.data}',
+      );
       // CancelToken cancellation (user abort or app backgrounded) — do NOT
       // propagate an error into the stream controller. The notifier layer
       // will save partial content and clean up state.
       if (CancelToken.isCancel(e)) {
-        debugPrint('[ChatRepository] Request cancelled — suppressing error propagation');
+        debugPrint(
+          '[ChatRepository] Request cancelled — suppressing error propagation',
+        );
         return;
       }
       if (e.response?.statusCode == 401 && !retried) {
-        debugPrint('[ChatRepository] 401 received, attempting token refresh...');
-        final newToken = await _tryRefreshToken();
+        debugPrint(
+          '[ChatRepository] 401 received, attempting token refresh...',
+        );
+        final newToken = await _manager.refreshToken();
         if (newToken != null) {
-          debugPrint('[ChatRepository] Token refreshed, retrying SSE request...');
+          debugPrint(
+            '[ChatRepository] Token refreshed, retrying SSE request...',
+          );
           shouldCloseOnFinally = false;
           await _startStreaming(
             prompt: prompt,
@@ -431,10 +438,13 @@ class ChatRepository {
             controller: controller,
             retried: true,
             configId: configId,
+            accessibilityConnected: accessibilityConnected,
           );
           return;
         }
-        debugPrint('[ChatRepository] Token refresh failed — user must re-login');
+        debugPrint(
+          '[ChatRepository] Token refresh failed — user must re-login',
+        );
         controller.addError('Session expired. Please log in again.');
       } else if (e.response?.statusCode == 429) {
         controller.add(ErrorEvent('服务繁忙，请稍后重试'));
@@ -445,6 +455,10 @@ class ChatRepository {
       debugPrint('[ChatRepository] Unexpected error: $e\n$st');
       controller.addError(e.toString());
     } finally {
+      // Always close the Dio instance to release the underlying HttpClient,
+      // connection pool, and TLS session state.  Without this, each SSE call
+      // leaks file descriptors and socket memory.
+      dio.close(force: true);
       if (shouldCloseOnFinally && !controller.isClosed) {
         await controller.close();
       }
@@ -458,27 +472,30 @@ class ChatRepository {
     required Map<String, dynamic> response,
     required StreamController<ChatStreamEvent> controller,
     CancelToken? cancelToken,
+    bool retried = false,
   }) async {
     debugPrint('[ChatRepository] _startResume called, threadId=$threadId');
 
-    final token = await _storage.readAccessToken();
-    if (token == null || token.isEmpty) {
+    final token = await _manager.getAccessToken();
+    if (token == null) {
       controller.add(ErrorEvent('Authentication required to resume'));
       await controller.close();
       return;
     }
 
-    final dio = Dio(BaseOptions(
-      baseUrl: AppConstants.agentBaseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(minutes: 5),
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream',
-        'Authorization': 'Bearer $token',
-      },
-      responseType: ResponseType.stream,
-    ));
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: AppConstants.effectiveAgentBaseUrl,
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(minutes: 5),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'text/event-stream',
+          'Authorization': 'Bearer $token',
+        },
+        responseType: ResponseType.stream,
+      ),
+    );
 
     try {
       final resp = await dio.post<ResponseBody>(
@@ -516,31 +533,40 @@ class ChatRepository {
               final content = json['content'] as String? ?? '';
               if (content.isNotEmpty) controller.add(TextDeltaEvent(content));
             } else if (eventType == 'tool_call') {
-              controller.add(ToolCallEvent(
-                toolCallId: json['tool_call_id'] as String? ?? '',
-                toolName: json['tool_name'] as String? ?? '',
-                args: json['args'] as String? ?? '',
-              ));
+              controller.add(
+                ToolCallEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  toolName: json['tool_name'] as String? ?? '',
+                  args: json['args'] as String? ?? '',
+                ),
+              );
             } else if (eventType == 'tool_result') {
-              controller.add(ToolResultEvent(
-                toolCallId: json['tool_call_id'] as String? ?? '',
-                result: json['result'] as String? ?? '',
-              ));
+              controller.add(
+                ToolResultEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  result: json['result'] as String? ?? '',
+                ),
+              );
             } else if (eventType == 'citations') {
               final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
-              controller.add(CitationsEvent(
-                sources: sourcesJson
-                    .whereType<Map<String, dynamic>>()
-                    .map(CitationItem.fromJson)
-                    .toList(),
-              ));
+              controller.add(
+                CitationsEvent(
+                  sources: sourcesJson
+                      .whereType<Map<String, dynamic>>()
+                      .map(CitationItem.fromJson)
+                      .toList(),
+                ),
+              );
             } else if (eventType == 'usage') {
-              controller.add(UsageEvent(
-                totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
-                requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
-                responseTokens: (json['response_tokens'] as num?)?.toInt() ?? 0,
-                contextWindow: (json['context_window'] as num?)?.toInt(),
-              ));
+              controller.add(
+                UsageEvent(
+                  totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
+                  requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
+                  responseTokens:
+                      (json['response_tokens'] as num?)?.toInt() ?? 0,
+                  contextWindow: (json['context_window'] as num?)?.toInt(),
+                ),
+              );
             } else if (eventType == 'warning') {
               controller.add(WarnEvent(json['message'] as String? ?? ''));
             } else if (eventType == 'skill_activated') {
@@ -550,23 +576,29 @@ class ChatRepository {
               }
             } else if (eventType == 'plan_update') {
               final stepsJson = json['steps'] as List<dynamic>? ?? const [];
-              controller.add(PlanUpdateEvent(
-                steps: stepsJson
-                    .whereType<Map<String, dynamic>>()
-                    .map(PlanStep.fromJson)
-                    .toList(),
-              ));
+              controller.add(
+                PlanUpdateEvent(
+                  steps: stepsJson
+                      .whereType<Map<String, dynamic>>()
+                      .map(PlanStep.fromJson)
+                      .toList(),
+                ),
+              );
             } else if (eventType == 'interrupt') {
-              controller.add(InterruptEvent(
-                interruptType: json['interrupt_type'] as String? ?? '',
-                threadId: json['thread_id'] as String? ?? threadId,
-                toolName: json['tool_name'] as String?,
-                description: json['description'] as String?,
-                riskLevel: json['risk_level'] as String?,
-                form: json['form'] as Map<String, dynamic>?,
-              ));
+              controller.add(
+                InterruptEvent(
+                  interruptType: json['interrupt_type'] as String? ?? '',
+                  threadId: json['thread_id'] as String? ?? threadId,
+                  toolName: json['tool_name'] as String?,
+                  description: json['description'] as String?,
+                  riskLevel: json['risk_level'] as String?,
+                  form: json['form'] as Map<String, dynamic>?,
+                ),
+              );
             } else if (eventType == 'error') {
-              controller.add(ErrorEvent(json['message'] as String? ?? 'Unknown error'));
+              controller.add(
+                ErrorEvent(json['message'] as String? ?? 'Unknown error'),
+              );
               await controller.close();
               return;
             }
@@ -576,7 +608,23 @@ class ChatRepository {
         }
       }
     } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
+      if (e.response?.statusCode == 401 && !retried) {
+        debugPrint('[ChatRepository] resume 401 — refreshing token...');
+        final newToken = await _manager.refreshToken();
+        if (newToken != null) {
+          debugPrint('[ChatRepository] Token refreshed, retrying resume...');
+          await _startResume(
+            threadId: threadId,
+            response: response,
+            controller: controller,
+            cancelToken: cancelToken,
+            retried: true,
+          );
+          return;
+        }
+        debugPrint('[ChatRepository] Token refresh failed on resume');
+        controller.addError('Session expired. Please log in again.');
+      } else if (e.response?.statusCode == 404) {
         controller.add(ErrorEvent('中断会话已过期，请重新发送消息'));
       } else if (!CancelToken.isCancel(e)) {
         controller.addError(e.message ?? 'Network error');
@@ -585,41 +633,10 @@ class ChatRepository {
       debugPrint('[ChatRepository] resume error: $e\n$st');
       controller.addError(e.toString());
     } finally {
+      // Always close the Dio instance to release socket resources.
+      dio.close(force: true);
       if (!controller.isClosed) await controller.close();
     }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Thin wrapper so ChatRepository doesn't depend on FlutterSecureStorage directly
-// ---------------------------------------------------------------------------
-
-class _SecureStorageReader {
-  _SecureStorageReader(this._ref);
-  final Ref _ref;
-
-  Future<String?> readAccessToken() async {
-    final storage = _ref.read(secureStorageProvider);
-    return storage.read(key: AppConstants.accessTokenKey);
-  }
-
-  Future<String?> readRefreshToken() async {
-    final storage = _ref.read(secureStorageProvider);
-    return storage.read(key: AppConstants.refreshTokenKey);
-  }
-
-  Future<void> saveTokens(String accessToken, String refreshToken) async {
-    final storage = _ref.read(secureStorageProvider);
-    await storage.write(key: AppConstants.accessTokenKey, value: accessToken);
-    await storage.write(key: AppConstants.refreshTokenKey, value: refreshToken);
-  }
-
-  Future<void> clearTokens() async {
-    final storage = _ref.read(secureStorageProvider);
-    await storage.delete(key: AppConstants.accessTokenKey);
-    await storage.delete(key: AppConstants.refreshTokenKey);
-    await storage.delete(key: AppConstants.usernameKey);
-    await storage.delete(key: AppConstants.emailKey);
   }
 }
 

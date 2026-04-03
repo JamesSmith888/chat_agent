@@ -28,10 +28,8 @@ class MarketplaceItemCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => context.push(
-          AppConstants.marketplaceDetailPath,
-          extra: item,
-        ),
+        onTap: () =>
+            context.push(AppConstants.marketplaceDetailPath, extra: item),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -50,8 +48,9 @@ class MarketplaceItemCard extends StatelessWidget {
                           item.displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w600),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         if (item.author.isNotEmpty)
                           Text(
@@ -83,8 +82,11 @@ class MarketplaceItemCard extends StatelessWidget {
               // ── Stats + install button ────────────────────────────────────
               Row(
                 children: [
-                  Icon(Icons.download_rounded,
-                      size: 14, color: colorScheme.onSurfaceVariant),
+                  Icon(
+                    Icons.download_rounded,
+                    size: 14,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 3),
                   Text(
                     _formatCount(item.installCount),
@@ -94,8 +96,11 @@ class MarketplaceItemCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   if (item.ratingCount > 0) ...[
-                    Icon(Icons.star_rounded,
-                        size: 14, color: Colors.amber.shade600),
+                    Icon(
+                      Icons.star_rounded,
+                      size: 14,
+                      color: Colors.amber.shade600,
+                    ),
                     const SizedBox(width: 3),
                     Text(
                       item.averageRating.toStringAsFixed(1),
@@ -107,8 +112,9 @@ class MarketplaceItemCard extends StatelessWidget {
                     Text(
                       '(${item.ratingCount})',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant
-                            .withValues(alpha: 0.7),
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.7,
+                        ),
                       ),
                     ),
                   ],
@@ -168,8 +174,7 @@ class _ItemIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final icon = _iconMap[iconName] ?? Icons.extension_rounded;
-    final color =
-        isMcp ? colorScheme.primary : colorScheme.tertiary;
+    final color = isMcp ? colorScheme.primary : colorScheme.tertiary;
 
     return Container(
       width: 40,
@@ -202,11 +207,11 @@ class _TypeBadge extends StatelessWidget {
       child: Text(
         isMcp ? 'MCP' : l10n.marketplaceSkill,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: isMcp
-                  ? colorScheme.onPrimaryContainer
-                  : colorScheme.onTertiaryContainer,
-              fontWeight: FontWeight.w600,
-            ),
+          color: isMcp
+              ? colorScheme.onPrimaryContainer
+              : colorScheme.onTertiaryContainer,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -236,17 +241,24 @@ class _InstallChip extends StatelessWidget {
           color: colorScheme.secondaryContainer,
           borderRadius: BorderRadius.circular(20),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.verified_rounded, size: 14, color: colorScheme.secondary),
-          const SizedBox(width: 4),
-          Text(
-            l10n.marketplaceBuiltin,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colorScheme.secondary,
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-        ]),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.verified_rounded,
+              size: 14,
+              color: colorScheme.secondary,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              l10n.marketplaceBuiltin,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: colorScheme.secondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       );
     }
 
@@ -258,17 +270,20 @@ class _InstallChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: colorScheme.outlineVariant),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.check_rounded, size: 14, color: colorScheme.primary),
-          const SizedBox(width: 4),
-          Text(
-            l10n.marketplaceInstalled,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-        ]),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_rounded, size: 14, color: colorScheme.primary),
+            const SizedBox(width: 4),
+            Text(
+              l10n.marketplaceInstalled,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       );
     }
 
@@ -300,30 +315,33 @@ class RatingStars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      ...List.generate(5, (i) {
-        final filled = (i + 1) <= rating;
-        final half   = !filled && (i + 0.5) <= rating;
-        return Icon(
-          filled
-              ? Icons.star_rounded
-              : half
-                  ? Icons.star_half_rounded
-                  : Icons.star_outline_rounded,
-          size: size,
-          color: Colors.amber.shade600,
-        );
-      }),
-      if (count != null) ...[
-        const SizedBox(width: 4),
-        Text(
-          '($count)',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-        ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ...List.generate(5, (i) {
+          final filled = (i + 1) <= rating;
+          final half = !filled && (i + 0.5) <= rating;
+          return Icon(
+            filled
+                ? Icons.star_rounded
+                : half
+                ? Icons.star_half_rounded
+                : Icons.star_outline_rounded,
+            size: size,
+            color: Colors.amber.shade600,
+          );
+        }),
+        if (count != null) ...[
+          const SizedBox(width: 4),
+          Text(
+            '($count)',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ],
-    ]);
+    );
   }
 }
 
@@ -351,7 +369,7 @@ class _InteractiveRatingStarsState extends State<InteractiveRatingStars> {
   @override
   void initState() {
     super.initState();
-    _hovered  = widget.initialRating ?? 0;
+    _hovered = widget.initialRating ?? 0;
     _selected = widget.initialRating ?? 0;
   }
 

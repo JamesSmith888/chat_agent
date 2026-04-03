@@ -34,9 +34,17 @@ class _ThirdPartyRegistriesPageState
     try {
       final repos = ref.read(marketplaceRepositoryProvider);
       final list = await repos.getRegistries();
-      if (mounted) setState(() { _registries = list; _loading = false; });
+      if (mounted)
+        setState(() {
+          _registries = list;
+          _loading = false;
+        });
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+      if (mounted)
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
     }
   }
 
@@ -45,17 +53,12 @@ class _ThirdPartyRegistriesPageState
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.marketplaceRegistriesTitle),
-      ),
+      appBar: AppBar(title: Text(l10n.marketplaceRegistriesTitle)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? _ErrorView(message: _error!, onRetry: _load)
-              : _RegistriesList(
-                  registries: _registries ?? const [],
-                  l10n: l10n,
-                ),
+          ? _ErrorView(message: _error!, onRetry: _load)
+          : _RegistriesList(registries: _registries ?? const [], l10n: l10n),
     );
   }
 }
@@ -80,8 +83,8 @@ class _RegistriesList extends StatelessWidget {
         Text(
           l10n.marketplaceRegistriesSubtitle,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 16),
         ...registries.map(
@@ -119,13 +122,16 @@ class _RegistryCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     registry.name,
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: colorScheme.secondaryContainer,
                     borderRadius: BorderRadius.circular(8),
@@ -188,14 +194,17 @@ class _RegistryCard extends StatelessWidget {
 
   String _typeLabel(String type, AppLocalizations l10n) {
     return switch (type.toUpperCase()) {
-      'MCP'  => 'MCP',
+      'MCP' => 'MCP',
       'SKILL' => l10n.marketplaceSkill,
-      _      => l10n.marketplaceRegistryTypeBoth,
+      _ => l10n.marketplaceRegistryTypeBoth,
     };
   }
 
   Future<void> _openUrl(
-      BuildContext context, String url, AppLocalizations l10n) async {
+    BuildContext context,
+    String url,
+    AppLocalizations l10n,
+  ) async {
     final uri = Uri.tryParse(url);
     if (uri == null) return;
     if (await canLaunchUrl(uri)) {
@@ -226,14 +235,18 @@ class _ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off_rounded,
-                size: 48,
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 48,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 16),
             FilledButton.tonal(
-                onPressed: onRetry, child: Text(l10n.retryButton)),
+              onPressed: onRetry,
+              child: Text(l10n.retryButton),
+            ),
           ],
         ),
       ),

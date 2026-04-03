@@ -49,12 +49,49 @@ class McpNotifier extends StateNotifier<McpState> {
     }
   }
 
-  Future<String?> create({required String name, required String url, bool requiresAuth = false}) async {
+  Future<String?> create({
+    required String name,
+    required String url,
+    bool requiresAuth = false,
+    Map<String, String>? headers,
+  }) async {
     try {
-      final created = await _repo.create(name: name, url: url, requiresAuth: requiresAuth);
+      final created = await _repo.create(
+        name: name,
+        url: url,
+        requiresAuth: requiresAuth,
+        headers: headers,
+      );
       final current = state;
       if (current is McpLoaded) {
         state = McpLoaded([...current.servers, created]);
+      }
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  Future<String?> update({
+    required String id,
+    String? name,
+    String? url,
+    bool? requiresAuth,
+    Map<String, String>? headers,
+  }) async {
+    try {
+      final updated = await _repo.update(
+        id: id,
+        name: name,
+        url: url,
+        requiresAuth: requiresAuth,
+        headers: headers,
+      );
+      final current = state;
+      if (current is McpLoaded) {
+        state = McpLoaded(
+          current.servers.map((s) => s.id == id ? updated : s).toList(),
+        );
       }
       return null;
     } catch (e) {
@@ -92,9 +129,8 @@ class McpNotifier extends StateNotifier<McpState> {
 
   /// Parse standard mcpServers JSON and import only HTTP entries.
   /// Returns (importResult, skippedCommandCount) or an error string.
-  Future<({McpServerImportResult result, int commandSkipped})?> importFromJsonString(
-    String jsonString,
-  ) async {
+  Future<({McpServerImportResult result, int commandSkipped})?>
+  importFromJsonString(String jsonString) async {
     Map<String, dynamic> parsed;
     try {
       parsed = jsonDecode(jsonString) as Map<String, dynamic>;
@@ -119,7 +155,14 @@ class McpNotifier extends StateNotifier<McpState> {
     }
 
     if (httpEntries.isEmpty) {
-      return (result: McpServerImportResult(imported: 0, skipped: 0, skippedNames: []), commandSkipped: commandSkipped);
+      return (
+        result: McpServerImportResult(
+          imported: 0,
+          skipped: 0,
+          skippedNames: [],
+        ),
+        commandSkipped: commandSkipped,
+      );
     }
 
     final result = await _repo.importFromJson(httpEntries);
@@ -130,10 +173,10 @@ class McpNotifier extends StateNotifier<McpState> {
 
 final mcpNotifierProvider =
     StateNotifierProvider.autoDispose<McpNotifier, McpState>((ref) {
-  final notifier = McpNotifier(ref.read(mcpRepositoryProvider));
-  notifier.load();
-  return notifier;
-});
+      final notifier = McpNotifier(ref.read(mcpRepositoryProvider));
+      notifier.load();
+      return notifier;
+    });
 
 class McpInspectNotifier extends StateNotifier<McpInspectState> {
   McpInspectNotifier(this._repo) : super(McpInspectIdle());
@@ -155,5 +198,5 @@ class McpInspectNotifier extends StateNotifier<McpInspectState> {
 
 final mcpInspectProvider = StateNotifierProvider.autoDispose
     .family<McpInspectNotifier, McpInspectState, String>((ref, serverId) {
-  return McpInspectNotifier(ref.read(mcpRepositoryProvider));
-});
+      return McpInspectNotifier(ref.read(mcpRepositoryProvider));
+    });

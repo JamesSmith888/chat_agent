@@ -20,6 +20,7 @@ class ModelListRepository {
     required String provider,
     String? apiKey,
     String? baseUrl,
+    String? configId,
   }) async {
     final response = await _agentDio.post(
       '${AppConstants.apiPrefix}/models/list',
@@ -27,9 +28,11 @@ class ModelListRepository {
         'provider': provider,
         if (apiKey != null && apiKey.isNotEmpty) 'api_key': apiKey,
         if (baseUrl != null && baseUrl.isNotEmpty) 'base_url': baseUrl,
+        if (configId != null && configId.isNotEmpty) 'config_id': configId,
       },
     );
-    final data = (response.data as Map<String, dynamic>)['models'] as List<dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['models'] as List<dynamic>;
     return data
         .map((m) => ModelInfo.fromJson(m as Map<String, dynamic>))
         .toList();

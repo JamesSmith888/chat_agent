@@ -23,6 +23,7 @@ class NotificationContent with _$NotificationContent {
     String? subscriptionName,
     required String title,
     required String content,
+
     /// Short preview summary shown in the list card (first ~200 chars).
     String? summary,
     @Default([]) List<CitationSource> citations,

@@ -1,47 +1,53 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../core/auth/token_refresh_manager.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
 import '../domain/auth_response.dart';
 
 class AuthRepository {
-  AuthRepository(this._dio, this._storage);
+  AuthRepository(this._dio, this._storage, this._tokenManager);
 
   final Dio _dio;
   final FlutterSecureStorage _storage;
+  final TokenRefreshManager _tokenManager;
 
   Future<AuthResponse> login(String username, String password) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/auth/login',
       data: {'username': username, 'password': password},
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final auth = AuthResponse.fromJson(data);
-    await _saveTokens(auth.accessToken, auth.refreshToken);
+    // Sync the manager's cache so the next request is served from memory.
+    await _tokenManager.updateTokens(auth.accessToken, auth.refreshToken);
     await _saveUserInfo(auth.user.username, auth.user.email);
     return auth;
   }
 
-  Future<AuthResponse> register(String username, String email, String password) async {
+  Future<AuthResponse> register(
+    String username,
+    String email,
+    String password,
+  ) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/auth/register',
       data: {'username': username, 'email': email, 'password': password},
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final auth = AuthResponse.fromJson(data);
-    await _saveTokens(auth.accessToken, auth.refreshToken);
+    await _tokenManager.updateTokens(auth.accessToken, auth.refreshToken);
     await _saveUserInfo(auth.user.username, auth.user.email);
     return auth;
   }
 
   Future<void> logout() async {
-    await Future.wait([
-      _storage.delete(key: AppConstants.accessTokenKey),
-      _storage.delete(key: AppConstants.refreshTokenKey),
-      _storage.delete(key: AppConstants.usernameKey),
-      _storage.delete(key: AppConstants.emailKey),
-    ]);
+    // clearTokens() wipes storage + the in-memory cache; skip the callback
+    // since the caller will invalidate providers manually.
+    await _tokenManager.clearTokens();
   }
 
   /// Permanently deletes the authenticated user's account.
@@ -51,14 +57,17 @@ class AuthRepository {
       '${AppConstants.apiPrefix}/auth/delete-account',
       data: {'password': password},
     );
-    await logout();
+    await _tokenManager.clearTokens();
   }
 
   /// Changes the authenticated user's password.
   /// [currentPassword] must match the stored password.
   /// On success the server revokes all refresh tokens; other sessions will be
   /// signed out automatically on their next token refresh.
-  Future<void> changePassword(String currentPassword, String newPassword) async {
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
     await _dio.post(
       '${AppConstants.apiPrefix}/auth/change-password',
       data: {'currentPassword': currentPassword, 'newPassword': newPassword},
@@ -66,19 +75,12 @@ class AuthRepository {
   }
 
   Future<bool> hasValidToken() async {
-    final token = await _storage.read(key: AppConstants.accessTokenKey);
-    return token != null && token.isNotEmpty;
+    final token = await _tokenManager.getAccessToken();
+    return token != null;
   }
 
   Future<String?> getUsername() => _storage.read(key: AppConstants.usernameKey);
   Future<String?> getEmail() => _storage.read(key: AppConstants.emailKey);
-
-  Future<void> _saveTokens(String accessToken, String refreshToken) async {
-    await Future.wait([
-      _storage.write(key: AppConstants.accessTokenKey, value: accessToken),
-      _storage.write(key: AppConstants.refreshTokenKey, value: refreshToken),
-    ]);
-  }
 
   Future<void> _saveUserInfo(String username, String email) async {
     await Future.wait([
@@ -92,6 +94,7 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository(
     ref.read(dioProvider),
     ref.read(secureStorageProvider),
+    ref.read(tokenRefreshManagerProvider),
   );
 });
 

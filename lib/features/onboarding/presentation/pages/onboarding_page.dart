@@ -60,8 +60,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.info_outline_rounded,
-                              color: colorScheme.primary),
+                          Icon(
+                            Icons.info_outline_rounded,
+                            color: colorScheme.primary,
+                          ),
                           const SizedBox(width: 8),
                           Text(
                             l10n.onboardingAiDisclosureTitle,
@@ -100,8 +102,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 onChanged: (v) => setState(() => _termsAccepted = v ?? false),
                 labelWidget: RichText(
                   text: TextSpan(
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: colorScheme.onSurface),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                    ),
                     children: [
                       TextSpan(text: l10n.onboardingTermsPrefix),
                       TextSpan(
@@ -194,11 +197,13 @@ class _CheckboxTile extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             Expanded(
-              child: labelWidget ??
+              child:
+                  labelWidget ??
                   Text(
                     label ?? '',
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: colorScheme.onSurface),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                    ),
                   ),
             ),
           ],

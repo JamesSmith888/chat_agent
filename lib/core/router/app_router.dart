@@ -15,6 +15,8 @@ import '../../../features/apiconfig/presentation/pages/apiconfig_settings_page.d
 import '../../../features/memory/presentation/pages/memory_page.dart';
 import '../../../features/websearch/presentation/pages/websearch_settings_page.dart';
 import '../../../features/settings/presentation/pages/settings_page.dart';
+import '../../../features/settings/presentation/pages/settings_legal_page.dart';
+import '../../../features/settings/presentation/pages/settings_android_agent_page.dart';
 import '../../../features/settings/presentation/pages/system_prompt_page.dart';
 import '../../../features/marketplace/domain/marketplace_item.dart';
 import '../../../features/marketplace/presentation/pages/marketplace_page.dart';
@@ -43,7 +45,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       final repo = ref.read(authRepositoryProvider);
       final hasToken = await repo.hasValidToken();
 
-      final isAuthRoute = state.matchedLocation == AppConstants.loginPath ||
+      final isAuthRoute =
+          state.matchedLocation == AppConstants.loginPath ||
           state.matchedLocation == AppConstants.registerPath;
 
       if (hasToken && isAuthRoute) {
@@ -81,6 +84,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppConstants.settingsPath,
         builder: (context, state) => const SettingsPage(),
+      ),
+      GoRoute(
+        path: AppConstants.legalSettingsPath,
+        builder: (context, state) => const SettingsLegalPage(),
+      ),
+      GoRoute(
+        path: AppConstants.androidAgentSettingsPath,
+        builder: (context, state) => const SettingsAndroidAgentPage(),
       ),
       GoRoute(
         path: AppConstants.mcpSettingsPath,

@@ -7,8 +7,7 @@ class ChangePasswordPage extends ConsumerStatefulWidget {
   const ChangePasswordPage({super.key});
 
   @override
-  ConsumerState<ChangePasswordPage> createState() =>
-      _ChangePasswordPageState();
+  ConsumerState<ChangePasswordPage> createState() => _ChangePasswordPageState();
 }
 
 class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
@@ -31,10 +30,9 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    await ref.read(changePasswordProvider.notifier).changePassword(
-          _currentCtrl.text,
-          _newCtrl.text,
-        );
+    await ref
+        .read(changePasswordProvider.notifier)
+        .changePassword(_currentCtrl.text, _newCtrl.text);
   }
 
   @override
@@ -45,9 +43,9 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
     ref.listen<ChangePasswordState>(changePasswordProvider, (_, state) {
       if (state is ChangePasswordSuccess) {
         ref.read(changePasswordProvider.notifier).reset();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.changePasswordSuccess)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.changePasswordSuccess)));
         Navigator.of(context).pop();
       } else if (state is ChangePasswordError) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -64,9 +62,7 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
     final isLoading = state is ChangePasswordLoading;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.changePasswordTitle),
-      ),
+      appBar: AppBar(title: Text(l10n.changePasswordTitle)),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -85,9 +81,11 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                     labelText: l10n.changePasswordCurrentPassword,
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
-                      icon: Icon(_currentObscure
-                          ? Icons.visibility_off_rounded
-                          : Icons.visibility_rounded),
+                      icon: Icon(
+                        _currentObscure
+                            ? Icons.visibility_off_rounded
+                            : Icons.visibility_rounded,
+                      ),
                       onPressed: () =>
                           setState(() => _currentObscure = !_currentObscure),
                     ),
@@ -108,9 +106,11 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                     labelText: l10n.changePasswordNewPassword,
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
-                      icon: Icon(_newObscure
-                          ? Icons.visibility_off_rounded
-                          : Icons.visibility_rounded),
+                      icon: Icon(
+                        _newObscure
+                            ? Icons.visibility_off_rounded
+                            : Icons.visibility_rounded,
+                      ),
                       onPressed: () =>
                           setState(() => _newObscure = !_newObscure),
                     ),
@@ -136,9 +136,11 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
                     labelText: l10n.changePasswordConfirmPassword,
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
-                      icon: Icon(_confirmObscure
-                          ? Icons.visibility_off_rounded
-                          : Icons.visibility_rounded),
+                      icon: Icon(
+                        _confirmObscure
+                            ? Icons.visibility_off_rounded
+                            : Icons.visibility_rounded,
+                      ),
                       onPressed: () =>
                           setState(() => _confirmObscure = !_confirmObscure),
                     ),

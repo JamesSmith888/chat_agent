@@ -66,8 +66,9 @@ class UpdateNotifier extends Notifier<UpdateState> {
       final release = await ref
           .read(updateRepositoryProvider)
           .checkForUpdate(info.version);
-      state =
-          release != null ? UpdateAvailable(release) : const UpdateUpToDate();
+      state = release != null
+          ? UpdateAvailable(release)
+          : const UpdateUpToDate();
     } on Exception catch (e) {
       state = UpdateError(_friendlyError(e));
     }
@@ -163,6 +164,6 @@ class UpdateNotifier extends Notifier<UpdateState> {
   }
 }
 
-final updateProvider =
-    NotifierProvider<UpdateNotifier, UpdateState>(UpdateNotifier.new);
-
+final updateProvider = NotifierProvider<UpdateNotifier, UpdateState>(
+  UpdateNotifier.new,
+);

@@ -30,10 +30,8 @@ class McpResourceInfo with _$McpResourceInfo {
 
 @freezed
 class McpPromptInfo with _$McpPromptInfo {
-  const factory McpPromptInfo({
-    required String name,
-    String? description,
-  }) = _McpPromptInfo;
+  const factory McpPromptInfo({required String name, String? description}) =
+      _McpPromptInfo;
 
   factory McpPromptInfo.fromJson(Map<String, dynamic> json) =>
       _$McpPromptInfoFromJson(json);

@@ -60,14 +60,16 @@ class WebSearchNotifier extends StateNotifier<WebSearchState> {
       if (current is WebSearchLoaded) {
         state = WebSearchLoaded(
           current.configs
-              .map((c) => UserSearchConfig(
-                    id: c.id,
-                    provider: c.provider,
-                    maskedApiKey: c.maskedApiKey,
-                    active: c.id == id,
-                    createdAt: c.createdAt,
-                    updatedAt: c.updatedAt,
-                  ))
+              .map(
+                (c) => UserSearchConfig(
+                  id: c.id,
+                  provider: c.provider,
+                  maskedApiKey: c.maskedApiKey,
+                  active: c.id == id,
+                  createdAt: c.createdAt,
+                  updatedAt: c.updatedAt,
+                ),
+              )
               .toList(),
         );
       }
@@ -85,14 +87,16 @@ class WebSearchNotifier extends StateNotifier<WebSearchState> {
       if (current is WebSearchLoaded) {
         state = WebSearchLoaded(
           current.configs
-              .map((c) => UserSearchConfig(
-                    id: c.id,
-                    provider: c.provider,
-                    maskedApiKey: c.maskedApiKey,
-                    active: false,
-                    createdAt: c.createdAt,
-                    updatedAt: c.updatedAt,
-                  ))
+              .map(
+                (c) => UserSearchConfig(
+                  id: c.id,
+                  provider: c.provider,
+                  maskedApiKey: c.maskedApiKey,
+                  active: false,
+                  createdAt: c.createdAt,
+                  updatedAt: c.updatedAt,
+                ),
+              )
               .toList(),
         );
       }
@@ -121,5 +125,5 @@ class WebSearchNotifier extends StateNotifier<WebSearchState> {
 
 final webSearchProvider =
     StateNotifierProvider.autoDispose<WebSearchNotifier, WebSearchState>((ref) {
-  return WebSearchNotifier(ref.watch(webSearchRepositoryProvider));
-});
+      return WebSearchNotifier(ref.watch(webSearchRepositoryProvider));
+    });

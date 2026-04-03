@@ -9,6 +9,7 @@ sealed class DownloadEvent {}
 
 class DownloadProgress extends DownloadEvent {
   DownloadProgress(this.progress, this.downloadId);
+
   /// 0–100, or -1 when total size is unknown.
   final int progress;
   final double downloadId;
@@ -29,10 +30,10 @@ class DownloadFailed extends DownloadEvent {
 /// On non-Android platforms all methods are no-ops / return safe defaults so
 /// callers do not need platform guards.
 class ApkInstaller {
-  static const _methodChannel =
-      MethodChannel('com.chat.chat_agent/app_update');
-  static const _eventChannel =
-      EventChannel('com.chat.chat_agent/download_progress');
+  static const _methodChannel = MethodChannel('com.chat.chat_agent/app_update');
+  static const _eventChannel = EventChannel(
+    'com.chat.chat_agent/download_progress',
+  );
 
   /// Starts an APK download via the Android DownloadManager.
   ///
@@ -40,10 +41,10 @@ class ApkInstaller {
   Future<double> startDownload(String url, String fileName) async {
     if (!Platform.isAndroid) return -1.0;
     try {
-      final id = await _methodChannel.invokeMethod<double>(
-        'startDownload',
-        {'url': url, 'fileName': fileName},
-      );
+      final id = await _methodChannel.invokeMethod<double>('startDownload', {
+        'url': url,
+        'fileName': fileName,
+      });
       return id ?? -1.0;
     } on PlatformException {
       return -1.0;
@@ -62,10 +63,9 @@ class ApkInstaller {
       return;
     }
     try {
-      await _methodChannel.invokeMethod<bool>(
-        'installApk',
-        {'downloadId': downloadId},
-      );
+      await _methodChannel.invokeMethod<bool>('installApk', {
+        'downloadId': downloadId,
+      });
     } on PlatformException {
       // Silently ignore — user will see system error dialog.
     }

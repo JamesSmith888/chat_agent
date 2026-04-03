@@ -4,14 +4,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../chat_notifier.dart';
 
+/// Sentinel option value used when the user selects "Other (specify)".
+/// Replaced by the typed custom text during form submission.
+const _kOtherValue = '__other__';
+
 /// Dynamic clarification form rendered when the agent calls ``ask_user``.
 ///
 /// The server provides a form descriptor with a title, description, and a
 /// list of field definitions.  This widget renders each field according to its
 /// ``type``:
-///   - ``single_select``  -- Radio group (+ optional custom text field)
-///   - ``multi_select``   -- Checkbox group (+ optional custom)
-///   - ``text``           -- TextField
+///   - ``single_select``  -- Radio group; when ``allow_custom=true`` an
+///                           "Other (specify)" option reveals a text field.
+///   - ``multi_select``   -- Checkbox list; same "Other (specify)" mechanism.
+///   - ``text``           -- Free-form TextField
 ///   - ``confirm``        -- Yes / No buttons
 ///
 /// On submit the filled values are sent back via [ChatNotifier.respondToInterrupt].
@@ -71,7 +76,6 @@ class _ClarificationFormState extends ConsumerState<ClarificationForm> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    // Merge custom free-text entries into select values
     final result = <String, dynamic>{};
     for (final field in _fields) {
       final id = field['id'] as String? ?? '';
@@ -79,13 +83,16 @@ class _ClarificationFormState extends ConsumerState<ClarificationForm> {
       final allowCustom = field['allow_custom'] as bool? ?? false;
       if (allowCustom && _customControllers.containsKey(id)) {
         final custom = _customControllers[id]!.text.trim();
-        if (custom.isNotEmpty) {
-          if (type == 'multi_select') {
-            final existing = List<String>.from(_values[id] as List? ?? []);
-            result[id] = [...existing, custom];
-          } else {
-            result[id] = custom.isNotEmpty ? custom : _values[id];
-          }
+        if (type == 'multi_select') {
+          // Replace the sentinel with the typed custom text if present
+          final selected = List<String>.from(_values[id] as List? ?? []);
+          final hadOther = selected.remove(_kOtherValue);
+          if (hadOther && custom.isNotEmpty) selected.add(custom);
+          result[id] = selected;
+          continue;
+        } else if (type == 'single_select' && _values[id] == _kOtherValue) {
+          // "Other" was chosen — use the typed text as the answer
+          result[id] = custom.isNotEmpty ? custom : null;
           continue;
         }
       }
@@ -119,8 +126,11 @@ class _ClarificationFormState extends ConsumerState<ClarificationForm> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.help_outline_rounded,
-                        size: 18, color: colorScheme.primary),
+                    Icon(
+                      Icons.help_outline_rounded,
+                      size: 18,
+                      color: colorScheme.primary,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Column(
@@ -153,7 +163,9 @@ class _ClarificationFormState extends ConsumerState<ClarificationForm> {
                   const SizedBox(height: 12),
                   const Divider(height: 1),
                   const SizedBox(height: 4),
-                  ..._fields.map((field) => _buildField(field, l10n, theme, colorScheme)),
+                  ..._fields.map(
+                    (field) => _buildField(field, l10n, theme, colorScheme),
+                  ),
                 ],
 
                 const SizedBox(height: 16),
@@ -221,37 +233,37 @@ class _ClarificationFormState extends ConsumerState<ClarificationForm> {
           const SizedBox(height: 6),
           switch (type) {
             'single_select' => _SingleSelectField(
-                id: id,
-                options: options,
-                value: _values[id] as String?,
-                allowCustom: allowCustom,
-                required: required,
-                l10n: l10n,
-                controller: _customControllerFor(id),
-                onChanged: (v) => setState(() => _values[id] = v),
-              ),
+              id: id,
+              options: options,
+              value: _values[id] as String?,
+              allowCustom: allowCustom,
+              required: required,
+              l10n: l10n,
+              controller: _customControllerFor(id),
+              onChanged: (v) => setState(() => _values[id] = v),
+            ),
             'multi_select' => _MultiSelectField(
-                id: id,
-                options: options,
-                selected: (_values[id] as List?)?.cast<String>() ?? [],
-                allowCustom: allowCustom,
-                l10n: l10n,
-                controller: _customControllerFor(id),
-                onChanged: (v) => setState(() => _values[id] = v),
-              ),
+              id: id,
+              options: options,
+              selected: (_values[id] as List?)?.cast<String>() ?? [],
+              allowCustom: allowCustom,
+              l10n: l10n,
+              controller: _customControllerFor(id),
+              onChanged: (v) => setState(() => _values[id] = v),
+            ),
             'confirm' => _ConfirmField(
-                id: id,
-                value: _values[id] as bool?,
-                required: required,
-                l10n: l10n,
-                onChanged: (v) => setState(() => _values[id] = v),
-              ),
+              id: id,
+              value: _values[id] as bool?,
+              required: required,
+              l10n: l10n,
+              onChanged: (v) => setState(() => _values[id] = v),
+            ),
             _ => _TextField(
-                id: id,
-                value: _values[id] as String? ?? '',
-                required: required,
-                onChanged: (v) => setState(() => _values[id] = v),
-              ),
+              id: id,
+              value: _values[id] as String? ?? '',
+              required: required,
+              onChanged: (v) => setState(() => _values[id] = v),
+            ),
           },
         ],
       ),
@@ -324,17 +336,36 @@ class _SingleSelectField extends StatelessWidget {
             ),
           ),
           if (allowCustom) ...[
-            const SizedBox(height: 4),
-            TextFormField(
-              controller: controller,
-              decoration: InputDecoration(
-                hintText: l10n.interruptCustomOptionHint,
-                isDense: true,
-                border: const OutlineInputBorder(),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            RadioListTile<String>(
+              value: _kOtherValue,
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                l10n.interruptOtherOption,
+                style: theme.textTheme.bodyMedium,
               ),
             ),
+            if (value == _kOtherValue) ...[
+              const SizedBox(height: 4),
+              TextFormField(
+                controller: controller,
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText: l10n.interruptCustomOptionHint,
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+                validator: required
+                    ? (v) => (v == null || v.trim().isEmpty)
+                          ? l10n.interruptCustomOptionHint
+                          : null
+                    : null,
+              ),
+            ],
           ],
         ],
       ),
@@ -364,6 +395,7 @@ class _MultiSelectField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final otherChecked = selected.contains(_kOtherValue);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -385,17 +417,40 @@ class _MultiSelectField extends StatelessWidget {
           ),
         ),
         if (allowCustom) ...[
-          const SizedBox(height: 4),
-          TextField(
-            controller: controller,
-            decoration: InputDecoration(
-              hintText: l10n.interruptCustomOptionHint,
-              isDense: true,
-              border: const OutlineInputBorder(),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          CheckboxListTile(
+            value: otherChecked,
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              l10n.interruptOtherOption,
+              style: theme.textTheme.bodyMedium,
             ),
+            onChanged: (checked) {
+              final next = List<String>.from(selected);
+              if (checked == true) {
+                next.add(_kOtherValue);
+              } else {
+                next.remove(_kOtherValue);
+              }
+              onChanged(next);
+            },
           ),
+          if (otherChecked) ...[
+            const SizedBox(height: 4),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: l10n.interruptCustomOptionHint,
+                isDense: true,
+                border: const OutlineInputBorder(),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+              ),
+            ),
+          ],
         ],
       ],
     );

@@ -26,7 +26,14 @@ mixin _$UserSkill {
   String get description => throw _privateConstructorUsedError;
   String get body => throw _privateConstructorUsedError;
   bool get enabled => throw _privateConstructorUsedError;
-  DateTime get createdAt => throw _privateConstructorUsedError;
+  DateTime get createdAt =>
+      throw _privateConstructorUsedError; // Optional Agent Skills frontmatter fields
+  String? get license => throw _privateConstructorUsedError;
+  String? get compatibility => throw _privateConstructorUsedError;
+  Map<String, String>? get metadata => throw _privateConstructorUsedError;
+  String? get allowedTools =>
+      throw _privateConstructorUsedError; // Bundled files (Tier-3 resources)
+  List<SkillFileInfo> get files => throw _privateConstructorUsedError;
 
   /// Serializes this UserSkill to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -50,6 +57,11 @@ abstract class $UserSkillCopyWith<$Res> {
     String body,
     bool enabled,
     DateTime createdAt,
+    String? license,
+    String? compatibility,
+    Map<String, String>? metadata,
+    String? allowedTools,
+    List<SkillFileInfo> files,
   });
 }
 
@@ -74,6 +86,11 @@ class _$UserSkillCopyWithImpl<$Res, $Val extends UserSkill>
     Object? body = null,
     Object? enabled = null,
     Object? createdAt = null,
+    Object? license = freezed,
+    Object? compatibility = freezed,
+    Object? metadata = freezed,
+    Object? allowedTools = freezed,
+    Object? files = null,
   }) {
     return _then(
       _value.copyWith(
@@ -101,6 +118,26 @@ class _$UserSkillCopyWithImpl<$Res, $Val extends UserSkill>
                 ? _value.createdAt
                 : createdAt // ignore: cast_nullable_to_non_nullable
                       as DateTime,
+            license: freezed == license
+                ? _value.license
+                : license // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            compatibility: freezed == compatibility
+                ? _value.compatibility
+                : compatibility // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            metadata: freezed == metadata
+                ? _value.metadata
+                : metadata // ignore: cast_nullable_to_non_nullable
+                      as Map<String, String>?,
+            allowedTools: freezed == allowedTools
+                ? _value.allowedTools
+                : allowedTools // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            files: null == files
+                ? _value.files
+                : files // ignore: cast_nullable_to_non_nullable
+                      as List<SkillFileInfo>,
           )
           as $Val,
     );
@@ -123,6 +160,11 @@ abstract class _$$UserSkillImplCopyWith<$Res>
     String body,
     bool enabled,
     DateTime createdAt,
+    String? license,
+    String? compatibility,
+    Map<String, String>? metadata,
+    String? allowedTools,
+    List<SkillFileInfo> files,
   });
 }
 
@@ -146,6 +188,11 @@ class __$$UserSkillImplCopyWithImpl<$Res>
     Object? body = null,
     Object? enabled = null,
     Object? createdAt = null,
+    Object? license = freezed,
+    Object? compatibility = freezed,
+    Object? metadata = freezed,
+    Object? allowedTools = freezed,
+    Object? files = null,
   }) {
     return _then(
       _$UserSkillImpl(
@@ -173,6 +220,26 @@ class __$$UserSkillImplCopyWithImpl<$Res>
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
                   as DateTime,
+        license: freezed == license
+            ? _value.license
+            : license // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        compatibility: freezed == compatibility
+            ? _value.compatibility
+            : compatibility // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        metadata: freezed == metadata
+            ? _value._metadata
+            : metadata // ignore: cast_nullable_to_non_nullable
+                  as Map<String, String>?,
+        allowedTools: freezed == allowedTools
+            ? _value.allowedTools
+            : allowedTools // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        files: null == files
+            ? _value._files
+            : files // ignore: cast_nullable_to_non_nullable
+                  as List<SkillFileInfo>,
       ),
     );
   }
@@ -188,7 +255,13 @@ class _$UserSkillImpl implements _UserSkill {
     required this.body,
     required this.enabled,
     required this.createdAt,
-  });
+    this.license,
+    this.compatibility,
+    final Map<String, String>? metadata,
+    this.allowedTools,
+    final List<SkillFileInfo> files = const [],
+  }) : _metadata = metadata,
+       _files = files;
 
   factory _$UserSkillImpl.fromJson(Map<String, dynamic> json) =>
       _$$UserSkillImplFromJson(json);
@@ -205,10 +278,37 @@ class _$UserSkillImpl implements _UserSkill {
   final bool enabled;
   @override
   final DateTime createdAt;
+  // Optional Agent Skills frontmatter fields
+  @override
+  final String? license;
+  @override
+  final String? compatibility;
+  final Map<String, String>? _metadata;
+  @override
+  Map<String, String>? get metadata {
+    final value = _metadata;
+    if (value == null) return null;
+    if (_metadata is EqualUnmodifiableMapView) return _metadata;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableMapView(value);
+  }
+
+  @override
+  final String? allowedTools;
+  // Bundled files (Tier-3 resources)
+  final List<SkillFileInfo> _files;
+  // Bundled files (Tier-3 resources)
+  @override
+  @JsonKey()
+  List<SkillFileInfo> get files {
+    if (_files is EqualUnmodifiableListView) return _files;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_files);
+  }
 
   @override
   String toString() {
-    return 'UserSkill(id: $id, name: $name, description: $description, body: $body, enabled: $enabled, createdAt: $createdAt)';
+    return 'UserSkill(id: $id, name: $name, description: $description, body: $body, enabled: $enabled, createdAt: $createdAt, license: $license, compatibility: $compatibility, metadata: $metadata, allowedTools: $allowedTools, files: $files)';
   }
 
   @override
@@ -223,13 +323,32 @@ class _$UserSkillImpl implements _UserSkill {
             (identical(other.body, body) || other.body == body) &&
             (identical(other.enabled, enabled) || other.enabled == enabled) &&
             (identical(other.createdAt, createdAt) ||
-                other.createdAt == createdAt));
+                other.createdAt == createdAt) &&
+            (identical(other.license, license) || other.license == license) &&
+            (identical(other.compatibility, compatibility) ||
+                other.compatibility == compatibility) &&
+            const DeepCollectionEquality().equals(other._metadata, _metadata) &&
+            (identical(other.allowedTools, allowedTools) ||
+                other.allowedTools == allowedTools) &&
+            const DeepCollectionEquality().equals(other._files, _files));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode =>
-      Object.hash(runtimeType, id, name, description, body, enabled, createdAt);
+  int get hashCode => Object.hash(
+    runtimeType,
+    id,
+    name,
+    description,
+    body,
+    enabled,
+    createdAt,
+    license,
+    compatibility,
+    const DeepCollectionEquality().hash(_metadata),
+    allowedTools,
+    const DeepCollectionEquality().hash(_files),
+  );
 
   /// Create a copy of UserSkill
   /// with the given fields replaced by the non-null parameter values.
@@ -253,6 +372,11 @@ abstract class _UserSkill implements UserSkill {
     required final String body,
     required final bool enabled,
     required final DateTime createdAt,
+    final String? license,
+    final String? compatibility,
+    final Map<String, String>? metadata,
+    final String? allowedTools,
+    final List<SkillFileInfo> files,
   }) = _$UserSkillImpl;
 
   factory _UserSkill.fromJson(Map<String, dynamic> json) =
@@ -269,7 +393,17 @@ abstract class _UserSkill implements UserSkill {
   @override
   bool get enabled;
   @override
-  DateTime get createdAt;
+  DateTime get createdAt; // Optional Agent Skills frontmatter fields
+  @override
+  String? get license;
+  @override
+  String? get compatibility;
+  @override
+  Map<String, String>? get metadata;
+  @override
+  String? get allowedTools; // Bundled files (Tier-3 resources)
+  @override
+  List<SkillFileInfo> get files;
 
   /// Create a copy of UserSkill
   /// with the given fields replaced by the non-null parameter values.

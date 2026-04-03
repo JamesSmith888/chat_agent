@@ -32,9 +32,8 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
           IconButton(
             icon: const Icon(Icons.storefront_rounded),
             tooltip: l10n.marketplaceBrowseMarket,
-            onPressed: () => context.push(
-                AppConstants.marketplacePath,
-                extra: 'MCP'),
+            onPressed: () =>
+                context.push(AppConstants.marketplacePath, extra: 'MCP'),
           ),
           IconButton(
             icon: const Icon(Icons.upload_file_rounded),
@@ -51,12 +50,13 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
       body: switch (state) {
         McpLoading() => const Center(child: CircularProgressIndicator()),
         McpError(:final message) => _ErrorView(
-            message: message,
-            onRetry: () => ref.read(mcpNotifierProvider.notifier).load(),
-          ),
-        McpLoaded(:final servers) => servers.isEmpty
-            ? _EmptyView(onAdd: () => _showAddDialog(context))
-            : _ServerList(servers: servers),
+          message: message,
+          onRetry: () => ref.read(mcpNotifierProvider.notifier).load(),
+        ),
+        McpLoaded(:final servers) =>
+          servers.isEmpty
+              ? _EmptyView(onAdd: () => _showAddDialog(context))
+              : _ServerList(servers: servers),
       },
     );
   }
@@ -67,98 +67,40 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
     final urlCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
     bool requiresAuth = false;
+    final headers = <String, String>{};
 
     try {
-    final confirmed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setInnerState) => Scaffold(
-          appBar: AppBar(
-            title: Text(l10n.mcpAddServer),
-            leading: IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(ctx, false),
-            ),
-          ),
-          body: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Form(
-              key: formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextFormField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(
-                      labelText: l10n.mcpServerName,
-                      hintText: l10n.mcpServerNameHint,
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? l10n.mcpServerNameRequired : null,
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: urlCtrl,
-                    decoration: InputDecoration(
-                      labelText: l10n.mcpServerUrl,
-                      hintText: 'https://your-mcp-server.com/mcp',
-                      border: const OutlineInputBorder(),
-                    ),
-                    keyboardType: TextInputType.url,
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty) return l10n.mcpServerUrlRequired;
-                      final uri = Uri.tryParse(v.trim());
-                      if (uri == null || !uri.hasScheme) return l10n.mcpServerUrlInvalid;
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  SwitchListTile(
-                    value: requiresAuth,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(l10n.mcpRequiresAuth),
-                    subtitle: Text(
-                      l10n.mcpRequiresAuthHint,
-                      style: TextStyle(
-                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
-                    onChanged: (v) => setInnerState(() => requiresAuth = v),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () {
-                        if (formKey.currentState!.validate()) {
-                          Navigator.pop(ctx, true);
-                        }
-                      },
-                      child: Text(l10n.commonConfirm),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (ctx) => _McpServerFormPage(
+            title: l10n.mcpAddServer,
+            confirmLabel: l10n.commonConfirm,
+            nameCtrl: nameCtrl,
+            urlCtrl: urlCtrl,
+            formKey: formKey,
+            nameEnabled: true,
+            urlEnabled: true,
+            getRequiresAuth: () => requiresAuth,
+            setRequiresAuth: (v) => requiresAuth = v,
+            headers: headers,
           ),
         ),
-        ),
-      ),
-    );
+      );
 
-    if (confirmed == true && context.mounted) {
-      final error = await ref.read(mcpNotifierProvider.notifier).create(
-            name: nameCtrl.text.trim(),
-            url: urlCtrl.text.trim(),
-            requiresAuth: requiresAuth,
-          );
-      if (error != null && context.mounted) {
-        _showSnackBar(context, error, isError: true);
+      if (confirmed == true && context.mounted) {
+        final error = await ref
+            .read(mcpNotifierProvider.notifier)
+            .create(
+              name: nameCtrl.text.trim(),
+              url: urlCtrl.text.trim(),
+              requiresAuth: requiresAuth,
+              headers: headers.isEmpty ? null : headers,
+            );
+        if (error != null && context.mounted) {
+          _showSnackBar(context, error, isError: true);
+        }
       }
-    }
     } finally {
       nameCtrl.dispose();
       urlCtrl.dispose();
@@ -170,112 +112,484 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
     final textCtrl = TextEditingController();
 
     try {
-    final confirmed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (ctx) => Scaffold(
-          appBar: AppBar(
-            title: Text(l10n.mcpImportJson),
-            leading: IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(ctx, false),
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (ctx) => Scaffold(
+            appBar: AppBar(
+              title: Text(l10n.mcpImportJson),
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(ctx, false),
+              ),
             ),
-          ),
-          body: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.mcpImportJsonHint,
-                  style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+            body: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.mcpImportJsonHint,
+                    style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: TextField(
+                      controller: textCtrl,
+                      maxLines: null,
+                      expands: true,
+                      textAlignVertical: TextAlignVertical.top,
+                      decoration: InputDecoration(
+                        hintText: '{\n  "mcpServers": {\n    ...\n  }\n}',
+                        border: const OutlineInputBorder(),
                       ),
-                ),
-                const SizedBox(height: 16),
-                Expanded(
-                  child: TextField(
-                    controller: textCtrl,
-                    maxLines: null,
-                    expands: true,
-                    textAlignVertical: TextAlignVertical.top,
-                    decoration: InputDecoration(
-                      hintText: '{\n  "mcpServers": {\n    ...\n  }\n}',
-                      border: const OutlineInputBorder(),
-                    ),
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextButton.icon(
-                  onPressed: () async {
-                    final data = await Clipboard.getData('text/plain');
-                    if (data?.text != null) {
-                      textCtrl.text = data!.text!;
-                    }
-                  },
-                  icon: const Icon(Icons.paste_rounded, size: 16),
-                  label: Text(l10n.mcpImportPaste),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: SafeArea(
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(l10n.mcpImportConfirm),
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  TextButton.icon(
+                    onPressed: () async {
+                      final data = await Clipboard.getData('text/plain');
+                      if (data?.text != null) {
+                        textCtrl.text = data!.text!;
+                      }
+                    },
+                    icon: const Icon(Icons.paste_rounded, size: 16),
+                    label: Text(l10n.mcpImportPaste),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SafeArea(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(l10n.mcpImportConfirm),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    if (confirmed == true && context.mounted) {
-      final json = textCtrl.text.trim();
-      if (json.isEmpty) return;
+      if (confirmed == true && context.mounted) {
+        final json = textCtrl.text.trim();
+        if (json.isEmpty) return;
 
-      final result = await ref
-          .read(mcpNotifierProvider.notifier)
-          .importFromJsonString(json);
+        final result = await ref
+            .read(mcpNotifierProvider.notifier)
+            .importFromJsonString(json);
 
-      if (!context.mounted) return;
+        if (!context.mounted) return;
 
-      if (result == null) {
-        _showSnackBar(context, l10n.mcpImportInvalidJson, isError: true);
-        return;
+        if (result == null) {
+          _showSnackBar(context, l10n.mcpImportInvalidJson, isError: true);
+          return;
+        }
+
+        final (:imported, :skipped, :skippedNames) = (
+          imported: result.result.imported,
+          skipped: result.result.skipped,
+          skippedNames: result.result.skippedNames,
+        );
+
+        final commandNote = result.commandSkipped > 0
+            ? ' (${l10n.mcpImportCommandSkipped(result.commandSkipped)})'
+            : '';
+
+        _showSnackBar(
+          context,
+          l10n.mcpImportSuccess(imported, skipped) + commandNote,
+        );
       }
-
-      final (:imported, :skipped, :skippedNames) = (
-        imported: result.result.imported,
-        skipped: result.result.skipped,
-        skippedNames: result.result.skippedNames,
-      );
-
-      final commandNote = result.commandSkipped > 0
-          ? ' (${l10n.mcpImportCommandSkipped(result.commandSkipped)})'
-          : '';
-
-      _showSnackBar(
-        context,
-        l10n.mcpImportSuccess(imported, skipped) + commandNote,
-      );
-    }
     } finally {
       textCtrl.dispose();
     }
   }
 
-  void _showSnackBar(BuildContext context, String message, {bool isError = false}) {
+  void _showSnackBar(
+    BuildContext context,
+    String message, {
+    bool isError = false,
+  }) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
       ),
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// MCP Server form page (shared by add and edit)
+// ---------------------------------------------------------------------------
+
+class _McpServerFormPage extends StatefulWidget {
+  const _McpServerFormPage({
+    required this.title,
+    required this.confirmLabel,
+    required this.nameCtrl,
+    required this.urlCtrl,
+    required this.formKey,
+    required this.nameEnabled,
+    required this.urlEnabled,
+    required this.getRequiresAuth,
+    required this.setRequiresAuth,
+    required this.headers,
+  });
+
+  final String title;
+  final String confirmLabel;
+  final TextEditingController nameCtrl;
+  final TextEditingController urlCtrl;
+  final GlobalKey<FormState> formKey;
+  final bool nameEnabled;
+  final bool urlEnabled;
+  final bool Function() getRequiresAuth;
+  final void Function(bool) setRequiresAuth;
+  final Map<String, String> headers;
+
+  @override
+  State<_McpServerFormPage> createState() => _McpServerFormPageState();
+}
+
+class _McpServerFormPageState extends State<_McpServerFormPage> {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.pop(context, false),
+        ),
+      ),
+      body: Form(
+        key: widget.formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(24.0),
+          children: [
+            TextFormField(
+              controller: widget.nameCtrl,
+              enabled: widget.nameEnabled,
+              decoration: InputDecoration(
+                labelText: l10n.mcpServerName,
+                hintText: l10n.mcpServerNameHint,
+                border: const OutlineInputBorder(),
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? l10n.mcpServerNameRequired
+                  : null,
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: widget.urlCtrl,
+              enabled: widget.urlEnabled,
+              decoration: InputDecoration(
+                labelText: l10n.mcpServerUrl,
+                hintText: 'https://your-mcp-server.com/mcp',
+                border: const OutlineInputBorder(),
+              ),
+              keyboardType: TextInputType.url,
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) {
+                  return l10n.mcpServerUrlRequired;
+                }
+                final uri = Uri.tryParse(v.trim());
+                if (uri == null || !uri.hasScheme) {
+                  return l10n.mcpServerUrlInvalid;
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+            SwitchListTile(
+              value: widget.getRequiresAuth(),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.mcpRequiresAuth),
+              subtitle: Text(
+                l10n.mcpRequiresAuthHint,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
+              ),
+              onChanged: (v) => setState(() => widget.setRequiresAuth(v)),
+            ),
+            const SizedBox(height: 8),
+
+            // ── Headers section ──
+            _HeadersSection(
+              headers: widget.headers,
+              onChanged: () => setState(() {}),
+            ),
+            const SizedBox(height: 32),
+
+            SizedBox(
+              width: double.infinity,
+              child: SafeArea(
+                child: FilledButton(
+                  onPressed: () {
+                    if (widget.formKey.currentState!.validate()) {
+                      Navigator.pop(context, true);
+                    }
+                  },
+                  child: Text(widget.confirmLabel),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Headers section
+// ---------------------------------------------------------------------------
+
+class _HeadersSection extends StatefulWidget {
+  const _HeadersSection({required this.headers, required this.onChanged});
+
+  final Map<String, String> headers;
+  final VoidCallback onChanged;
+
+  @override
+  State<_HeadersSection> createState() => _HeadersSectionState();
+}
+
+class _HeadersSectionState extends State<_HeadersSection> {
+  // Common header presets
+  static const _presets = [
+    ('Authorization', 'Bearer '),
+    ('X-API-Key', ''),
+    ('X-Auth-Token', ''),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.mcpHeaders, style: theme.textTheme.labelMedium),
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.mcpHeadersHint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed: () => _showHeaderEditorDialog(context),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(l10n.mcpAddHeader),
+            ),
+          ],
+        ),
+        if (widget.headers.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          ...widget.headers.entries.map(
+            (entry) => ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                Icons.http_rounded,
+                size: 18,
+                color: colorScheme.primary,
+              ),
+              title: Text(
+                entry.key,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+              ),
+              subtitle: Text(
+                _maskValue(entry.value),
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    onPressed: () => _showHeaderEditorDialog(
+                      context,
+                      initialKey: entry.key,
+                      initialValue: entry.value,
+                      keyEditable: false,
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 18,
+                      color: colorScheme.error,
+                    ),
+                    onPressed: () => setState(() {
+                      widget.headers.remove(entry.key);
+                      widget.onChanged();
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (widget.headers.isEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: _presets
+                .where((p) => !widget.headers.containsKey(p.$1))
+                .map(
+                  (p) => ActionChip(
+                    label: Text(p.$1, style: const TextStyle(fontSize: 12)),
+                    avatar: const Icon(Icons.add_rounded, size: 14),
+                    onPressed: () => _showHeaderEditorDialog(
+                      context,
+                      initialKey: p.$1,
+                      initialValue: p.$2,
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _maskValue(String v) {
+    if (v.length <= 6) return '****';
+    return '${v.substring(0, 3)}***${v.substring(v.length - 2)}';
+  }
+
+  Future<void> _showHeaderEditorDialog(
+    BuildContext context, {
+    String? initialKey,
+    String? initialValue,
+    bool keyEditable = true,
+  }) async {
+    final l10n = AppLocalizations.of(context)!;
+    final keyCtrl = TextEditingController(text: initialKey ?? '');
+    final valueCtrl = TextEditingController(text: initialValue ?? '');
+    bool obscureValue = true;
+    final formKey = GlobalKey<FormState>();
+
+    try {
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (ctx) => StatefulBuilder(
+            builder: (ctx, setDialogState) => Scaffold(
+              appBar: AppBar(
+                title: Text(
+                  keyEditable ? l10n.mcpAddHeader : l10n.mcpEditHeader,
+                ),
+                leading: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(ctx, false),
+                ),
+              ),
+              body: Form(
+                key: formKey,
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextFormField(
+                        controller: keyCtrl,
+                        enabled: keyEditable,
+                        decoration: InputDecoration(
+                          labelText: l10n.mcpHeaderKey,
+                          hintText: l10n.mcpHeaderKeyHint,
+                          border: const OutlineInputBorder(),
+                        ),
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? l10n.mcpHeaderKeyRequired
+                            : null,
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: valueCtrl,
+                        obscureText: obscureValue,
+                        decoration: InputDecoration(
+                          labelText: l10n.mcpHeaderValue,
+                          hintText: l10n.mcpHeaderValueHint,
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              obscureValue
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                            onPressed: () => setDialogState(
+                              () => obscureValue = !obscureValue,
+                            ),
+                          ),
+                        ),
+                        validator: (v) => (v == null || v.isEmpty)
+                            ? l10n.mcpHeaderValueRequired
+                            : null,
+                      ),
+                      const SizedBox(height: 32),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SafeArea(
+                          child: FilledButton(
+                            onPressed: () {
+                              if (formKey.currentState!.validate()) {
+                                Navigator.pop(ctx, true);
+                              }
+                            },
+                            child: Text(l10n.commonConfirm),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      if (confirmed == true && context.mounted) {
+        setState(() {
+          widget.headers[keyCtrl.text.trim()] = valueCtrl.text;
+          widget.onChanged();
+        });
+      }
+    } finally {
+      keyCtrl.dispose();
+      valueCtrl.dispose();
+    }
   }
 }
 
@@ -360,7 +674,9 @@ class _ServerCard extends ConsumerWidget {
                             message: l10n.mcpRequiresAuthHint,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: colorScheme.tertiaryContainer,
                                 borderRadius: BorderRadius.circular(6),
@@ -368,14 +684,52 @@ class _ServerCard extends ConsumerWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.security_rounded,
-                                      size: 10,
-                                      color: colorScheme.onTertiaryContainer),
+                                  Icon(
+                                    Icons.security_rounded,
+                                    size: 10,
+                                    color: colorScheme.onTertiaryContainer,
+                                  ),
                                   const SizedBox(width: 3),
                                   Text(
                                     l10n.mcpRequiresAuth,
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: colorScheme.onTertiaryContainer,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (server.headersMasked.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message: l10n.mcpHeadersCount(
+                              server.headersMasked.length,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 10,
+                                    color: colorScheme.onSecondaryContainer,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    '${server.headersMasked.length}',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colorScheme.onSecondaryContainer,
                                       fontSize: 10,
                                     ),
                                   ),
@@ -398,14 +752,24 @@ class _ServerCard extends ConsumerWidget {
                   ],
                 ),
               ),
+              IconButton(
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                tooltip: l10n.mcpEdit,
+                onPressed: () => _showEditPage(context, ref),
+              ),
               Switch(
                 value: server.enabled,
                 onChanged: (value) {
-                  ref.read(mcpNotifierProvider.notifier).toggle(server.id, value);
+                  ref
+                      .read(mcpNotifierProvider.notifier)
+                      .toggle(server.id, value);
                 },
               ),
               IconButton(
-                icon: Icon(Icons.delete_outline_rounded, color: colorScheme.error),
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: colorScheme.error,
+                ),
                 tooltip: l10n.mcpDeleteServer,
                 onPressed: () => _confirmDelete(context, ref, l10n),
               ),
@@ -414,6 +778,66 @@ class _ServerCard extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _showEditPage(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context)!;
+    final nameCtrl = TextEditingController(text: server.name);
+    final urlCtrl = TextEditingController(text: server.url);
+    final formKey = GlobalKey<FormState>();
+    bool requiresAuth = server.requiresAuth;
+    // Pre-populate with masked values so user can see keys but not actual values.
+    // When submitting, null headers means "do not change existing"; pass {} to clear.
+    final headers = <String, String>{};
+
+    try {
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (ctx) => _McpServerFormPage(
+            title: l10n.mcpEdit,
+            confirmLabel: l10n.commonConfirm,
+            nameCtrl: nameCtrl,
+            urlCtrl: urlCtrl,
+            formKey: formKey,
+            nameEnabled: true,
+            urlEnabled: true,
+            getRequiresAuth: () => requiresAuth,
+            setRequiresAuth: (v) => requiresAuth = v,
+            headers: headers,
+          ),
+        ),
+      );
+
+      if (confirmed == true && context.mounted) {
+        final error = await ref
+            .read(mcpNotifierProvider.notifier)
+            .update(
+              id: server.id,
+              name: nameCtrl.text.trim() != server.name
+                  ? nameCtrl.text.trim()
+                  : null,
+              url: urlCtrl.text.trim() != server.url
+                  ? urlCtrl.text.trim()
+                  : null,
+              requiresAuth: requiresAuth != server.requiresAuth
+                  ? requiresAuth
+                  : null,
+              headers: headers.isNotEmpty ? headers : null,
+            );
+        if (error != null && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(error),
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+          );
+        }
+      }
+    } finally {
+      nameCtrl.dispose();
+      urlCtrl.dispose();
+    }
   }
 
   Future<void> _confirmDelete(
@@ -463,7 +887,11 @@ class _EmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.extension_off_rounded, size: 64, color: colorScheme.outlineVariant),
+            Icon(
+              Icons.extension_off_rounded,
+              size: 64,
+              color: colorScheme.outlineVariant,
+            ),
             const SizedBox(height: 16),
             Text(
               l10n.mcpEmptyTitle,
@@ -473,7 +901,9 @@ class _EmptyView extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               l10n.mcpEmptySubtitle,
-              style: theme.textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),

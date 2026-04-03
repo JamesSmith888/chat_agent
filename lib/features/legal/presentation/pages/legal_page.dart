@@ -22,10 +22,14 @@ class LegalPage extends StatelessWidget {
     switch (_type) {
       case _LegalType.privacy:
         title = isZh ? '隐私政策' : 'Privacy Policy';
-        content = isZh ? LegalContent.privacyPolicyZh : LegalContent.privacyPolicyEn;
+        content = isZh
+            ? LegalContent.privacyPolicyZh
+            : LegalContent.privacyPolicyEn;
       case _LegalType.terms:
         title = isZh ? '服务条款' : 'Terms of Service';
-        content = isZh ? LegalContent.termsOfServiceZh : LegalContent.termsOfServiceEn;
+        content = isZh
+            ? LegalContent.termsOfServiceZh
+            : LegalContent.termsOfServiceEn;
     }
 
     return Scaffold(

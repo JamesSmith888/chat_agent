@@ -192,6 +192,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatToolCallRunning => 'Running...';
 
   @override
+  String get chatToolCallTerminated => 'Terminated';
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override
@@ -244,6 +247,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonRetry => 'Retry';
+
+  @override
+  String get commonError => 'Operation failed, please try again';
 
   @override
   String get mcpSettingsTitle => 'MCP Tools';
@@ -496,6 +502,65 @@ class AppLocalizationsEn extends AppLocalizations {
       'Invalid format: ensure the file contains valid YAML frontmatter with name and description fields';
 
   @override
+  String get skillsFiles => 'Bundled Files (Tier 3)';
+
+  @override
+  String get skillsFilesHint =>
+      'On-demand reference docs and scripts the Agent can read via the read_skill_file tool';
+
+  @override
+  String get skillsAddFile => 'Add File';
+
+  @override
+  String get skillsEditFile => 'Edit File';
+
+  @override
+  String get skillsFileName => 'File Path';
+
+  @override
+  String get skillsFileNameHint =>
+      'e.g. references/api.md or scripts/extract.py';
+
+  @override
+  String get skillsFileNameRequired => 'File path is required';
+
+  @override
+  String get skillsFileNameInvalid =>
+      'Path must not contain .. or start with /';
+
+  @override
+  String get skillsFileContent => 'File Content';
+
+  @override
+  String get skillsFileContentHint =>
+      'Enter file content (any text format supported)';
+
+  @override
+  String get skillsFileContentRequired => 'File content is required';
+
+  @override
+  String get skillsFileDeleteConfirm => 'Delete this file?';
+
+  @override
+  String get skillsFileSaved => 'File saved';
+
+  @override
+  String get skillsOptionalFields => 'Optional fields (Agent Skills spec)';
+
+  @override
+  String get skillsLicense => 'License';
+
+  @override
+  String get skillsLicenseHint => 'e.g. MIT, Apache-2.0';
+
+  @override
+  String get skillsCompatibility => 'Requirements';
+
+  @override
+  String get skillsCompatibilityHint =>
+      'e.g. Requires Python 3.14+, macOS only';
+
+  @override
   String get skillsScriptNotSupported =>
       'Skill instructions work fully; scripts/ execution is not yet implemented';
 
@@ -622,6 +687,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String apiconfigShowMore(int count) {
     return 'Show $count more';
   }
+
+  @override
+  String get apiconfigSearchModel => 'Search model...';
+
+  @override
+  String get apiconfigNoMatchingModels => 'No matching models';
 
   @override
   String get apiconfigShowLess => 'Collapse';
@@ -805,7 +876,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get interruptResuming => 'Resuming...';
 
   @override
-  String get interruptCustomOptionHint => 'Or enter a custom value';
+  String get interruptCustomOptionHint => 'Please specify';
+
+  @override
+  String get interruptOtherOption => 'Other (specify)';
 
   @override
   String get interruptConfirmYes => 'Yes';
@@ -819,6 +893,51 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mcpRequiresAuthHint =>
       'When enabled, the AI will request your approval before calling tools on this server';
+
+  @override
+  String get mcpHeaders => 'Custom Request Headers';
+
+  @override
+  String get mcpHeadersHint =>
+      'HTTP headers for authentication, e.g. Authorization, X-API-Key';
+
+  @override
+  String get mcpAddHeader => 'Add Header';
+
+  @override
+  String get mcpEditHeader => 'Edit Header';
+
+  @override
+  String get mcpHeaderKey => 'Header Name';
+
+  @override
+  String get mcpHeaderKeyHint => 'e.g. Authorization, X-API-Key';
+
+  @override
+  String get mcpHeaderValue => 'Header Value';
+
+  @override
+  String get mcpHeaderValueHint => 'e.g. Bearer your-token-here';
+
+  @override
+  String get mcpHeaderKeyRequired => 'Header name is required';
+
+  @override
+  String get mcpHeaderValueRequired => 'Header value is required';
+
+  @override
+  String mcpHeadersCount(int count) {
+    return '$count custom header(s)';
+  }
+
+  @override
+  String get mcpEdit => 'Edit Server';
+
+  @override
+  String get mcpCommonHeaderBearerToken => 'Authorization: Bearer Token';
+
+  @override
+  String get mcpCommonHeaderApiKey => 'X-API-Key';
 
   @override
   String get memoryTitle => 'Memory Management';
@@ -1237,4 +1356,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get voiceInputError => 'Speech recognition failed, please try again';
+
+  @override
+  String get androidAgentControlTitle => 'Android Agent Control';
+
+  @override
+  String get androidAgentControlEnabled => 'Accessibility service enabled';
+
+  @override
+  String get androidAgentControlDisabled =>
+      'Not enabled — tap to open system settings';
+
+  @override
+  String get androidAccessibilityHint =>
+      'Agent needs Accessibility Service permission to control your phone';
+
+  @override
+  String get androidAccessibilityHintAction => 'Enable';
+
+  @override
+  String get pipAgentRunning => 'Agent running…';
+
+  @override
+  String get pipAgentDone => 'Done';
+
+  @override
+  String get overlayPermissionTitle => 'Overlay Permission';
+
+  @override
+  String get overlayPermissionEnabled =>
+      'Agent can show a floating status window while running';
+
+  @override
+  String get overlayPermissionDisabled =>
+      'Not granted — tap to open system settings';
 }

@@ -39,35 +39,37 @@ class Conversation {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'messages': messages.map(_messageToJson).toList(),
-      };
+    'id': id,
+    'title': title,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'messages': messages.map(_messageToJson).toList(),
+  };
 
   factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
-        id: json['id'] as String,
-        title: json['title'] as String,
-        createdAt: DateTime.parse(json['createdAt'] as String),
-        updatedAt: DateTime.parse(json['updatedAt'] as String),
-        messages: (json['messages'] as List<dynamic>)
-            .map((m) => _messageFromJson(m as Map<String, dynamic>))
-            .toList(),
-      );
+    id: json['id'] as String,
+    title: json['title'] as String,
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    updatedAt: DateTime.parse(json['updatedAt'] as String),
+    messages: (json['messages'] as List<dynamic>)
+        .map((m) => _messageFromJson(m as Map<String, dynamic>))
+        .toList(),
+  );
 }
 
 Map<String, dynamic> _messageToJson(ChatMessage m) => {
-      'id': m.id,
-      'role': m.role.name,
-      'content': m.content,
-      'createdAt': m.createdAt.toIso8601String(),
+  'id': m.id,
+  'role': m.role.name,
+  'content': m.content,
+  'createdAt': m.createdAt.toIso8601String(),
   'toolCalls': m.toolCalls.map(_toolCallToJson).toList(),
   'attachments': m.attachments.map(_attachmentToJson).toList(),
   if (m.usage != null) 'usage': _usageToJson(m.usage!),
-  if (m.citations.isNotEmpty) 'citations': m.citations.map((c) => c.toJson()).toList(),
+  if (m.citations.isNotEmpty)
+    'citations': m.citations.map((c) => c.toJson()).toList(),
   if (m.activatedSkills.isNotEmpty) 'activatedSkills': m.activatedSkills,
-  if (m.planSteps.isNotEmpty) 'planSteps': m.planSteps.map((s) => s.toJson()).toList(),
+  if (m.planSteps.isNotEmpty)
+    'planSteps': m.planSteps.map((s) => s.toJson()).toList(),
 };
 
 Map<String, dynamic> _usageToJson(UsageInfo u) => {
@@ -83,13 +85,13 @@ Map<String, dynamic> _toolCallToJson(ToolCallItem item) => {
   'args': item.args,
   'result': item.result,
   'textOffset': item.textOffset,
-    };
+};
 
 ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
-      id: json['id'] as String,
-      role: MessageRole.values.byName(json['role'] as String),
-      content: json['content'] as String,
-      createdAt: DateTime.parse(json['createdAt'] as String),
+  id: json['id'] as String,
+  role: MessageRole.values.byName(json['role'] as String),
+  content: json['content'] as String,
+  createdAt: DateTime.parse(json['createdAt'] as String),
   toolCalls: ((json['toolCalls'] as List<dynamic>?) ?? const [])
       .map((item) => _toolCallFromJson(item as Map<String, dynamic>))
       .toList(),
@@ -108,7 +110,7 @@ ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
   planSteps: ((json['planSteps'] as List<dynamic>?) ?? const [])
       .map((item) => PlanStep.fromJson(item as Map<String, dynamic>))
       .toList(),
-    );
+);
 
 UsageInfo _usageFromJson(Map<String, dynamic> json) => UsageInfo(
   totalTokens: (json['totalTokens'] as num?)?.toInt() ?? 0,
@@ -123,7 +125,7 @@ ToolCallItem _toolCallFromJson(Map<String, dynamic> json) => ToolCallItem(
   args: json['args'] as String,
   result: json['result'] as String?,
   textOffset: (json['textOffset'] as int?) ?? 0,
-    );
+);
 
 /// Attachment metadata serialization — bytes are intentionally excluded.
 Map<String, dynamic> _attachmentToJson(ChatAttachment a) => {
@@ -166,10 +168,11 @@ class ConversationRepository {
     }
     try {
       final list = jsonDecode(raw) as List<dynamic>;
-      _cache = list
-          .map((e) => Conversation.fromJson(e as Map<String, dynamic>))
-          .toList()
-        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      _cache =
+          list
+              .map((e) => Conversation.fromJson(e as Map<String, dynamic>))
+              .toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       return _cache!;
     } catch (_) {
       _cache = [];
@@ -210,7 +213,9 @@ class ConversationRepository {
 // ---------------------------------------------------------------------------
 
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
-  throw UnimplementedError('Override sharedPreferencesProvider in ProviderScope');
+  throw UnimplementedError(
+    'Override sharedPreferencesProvider in ProviderScope',
+  );
 });
 
 final conversationRepositoryProvider = Provider<ConversationRepository>((ref) {

@@ -12,6 +12,7 @@ class McpServerConfig with _$McpServerConfig {
     required bool enabled,
     @Default(false) bool requiresAuth,
     required DateTime createdAt,
+    @Default({}) Map<String, String> headersMasked,
   }) = _McpServerConfig;
 
   factory McpServerConfig.fromJson(Map<String, dynamic> json) =>

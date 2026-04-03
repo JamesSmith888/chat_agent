@@ -68,7 +68,10 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: Color(0xFFB00020), width: 2),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         labelStyle: const TextStyle(color: Color(0xFF49454F)),
         floatingLabelStyle: const TextStyle(color: _primaryBlue),
         errorStyle: const TextStyle(color: Color(0xFFB00020)),
@@ -78,7 +81,9 @@ class AppTheme {
           backgroundColor: _primaryBlue,
           foregroundColor: Colors.white,
           minimumSize: const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(26),
+          ),
           elevation: 0,
           textStyle: const TextStyle(
             fontSize: 16,
@@ -173,7 +178,10 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: Color(0xFFCF6679), width: 2),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         labelStyle: const TextStyle(color: Color(0xFFCAC4D0)),
         floatingLabelStyle: const TextStyle(color: _primaryBlueDark),
         errorStyle: const TextStyle(color: Color(0xFFCF6679)),
@@ -183,7 +191,9 @@ class AppTheme {
           backgroundColor: _primaryBlueDark,
           foregroundColor: const Color(0xFF003064),
           minimumSize: const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(26),
+          ),
           elevation: 0,
           textStyle: const TextStyle(
             fontSize: 16,

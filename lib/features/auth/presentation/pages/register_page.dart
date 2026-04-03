@@ -36,7 +36,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    ref.read(registerProvider.notifier).register(
+    ref
+        .read(registerProvider.notifier)
+        .register(
           _usernameController.text.trim(),
           _emailController.text.trim(),
           _passwordController.text,
@@ -68,7 +70,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             behavior: SnackBarBehavior.floating,
             backgroundColor: colorScheme.error,
             margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       }
@@ -84,7 +88,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                 children: [
                   IconButton(
                     icon: const Icon(Icons.arrow_back_rounded),
-                    onPressed: () => context.canPop() ? context.pop() : context.go(AppConstants.loginPath),
+                    onPressed: () => context.canPop()
+                        ? context.pop()
+                        : context.go(AppConstants.loginPath),
                   ),
                 ],
               ),
@@ -92,7 +98,10 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 16,
+                  ),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 400),
                     child: Column(
@@ -138,7 +147,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                                 controller: _usernameController,
                                 decoration: InputDecoration(
                                   labelText: l10n.fieldUsername,
-                                  prefixIcon: const Icon(Icons.person_outline_rounded),
+                                  prefixIcon: const Icon(
+                                    Icons.person_outline_rounded,
+                                  ),
                                   helperText: l10n.fieldUsernameHint,
                                 ),
                                 textInputAction: TextInputAction.next,
@@ -185,7 +196,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                                 obscureText: _obscurePassword,
                                 decoration: InputDecoration(
                                   labelText: l10n.fieldPassword,
-                                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                                  prefixIcon: const Icon(
+                                    Icons.lock_outline_rounded,
+                                  ),
                                   helperText: l10n.fieldPasswordHint,
                                   suffixIcon: IconButton(
                                     icon: Icon(
@@ -215,7 +228,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                                 obscureText: _obscureConfirm,
                                 decoration: InputDecoration(
                                   labelText: l10n.fieldConfirmPassword,
-                                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                                  prefixIcon: const Icon(
+                                    Icons.lock_outline_rounded,
+                                  ),
                                   suffixIcon: IconButton(
                                     icon: Icon(
                                       _obscureConfirm
@@ -231,7 +246,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                                 onFieldSubmitted: (_) => _submit(),
                                 validator: (v) {
                                   if (v == null || v.isEmpty) {
-                                    return l10n.validationConfirmPasswordRequired;
+                                    return l10n
+                                        .validationConfirmPasswordRequired;
                                   }
                                   if (v != _passwordController.text) {
                                     return l10n.validationPasswordMismatch;
@@ -259,10 +275,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                               ),
                             ),
                             TextButton(
-                              onPressed: () => context.canPop() ? context.pop() : context.go(AppConstants.loginPath),
+                              onPressed: () => context.canPop()
+                                  ? context.pop()
+                                  : context.go(AppConstants.loginPath),
                               style: TextButton.styleFrom(
                                 minimumSize: Size.zero,
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
                               child: Text(l10n.registerSignIn),

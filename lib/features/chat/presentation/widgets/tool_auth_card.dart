@@ -60,12 +60,15 @@ class ToolAuthCard extends ConsumerWidget {
                   if (riskLabel != null)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: riskColor.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                            color: riskColor.withValues(alpha: 0.4)),
+                          color: riskColor.withValues(alpha: 0.4),
+                        ),
                       ),
                       child: Text(
                         riskLabel,
@@ -84,7 +87,9 @@ class ToolAuthCard extends ConsumerWidget {
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 6),
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(8),
@@ -122,8 +127,9 @@ class ToolAuthCard extends ConsumerWidget {
                     label: Text(l10n.interruptDeny),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: colorScheme.error,
-                      side:
-                          BorderSide(color: colorScheme.error.withValues(alpha: 0.4)),
+                      side: BorderSide(
+                        color: colorScheme.error.withValues(alpha: 0.4),
+                      ),
                       visualDensity: VisualDensity.compact,
                     ),
                     onPressed: () => ref
@@ -151,10 +157,10 @@ class ToolAuthCard extends ConsumerWidget {
   }
 
   Color _riskColor(String? riskLevel, ColorScheme cs) => switch (riskLevel) {
-        'high' => cs.error,
-        'medium' => const Color(0xFFE07B00),
-        _ => cs.primary,
-      };
+    'high' => cs.error,
+    'medium' => const Color(0xFFE07B00),
+    _ => cs.primary,
+  };
 
   String? _riskLabel(String? riskLevel, AppLocalizations l10n) =>
       switch (riskLevel) {

@@ -39,7 +39,8 @@ class QuotaRepository {
         data: {'deviceId': deviceId},
       );
       final data =
-          (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+          (response.data as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
       return (data['messageCount'] as num).toInt();
     } catch (_) {
       return 0;
@@ -56,7 +57,8 @@ class QuotaRepository {
         data: {'deviceId': deviceId},
       );
       final data =
-          (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+          (response.data as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
       return (data['messageCount'] as num).toInt();
     } catch (_) {
       return currentCount + 1;
@@ -73,7 +75,8 @@ class QuotaRepository {
         data: {'deviceId': deviceId},
       );
       final data =
-          (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+          (response.data as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
       return (data['messageCount'] as num).toInt();
     } catch (_) {
       return 0;
@@ -82,5 +85,8 @@ class QuotaRepository {
 }
 
 final quotaRepositoryProvider = Provider<QuotaRepository>((ref) {
-  return QuotaRepository(ref.read(dioProvider), ref.read(secureStorageProvider));
+  return QuotaRepository(
+    ref.read(dioProvider),
+    ref.read(secureStorageProvider),
+  );
 });

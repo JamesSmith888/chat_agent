@@ -15,8 +15,7 @@ class ApiConfigSettingsPage extends ConsumerStatefulWidget {
       _ApiConfigSettingsPageState();
 }
 
-class _ApiConfigSettingsPageState
-    extends ConsumerState<ApiConfigSettingsPage> {
+class _ApiConfigSettingsPageState extends ConsumerState<ApiConfigSettingsPage> {
   @override
   void initState() {
     super.initState();
@@ -48,12 +47,13 @@ class _ApiConfigSettingsPageState
       body: switch (state) {
         ApiConfigLoading() => const Center(child: CircularProgressIndicator()),
         ApiConfigError(:final message) => _ErrorView(
-            message: message,
-            onRetry: () => ref.read(apiConfigNotifierProvider.notifier).load(),
-          ),
-        ApiConfigLoaded(:final configs) => configs.isEmpty
-            ? _EmptyView(onAdd: () => _openSavePage(context))
-            : _ConfigList(configs: configs, onEdit: _openEditPage),
+          message: message,
+          onRetry: () => ref.read(apiConfigNotifierProvider.notifier).load(),
+        ),
+        ApiConfigLoaded(:final configs) =>
+          configs.isEmpty
+              ? _EmptyView(onAdd: () => _openSavePage(context))
+              : _ConfigList(configs: configs, onEdit: _openEditPage),
       },
     );
   }
@@ -98,13 +98,15 @@ class _SavePageState extends ConsumerState<_SavePage> {
   final _apiKeyCtrl = TextEditingController();
   final _baseUrlCtrl = TextEditingController();
   final _labelCtrl = TextEditingController();
+  final _modelSearchCtrl = TextEditingController();
   late String _provider;
   String? _selectedModel;
   String? _existingModel; // auto-selected when models load in edit mode
   ModelInfo? _selectedModelInfo; // full info for supportsVision tracking
   bool _saving = false;
   bool _obscureKey = true;
-  bool _isKeyEditable = true; // false in edit mode until user taps the edit icon
+  bool _isKeyEditable =
+      true; // false in edit mode until user taps the edit icon
   bool _refreshedModels = false; // briefly true after a successful model fetch
   Timer? _debounceTimer;
   Timer? _refreshedTimer;
@@ -120,7 +122,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
       _existingModel = c.model;
       _selectedModel = c.model;
       _isKeyEditable = false;
-      _apiKeyCtrl.text = c.maskedApiKey; // pre-fill masked key into read-only field
+      _apiKeyCtrl.text =
+          c.maskedApiKey; // pre-fill masked key into read-only field
       if (c.baseUrl != null) _baseUrlCtrl.text = c.baseUrl!;
       if (c.label != null) _labelCtrl.text = c.label!;
       // Auto-fetch model list using the stored API key (no key transmitted to client).
@@ -132,6 +135,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
     }
     _apiKeyCtrl.addListener(_onApiKeyChanged);
     _baseUrlCtrl.addListener(_onBaseUrlChanged);
+    _modelSearchCtrl.addListener(() => setState(() {}));
   }
 
   void _onApiKeyChanged() {
@@ -162,7 +166,20 @@ class _SavePageState extends ConsumerState<_SavePage> {
     _apiKeyCtrl.dispose();
     _baseUrlCtrl.dispose();
     _labelCtrl.dispose();
+    _modelSearchCtrl.dispose();
     super.dispose();
+  }
+
+  List<ModelInfo> _filteredModels(List<ModelInfo> models) {
+    final query = _modelSearchCtrl.text.trim().toLowerCase();
+    if (query.isEmpty) return models;
+    return models
+        .where(
+          (m) =>
+              m.id.toLowerCase().contains(query) ||
+              m.displayName.toLowerCase().contains(query),
+        )
+        .toList();
   }
 
   @override
@@ -187,15 +204,14 @@ class _SavePageState extends ConsumerState<_SavePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── Provider ───────────────────────────────────────────────
-              if (_isEditing) ...[                
+              if (_isEditing) ...[
                 _ProviderDisplay(provider: _provider),
-              ] else ...[                
+              ] else ...[
                 Text(
                   l10n.apiconfigSelectProvider,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 10),
                 _ProviderPicker(
@@ -233,18 +249,20 @@ class _SavePageState extends ConsumerState<_SavePage> {
                   labelText: !_isEditing
                       ? l10n.apiconfigApiKey
                       : _isKeyEditable
-                          ? l10n.apiconfigKeepKeyHint
-                          : l10n.apiconfigCurrentKey,
+                      ? l10n.apiconfigKeepKeyHint
+                      : l10n.apiconfigCurrentKey,
                   hintText: !_isEditing ? l10n.apiconfigApiKeyHint : null,
                   border: const OutlineInputBorder(),
                   suffixIcon: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (_isKeyEditable) ...[                        
+                      if (_isKeyEditable) ...[
                         IconButton(
-                          icon: Icon(_obscureKey
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined),
+                          icon: Icon(
+                            _obscureKey
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
                           onPressed: () =>
                               setState(() => _obscureKey = !_obscureKey),
                         ),
@@ -256,7 +274,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
                             if (data?.text != null && data!.text!.isNotEmpty) {
                               _apiKeyCtrl.text = data.text!;
                               _apiKeyCtrl.selection = TextSelection.collapsed(
-                                  offset: _apiKeyCtrl.text.length);
+                                offset: _apiKeyCtrl.text.length,
+                              );
                             }
                           },
                         ),
@@ -310,10 +329,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
                   children: [
                     Text(
                       l10n.apiconfigSelectModel,
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w600),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const Spacer(),
                     if (modelListState is ModelListLoading)
@@ -334,8 +352,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
                             ? Theme.of(context).colorScheme.primary
                             : null,
                         tooltip: l10n.apiconfigValidateAndFetch,
-                        onPressed: (!_isEditing &&
-                                _apiKeyCtrl.text.trim().isEmpty)
+                        onPressed:
+                            (!_isEditing && _apiKeyCtrl.text.trim().isEmpty)
                             ? null
                             : _onFetchModels,
                       ),
@@ -347,15 +365,39 @@ class _SavePageState extends ConsumerState<_SavePage> {
                     child: Text(
                       message,
                       style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                          fontSize: 12),
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 if (modelListState case ModelListLoaded(:final models)) ...[
+                  if (models.length > _kModelSearchThreshold) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _modelSearchCtrl,
+                      decoration: InputDecoration(
+                        hintText: l10n.apiconfigSearchModel,
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        suffixIcon: _modelSearchCtrl.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear_rounded, size: 18),
+                                onPressed: () => _modelSearchCtrl.clear(),
+                              )
+                            : null,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 12,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   _ModelGrid(
-                    models: models,
+                    models: _filteredModels(models),
                     selectedModel: _selectedModel,
+                    forceExpanded: _modelSearchCtrl.text.isNotEmpty,
                     onChanged: (m) => setState(() {
                       _selectedModel = m?.id;
                       _selectedModelInfo = m;
@@ -364,21 +406,23 @@ class _SavePageState extends ConsumerState<_SavePage> {
                 ],
               ],
               // ── Save button ───────────────────────────────────────────
-              if (_selectedModel != null) ...[
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: !_saving ? _onSave : null,
-                    child: _saving
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(l10n.apiconfigSave),
-                  ),
+              // Always visible; disabled until a model is selected.
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: (!_saving && _selectedModel != null)
+                      ? _onSave
+                      : null,
+                  child: _saving
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(l10n.apiconfigSave),
                 ),
-              ],
+              ),
             ],
           ),
         ),
@@ -394,11 +438,17 @@ class _SavePageState extends ConsumerState<_SavePage> {
 
     final notifier = ref.read(apiConfigNotifierProvider.notifier);
     _refreshedTimer?.cancel();
-    setState(() => _refreshedModels = false); // triggers rebuild → shows spinner
+    setState(
+      () => _refreshedModels = false,
+    ); // triggers rebuild → shows spinner
     await notifier.fetchModels(
       provider: _provider,
-      apiKey: key, // null → Python uses the user's stored API key
-      baseUrl: _baseUrlCtrl.text.trim().isEmpty ? null : _baseUrlCtrl.text.trim(),
+      apiKey:
+          key, // null → Python uses the specific config ID or the active API key
+      baseUrl: _baseUrlCtrl.text.trim().isEmpty
+          ? null
+          : _baseUrlCtrl.text.trim(),
+      configId: widget.editingConfig?.id,
     );
     if (mounted) {
       final ms = notifier.modelListState;
@@ -409,6 +459,12 @@ class _SavePageState extends ConsumerState<_SavePage> {
           setState(() {
             _selectedModel = _existingModel;
             _selectedModelInfo = match;
+          });
+        } else if (_selectedModel == null && ms.models.isNotEmpty) {
+          // Auto-select the first model so the save button is immediately actionable.
+          setState(() {
+            _selectedModel = ms.models.first.id;
+            _selectedModelInfo = ms.models.first;
           });
         }
         _refreshedTimer = Timer(const Duration(seconds: 3), () {
@@ -428,8 +484,12 @@ class _SavePageState extends ConsumerState<_SavePage> {
     final notifier = ref.read(apiConfigNotifierProvider.notifier);
     // Only transmit key when user explicitly enabled editing and entered a new value.
     final rawKey = _isKeyEditable ? _apiKeyCtrl.text.trim() : null;
-    final label = _labelCtrl.text.trim().isEmpty ? null : _labelCtrl.text.trim();
-    final baseUrl = _baseUrlCtrl.text.trim().isEmpty ? null : _baseUrlCtrl.text.trim();
+    final label = _labelCtrl.text.trim().isEmpty
+        ? null
+        : _labelCtrl.text.trim();
+    final baseUrl = _baseUrlCtrl.text.trim().isEmpty
+        ? null
+        : _baseUrlCtrl.text.trim();
     final supportsVision = _selectedModelInfo?.supportsVision ?? true;
 
     String? err;
@@ -455,7 +515,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
     if (mounted) {
       setState(() => _saving = false);
       if (err != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(err)));
       } else {
         Navigator.of(context).pop();
       }
@@ -478,6 +540,7 @@ class _ProviderDisplay extends StatelessWidget {
       'openai' => 'OpenAI',
       'anthropic' => 'Anthropic',
       'google' => 'Google',
+      'openrouter' => 'OpenRouter',
       'custom' => 'Custom',
       _ => provider,
     };
@@ -516,7 +579,11 @@ class _ProviderDisplay extends StatelessWidget {
             ),
           ),
           const Spacer(),
-          Icon(Icons.lock_outline_rounded, size: 16, color: color.withAlpha(150)),
+          Icon(
+            Icons.lock_outline_rounded,
+            size: 16,
+            color: color.withAlpha(150),
+          ),
         ],
       ),
     );
@@ -530,18 +597,21 @@ const _kProviderList = [
   ('openai', 'OpenAI'),
   ('anthropic', 'Anthropic'),
   ('google', 'Google'),
+  ('openrouter', 'OpenRouter'),
   ('custom', 'Custom'),
 ];
 
 Color _providerColor(String provider) => switch (provider) {
-      'deepseek' => const Color(0xFF4A90E2),
-      'openai' => const Color(0xFF10A37F),
-      'anthropic' => const Color(0xFFD97706),
-      'google' => const Color(0xFF4285F4),
-      _ => const Color(0xFF6B7280),
-    };
+  'deepseek' => const Color(0xFF4A90E2),
+  'openai' => const Color(0xFF10A37F),
+  'anthropic' => const Color(0xFFD97706),
+  'google' => const Color(0xFF4285F4),
+  'openrouter' => const Color(0xFF6366F1),
+  _ => const Color(0xFF6B7280),
+};
 
 const int _kModelCollapseThreshold = 6;
+const int _kModelSearchThreshold = 8;
 
 // ── Provider picker ───────────────────────────────────────────────────────────
 
@@ -647,8 +717,7 @@ class _ProviderCard extends StatelessWidget {
                 child: Text(
                   label,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight:
-                        selected ? FontWeight.w600 : FontWeight.normal,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
                     color: selected ? color : null,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -671,11 +740,13 @@ class _ModelGrid extends StatefulWidget {
     required this.models,
     required this.selectedModel,
     required this.onChanged,
+    this.forceExpanded = false,
   });
 
   final List<ModelInfo> models;
   final String? selectedModel;
   final ValueChanged<ModelInfo?> onChanged;
+  final bool forceExpanded;
 
   @override
   State<_ModelGrid> createState() => _ModelGridState();
@@ -689,7 +760,8 @@ class _ModelGridState extends State<_ModelGrid> {
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
     final total = widget.models.length;
-    final showToggle = total > _kModelCollapseThreshold;
+    final showToggle =
+        !widget.forceExpanded && total > _kModelCollapseThreshold;
     final visibleModels = (showToggle && !_expanded)
         ? widget.models.sublist(0, _kModelCollapseThreshold)
         : widget.models;
@@ -712,8 +784,7 @@ class _ModelGridState extends State<_ModelGrid> {
                 color: isSelected
                     ? colorScheme.onPrimaryContainer
                     : colorScheme.onSurfaceVariant,
-                fontWeight:
-                    isSelected ? FontWeight.w600 : FontWeight.normal,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
               ),
               side: BorderSide(
                 color: isSelected
@@ -818,20 +889,24 @@ class _ConfigCard extends ConsumerWidget {
                         config.label?.isNotEmpty == true
                             ? config.label!
                             : _providerLabel(config.provider),
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       if (config.label?.isNotEmpty == true)
                         Text(
                           _providerLabel(config.provider),
-                          style: theme.textTheme.labelSmall
-                              ?.copyWith(color: color, fontWeight: FontWeight.w500),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: color,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       Text(
                         config.model,
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -840,8 +915,9 @@ class _ConfigCard extends ConsumerWidget {
                   Chip(
                     label: Text(l10n.apiconfigActive),
                     backgroundColor: colorScheme.primaryContainer,
-                    labelStyle:
-                        TextStyle(color: colorScheme.onPrimaryContainer),
+                    labelStyle: TextStyle(
+                      color: colorScheme.onPrimaryContainer,
+                    ),
                     padding: EdgeInsets.zero,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -852,8 +928,11 @@ class _ConfigCard extends ConsumerWidget {
             // ── Masked API key ─────────────────────────────────────────────
             Row(
               children: [
-                Icon(Icons.key_rounded,
-                    size: 14, color: colorScheme.onSurfaceVariant),
+                Icon(
+                  Icons.key_rounded,
+                  size: 14,
+                  color: colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
@@ -872,14 +951,18 @@ class _ConfigCard extends ConsumerWidget {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Icon(Icons.link_rounded,
-                      size: 14, color: colorScheme.onSurfaceVariant),
+                  Icon(
+                    Icons.link_rounded,
+                    size: 14,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
                       config.baseUrl!,
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: colorScheme.onSurfaceVariant),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -893,14 +976,19 @@ class _ConfigCard extends ConsumerWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
                   children: [
-                    Icon(Icons.warning_amber_rounded,
-                        size: 16, color: colorScheme.error),
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 16,
+                      color: colorScheme.error,
+                    ),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
                         l10n.apiconfigNeedsUpdate,
-                        style:
-                            TextStyle(color: colorScheme.error, fontSize: 12),
+                        style: TextStyle(
+                          color: colorScheme.error,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -917,9 +1005,9 @@ class _ConfigCard extends ConsumerWidget {
                     onPressed: () async {
                       final err = await notifier.activate(config.id);
                       if (err != null && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(err)),
-                        );
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text(err)));
                       }
                     },
                     child: Text(l10n.apiconfigActivate),
@@ -927,7 +1015,8 @@ class _ConfigCard extends ConsumerWidget {
                 if (config.active)
                   TextButton(
                     style: TextButton.styleFrom(
-                        foregroundColor: colorScheme.onSurfaceVariant),
+                      foregroundColor: colorScheme.onSurfaceVariant,
+                    ),
                     onPressed: () => _confirmDeactivate(context, notifier),
                     child: Text(l10n.apiconfigDeactivate),
                   ),
@@ -939,7 +1028,8 @@ class _ConfigCard extends ConsumerWidget {
                 const SizedBox(width: 4),
                 TextButton(
                   style: TextButton.styleFrom(
-                      foregroundColor: colorScheme.error),
+                    foregroundColor: colorScheme.error,
+                  ),
                   onPressed: () => _confirmDelete(context, notifier),
                   child: Text(l10n.apiconfigDelete),
                 ),
@@ -952,7 +1042,9 @@ class _ConfigCard extends ConsumerWidget {
   }
 
   Future<void> _confirmDeactivate(
-      BuildContext context, ApiConfigNotifier notifier) async {
+    BuildContext context,
+    ApiConfigNotifier notifier,
+  ) async {
     final l10n = AppLocalizations.of(context)!;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -961,8 +1053,9 @@ class _ConfigCard extends ConsumerWidget {
         content: Text(l10n.apiconfigDeactivateConfirmBody),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l10n.commonCancel)),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(l10n.apiconfigDeactivate),
@@ -973,14 +1066,17 @@ class _ConfigCard extends ConsumerWidget {
     if (confirmed == true) {
       final err = await notifier.deactivate();
       if (err != null && context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(err)));
       }
     }
   }
 
   Future<void> _confirmDelete(
-      BuildContext context, ApiConfigNotifier notifier) async {
+    BuildContext context,
+    ApiConfigNotifier notifier,
+  ) async {
     final l10n = AppLocalizations.of(context)!;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -989,11 +1085,13 @@ class _ConfigCard extends ConsumerWidget {
         content: Text(l10n.apiconfigDeleteConfirmBody(config.provider)),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l10n.commonCancel)),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
           TextButton(
             style: TextButton.styleFrom(
-                foregroundColor: Theme.of(ctx).colorScheme.error),
+              foregroundColor: Theme.of(ctx).colorScheme.error,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(l10n.apiconfigDeleteConfirmYes),
           ),
@@ -1003,20 +1101,22 @@ class _ConfigCard extends ConsumerWidget {
     if (confirmed == true) {
       final err = await notifier.delete(config.id);
       if (err != null && context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(err)));
       }
     }
   }
 
   String _providerLabel(String provider) => switch (provider) {
-        'deepseek' => 'DeepSeek',
-        'openai' => 'OpenAI',
-        'anthropic' => 'Anthropic',
-        'google' => 'Google',
-        'custom' => 'Custom',
-        _ => provider,
-      };
+    'deepseek' => 'DeepSeek',
+    'openai' => 'OpenAI',
+    'anthropic' => 'Anthropic',
+    'google' => 'Google',
+    'openrouter' => 'OpenRouter',
+    'custom' => 'Custom',
+    _ => provider,
+  };
 }
 
 // ── Empty state ───────────────────────────────────────────────────────────────
@@ -1035,16 +1135,17 @@ class _EmptyView extends StatelessWidget {
         children: [
           Icon(Icons.key_rounded, size: 56, color: colorScheme.outlineVariant),
           const SizedBox(height: 16),
-          Text(l10n.apiconfigEmptyTitle,
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            l10n.apiconfigEmptyTitle,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 8),
           Text(
             l10n.apiconfigEmptySubtitle,
             textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall
-                ?.copyWith(color: colorScheme.onSurfaceVariant),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 24),
           FilledButton.icon(

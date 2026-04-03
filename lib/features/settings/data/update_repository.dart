@@ -145,8 +145,9 @@ class UpdateRepository {
   static int compareVersions(String v1, String v2) {
     final parts1 = _parseParts(v1);
     final parts2 = _parseParts(v2);
-    final length =
-        parts1.length > parts2.length ? parts1.length : parts2.length;
+    final length = parts1.length > parts2.length
+        ? parts1.length
+        : parts2.length;
     for (var i = 0; i < length; i++) {
       final a = i < parts1.length ? parts1[i] : 0;
       final b = i < parts2.length ? parts2[i] : 0;
@@ -155,10 +156,9 @@ class UpdateRepository {
     return 0;
   }
 
-  static List<int> _parseParts(String version) =>
-      version
-          .replaceFirst(RegExp(r'^v'), '')
-          .split('.')
-          .map((s) => int.tryParse(s) ?? 0)
-          .toList();
+  static List<int> _parseParts(String version) => version
+      .replaceFirst(RegExp(r'^v'), '')
+      .split('.')
+      .map((s) => int.tryParse(s) ?? 0)
+      .toList();
 }

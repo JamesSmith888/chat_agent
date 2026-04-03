@@ -3,33 +3,34 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../constants/app_constants.dart';
+import '../auth/token_refresh_manager.dart';
+import 'desktop_secure_storage.dart';
+import '../../features/chat/data/conversation_repository.dart';
 
 /// Registered at app startup to invalidate [authHasTokenProvider] when tokens
-/// are cleared by [AuthInterceptor]. This avoids a circular provider dependency.
+/// are cleared. This avoids a circular provider dependency between
+/// [tokenRefreshManagerProvider] and [authHasTokenProvider].
 VoidCallback? onTokensClearedHook;
 
+/// Intercepts every Dio request to attach the Bearer token and transparently
+/// refreshes it on 401 responses.
+///
+/// Refresh concurrency is handled by [TokenRefreshManager.refreshToken]:
+/// only one network call is made per expiry event even when multiple requests
+/// get 401 simultaneously.
 class AuthInterceptor extends Interceptor {
-  AuthInterceptor(this._storage, this._dio, {this.onTokensCleared});
+  AuthInterceptor(this._manager, this._dio);
 
-  final FlutterSecureStorage _storage;
+  final TokenRefreshManager _manager;
   final Dio _dio;
-  final VoidCallback? onTokensCleared;
-
-  /// In-memory cache so we only hit the Keychain / EncryptedSharedPreferences
-  /// once per interceptor lifetime instead of on every HTTP request.
-  /// Cleared on logout or failed refresh; updated after a successful refresh.
-  String? _cachedToken;
 
   @override
   Future<void> onRequest(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    // Read from secure storage only on the first call; reuse the cached value
-    // afterwards to avoid the ~100-500 ms Keychain / ESP overhead per request.
-    _cachedToken ??= await _storage.read(key: AppConstants.accessTokenKey);
-    final token = _cachedToken;
-    if (token != null && token.isNotEmpty) {
+    final token = await _manager.getAccessToken();
+    if (token != null) {
       options.headers['Authorization'] = 'Bearer $token';
     }
     handler.next(options);
@@ -41,60 +42,26 @@ class AuthInterceptor extends Interceptor {
     ErrorInterceptorHandler handler,
   ) async {
     if (err.response?.statusCode == 401) {
-      final refreshToken =
-          await _storage.read(key: AppConstants.refreshTokenKey);
-
-      if (refreshToken != null && refreshToken.isNotEmpty) {
+      // Delegate to the manager — concurrent 401s share a single refresh call.
+      final newToken = await _manager.refreshToken();
+      if (newToken != null) {
+        // Retry the original request with the freshly acquired token.
+        final options = err.requestOptions;
+        options.headers['Authorization'] = 'Bearer $newToken';
         try {
-          final refreshDio = Dio(BaseOptions(
-            baseUrl: AppConstants.baseUrl,
-            connectTimeout: const Duration(seconds: 10),
-            receiveTimeout: const Duration(seconds: 10),
-            headers: {'Content-Type': 'application/json'},
-          ));
-
-          final refreshResponse = await refreshDio.post(
-            '${AppConstants.apiPrefix}/auth/refresh',
-            data: {'refreshToken': refreshToken},
-          );
-
-          final data = (refreshResponse.data as Map<String, dynamic>)['data']
-              as Map<String, dynamic>;
-          final newAccessToken = data['accessToken'] as String;
-          final newRefreshToken = data['refreshToken'] as String;
-
-          await _storage.write(
-              key: AppConstants.accessTokenKey, value: newAccessToken);
-          await _storage.write(
-              key: AppConstants.refreshTokenKey, value: newRefreshToken);
-          // Update in-memory cache so subsequent requests use the new token.
-          _cachedToken = newAccessToken;
-
-          // Retry the original request with the new token.
-          final options = err.requestOptions;
-          options.headers['Authorization'] = 'Bearer $newAccessToken';
-
           final retryResponse = await _dio.fetch(options);
           return handler.resolve(retryResponse);
-        } catch (_) {
-          // Refresh failed — clear tokens so the user is treated as logged out.
-          await _clearTokens();
+        } catch (retryErr) {
+          // Retry itself failed — forward the new error.
+          if (retryErr is DioException) {
+            return handler.next(retryErr);
+          }
+          return handler.next(err);
         }
-      } else {
-        await _clearTokens();
       }
+      // refreshToken() returned null → session cleared, propagate the 401.
     }
-
     handler.next(err);
-  }
-
-  Future<void> _clearTokens() async {
-    _cachedToken = null;
-    await _storage.delete(key: AppConstants.accessTokenKey);
-    await _storage.delete(key: AppConstants.refreshTokenKey);
-    await _storage.delete(key: AppConstants.usernameKey);
-    await _storage.delete(key: AppConstants.emailKey);
-    onTokensCleared?.call();
   }
 }
 
@@ -125,46 +92,49 @@ class ErrorInterceptor extends Interceptor {
 }
 
 final dioProvider = Provider<Dio>((ref) {
-  final storage = ref.read(secureStorageProvider);
-  final dio = Dio(BaseOptions(
-    baseUrl: AppConstants.baseUrl,
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
-    headers: {'Content-Type': 'application/json'},
-  ));
-  dio.interceptors.addAll([
-    ErrorInterceptor(),
-    AuthInterceptor(
-      storage,
-      dio,
-      onTokensCleared: () => onTokensClearedHook?.call(),
+  final manager = ref.read(tokenRefreshManagerProvider);
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: AppConstants.effectiveBaseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 10),
+      headers: {'Content-Type': 'application/json'},
     ),
-  ]);
+  );
+  dio.interceptors.addAll([ErrorInterceptor(), AuthInterceptor(manager, dio)]);
   return dio;
 });
 
 final secureStorageProvider = Provider<FlutterSecureStorage>(
-  (_) => const FlutterSecureStorage(),
+  (ref) => DesktopSafeStorage(ref.read(sharedPreferencesProvider)),
 );
+
+/// Singleton [TokenRefreshManager] — one instance per app lifecycle.
+/// The [onTokensCleared] callback is wired here to avoid a circular
+/// dependency between this provider and [authHasTokenProvider].
+final tokenRefreshManagerProvider = Provider<TokenRefreshManager>((ref) {
+  final storage = ref.read(secureStorageProvider);
+  final manager = TokenRefreshManager(
+    storage: storage,
+    businessBaseUrl: AppConstants.effectiveBaseUrl,
+    onTokensCleared: () => onTokensClearedHook?.call(),
+  );
+  return manager;
+});
 
 /// A Dio instance targeting the Python agent service.
 /// Automatically injects the user's JWT (when available) for endpoints that
 /// require authentication (e.g. POST /api/v1/models/list).
 final agentDioProvider = Provider<Dio>((ref) {
-  final storage = ref.read(secureStorageProvider);
-  final dio = Dio(BaseOptions(
-    baseUrl: AppConstants.agentBaseUrl,
-    connectTimeout: const Duration(seconds: 15),
-    receiveTimeout: const Duration(seconds: 30),
-    headers: {'Content-Type': 'application/json'},
-  ));
-  dio.interceptors.addAll([
-    ErrorInterceptor(),
-    AuthInterceptor(
-      storage,
-      dio,
-      onTokensCleared: () => onTokensClearedHook?.call(),
+  final manager = ref.read(tokenRefreshManagerProvider);
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: AppConstants.effectiveAgentBaseUrl,
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+      headers: {'Content-Type': 'application/json'},
     ),
-  ]);
+  );
+  dio.interceptors.addAll([ErrorInterceptor(), AuthInterceptor(manager, dio)]);
   return dio;
 });

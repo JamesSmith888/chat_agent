@@ -67,5 +67,5 @@ class MemoryNotifier extends StateNotifier<MemoryState> {
 
 final memoryProvider =
     StateNotifierProvider.autoDispose<MemoryNotifier, MemoryState>((ref) {
-  return MemoryNotifier(ref.watch(memoryRepositoryProvider));
-});
+      return MemoryNotifier(ref.watch(memoryRepositoryProvider));
+    });

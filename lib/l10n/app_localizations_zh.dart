@@ -188,6 +188,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatToolCallRunning => '执行中...';
 
   @override
+  String get chatToolCallTerminated => '已终止';
+
+  @override
   String get settingsTitle => '设置';
 
   @override
@@ -240,6 +243,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get commonRetry => '重试';
+
+  @override
+  String get commonError => '操作失败，请重试';
 
   @override
   String get mcpSettingsTitle => 'MCP 工具管理';
@@ -485,6 +491,60 @@ class AppLocalizationsZh extends AppLocalizations {
       '格式不正确，请确保包含有效的 YAML frontmatter（name 和 description 字段）';
 
   @override
+  String get skillsFiles => '附属文件（Tier 3）';
+
+  @override
+  String get skillsFilesHint => '按需加载的参考文档、脚本等，Agent 可通过 read_skill_file 工具读取';
+
+  @override
+  String get skillsAddFile => '添加文件';
+
+  @override
+  String get skillsEditFile => '编辑文件';
+
+  @override
+  String get skillsFileName => '文件路径';
+
+  @override
+  String get skillsFileNameHint => '如：references/api.md 或 scripts/extract.py';
+
+  @override
+  String get skillsFileNameRequired => '请输入文件路径';
+
+  @override
+  String get skillsFileNameInvalid => '路径不能包含 .. 或以 / 开头';
+
+  @override
+  String get skillsFileContent => '文件内容';
+
+  @override
+  String get skillsFileContentHint => '输入文件内容（支持任意文本格式）';
+
+  @override
+  String get skillsFileContentRequired => '请输入文件内容';
+
+  @override
+  String get skillsFileDeleteConfirm => '确认删除该文件？';
+
+  @override
+  String get skillsFileSaved => '文件已保存';
+
+  @override
+  String get skillsOptionalFields => '可选字段（遵循 Agent Skills 规范）';
+
+  @override
+  String get skillsLicense => '许可证';
+
+  @override
+  String get skillsLicenseHint => '如：MIT、Apache-2.0';
+
+  @override
+  String get skillsCompatibility => '环境要求';
+
+  @override
+  String get skillsCompatibilityHint => '如：需要 Python 3.14+、macOS only';
+
+  @override
   String get skillsScriptNotSupported => '技能指令可正常使用；scripts/ 脚本执行功能暂未实现';
 
   @override
@@ -607,6 +667,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String apiconfigShowMore(int count) {
     return '展开更多 $count 个';
   }
+
+  @override
+  String get apiconfigSearchModel => '搜索模型...';
+
+  @override
+  String get apiconfigNoMatchingModels => '无匹配模型';
 
   @override
   String get apiconfigShowLess => '收起';
@@ -787,7 +853,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get interruptResuming => '正在继续...';
 
   @override
-  String get interruptCustomOptionHint => '或填写自定义内容';
+  String get interruptCustomOptionHint => '请填写自定义内容';
+
+  @override
+  String get interruptOtherOption => '其他（请说明）';
 
   @override
   String get interruptConfirmYes => '是';
@@ -800,6 +869,50 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpRequiresAuthHint => '启用后，AI 调用此服务器的工具前会先请求用户授权';
+
+  @override
+  String get mcpHeaders => '自定义请求头';
+
+  @override
+  String get mcpHeadersHint => '用于身份认证的 HTTP 头，如 Authorization、X-API-Key 等';
+
+  @override
+  String get mcpAddHeader => '添加请求头';
+
+  @override
+  String get mcpEditHeader => '编辑请求头';
+
+  @override
+  String get mcpHeaderKey => 'Header 名称';
+
+  @override
+  String get mcpHeaderKeyHint => '如：Authorization、X-API-Key';
+
+  @override
+  String get mcpHeaderValue => 'Header 值';
+
+  @override
+  String get mcpHeaderValueHint => '如：Bearer your-token-here';
+
+  @override
+  String get mcpHeaderKeyRequired => '请输入 Header 名称';
+
+  @override
+  String get mcpHeaderValueRequired => '请输入 Header 值';
+
+  @override
+  String mcpHeadersCount(int count) {
+    return '$count 个自定义请求头';
+  }
+
+  @override
+  String get mcpEdit => '编辑服务器';
+
+  @override
+  String get mcpCommonHeaderBearerToken => 'Authorization: Bearer Token';
+
+  @override
+  String get mcpCommonHeaderApiKey => 'X-API-Key';
 
   @override
   String get memoryTitle => '记忆管理';
@@ -1200,4 +1313,34 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get voiceInputError => '语音识别出错，请重试';
+
+  @override
+  String get androidAgentControlTitle => 'Android Agent 控制';
+
+  @override
+  String get androidAgentControlEnabled => '无障碍服务已启用';
+
+  @override
+  String get androidAgentControlDisabled => '未启用 — 点击前往系统设置开启';
+
+  @override
+  String get androidAccessibilityHint => 'Agent 需要无障碍服务权限才能操作手机';
+
+  @override
+  String get androidAccessibilityHintAction => '去开启';
+
+  @override
+  String get pipAgentRunning => 'Agent 执行中…';
+
+  @override
+  String get pipAgentDone => '执行完成';
+
+  @override
+  String get overlayPermissionTitle => '悬浮窗权限';
+
+  @override
+  String get overlayPermissionEnabled => 'Agent 执行时可显示悬浮状态窗口';
+
+  @override
+  String get overlayPermissionDisabled => '未授权 — 点击前往系统设置开启';
 }

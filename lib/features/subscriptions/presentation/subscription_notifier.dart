@@ -110,8 +110,8 @@ class SubscriptionNotifier extends StateNotifier<SubscriptionState> {
 
 final subscriptionNotifierProvider =
     StateNotifierProvider<SubscriptionNotifier, SubscriptionState>((ref) {
-  return SubscriptionNotifier(ref.watch(subscriptionRepositoryProvider));
-});
+      return SubscriptionNotifier(ref.watch(subscriptionRepositoryProvider));
+    });
 
 // ── Inbox state ──────────────────────────────────────────────────────────────
 
@@ -120,10 +120,7 @@ sealed class InboxState {}
 class InboxLoading extends InboxState {}
 
 class InboxLoaded extends InboxState {
-  InboxLoaded({
-    required this.result,
-    this.isLoadingMore = false,
-  });
+  InboxLoaded({required this.result, this.isLoadingMore = false});
   final NotificationInboxResult result;
   final bool isLoadingMore;
 }
@@ -184,10 +181,7 @@ class InboxNotifier extends StateNotifier<InboxState> {
       }).toList();
       final newUnread = updated.where((i) => !i.isRead).length;
       state = InboxLoaded(
-        result: current.result.copyWith(
-          items: updated,
-          unreadCount: newUnread,
-        ),
+        result: current.result.copyWith(items: updated, unreadCount: newUnread),
       );
     }
   }
@@ -196,7 +190,9 @@ class InboxNotifier extends StateNotifier<InboxState> {
     await _repo.markAllRead();
     final current = state;
     if (current is InboxLoaded) {
-      final updated = current.result.items.map((i) => i.copyWith(isRead: true)).toList();
+      final updated = current.result.items
+          .map((i) => i.copyWith(isRead: true))
+          .toList();
       state = InboxLoaded(
         result: current.result.copyWith(items: updated, unreadCount: 0),
       );
@@ -210,8 +206,9 @@ class InboxNotifier extends StateNotifier<InboxState> {
   }
 }
 
-final inboxNotifierProvider =
-    StateNotifierProvider<InboxNotifier, InboxState>((ref) {
+final inboxNotifierProvider = StateNotifierProvider<InboxNotifier, InboxState>((
+  ref,
+) {
   return InboxNotifier(ref.watch(subscriptionRepositoryProvider));
 });
 

@@ -5,8 +5,8 @@ import '../../../core/di/dio_client.dart';
 import '../domain/user_skill.dart';
 
 // Python agent cache-invalidation endpoint (full URL, overrides Dio baseUrl).
-const _invalidateCacheUrl =
-    '${AppConstants.agentBaseUrl}/api/v1/skills/invalidate-cache';
+final _invalidateCacheUrl =
+    '${AppConstants.effectiveAgentBaseUrl}/api/v1/skills/invalidate-cache';
 
 class SkillRepository {
   SkillRepository(this._dio);
@@ -17,10 +17,24 @@ class SkillRepository {
     required String name,
     required String description,
     required String body,
+    String? license,
+    String? compatibility,
+    Map<String, String>? metadata,
+    String? allowedTools,
+    List<Map<String, String>>? files, // [{filename, content}, ...]
   }) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/skills/create',
-      data: {'name': name, 'description': description, 'body': body},
+      data: {
+        'name': name,
+        'description': description,
+        'body': body,
+        if (license != null) 'license': license,
+        if (compatibility != null) 'compatibility': compatibility,
+        if (metadata != null) 'metadata': metadata,
+        if (allowedTools != null) 'allowedTools': allowedTools,
+        if (files != null) 'files': files,
+      },
     );
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
@@ -29,9 +43,7 @@ class SkillRepository {
   }
 
   Future<List<UserSkill>> list() async {
-    final response = await _dio.post(
-      '${AppConstants.apiPrefix}/skills/list',
-    );
+    final response = await _dio.post('${AppConstants.apiPrefix}/skills/list');
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final skills = data['skills'] as List<dynamic>;
@@ -44,10 +56,24 @@ class SkillRepository {
     required String id,
     required String description,
     required String body,
+    String? license,
+    String? compatibility,
+    Map<String, String>? metadata,
+    String? allowedTools,
+    List<Map<String, String>>? files, // null = leave unchanged, [] = delete all
   }) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/skills/update',
-      data: {'id': id, 'description': description, 'body': body},
+      data: {
+        'id': id,
+        'description': description,
+        'body': body,
+        if (license != null) 'license': license,
+        if (compatibility != null) 'compatibility': compatibility,
+        if (metadata != null) 'metadata': metadata,
+        if (allowedTools != null) 'allowedTools': allowedTools,
+        'files': files, // explicitly pass null/list (full replace semantics)
+      },
     );
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
@@ -63,10 +89,7 @@ class SkillRepository {
     _invalidateAgentCache();
   }
 
-  Future<UserSkill> toggle({
-    required String id,
-    required bool enabled,
-  }) async {
+  Future<UserSkill> toggle({required String id, required bool enabled}) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/skills/toggle',
       data: {'id': id, 'enabled': enabled},
@@ -75,6 +98,20 @@ class SkillRepository {
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     _invalidateAgentCache();
     return UserSkill.fromJson(data);
+  }
+
+  /// Fetch the full content of a single bundled skill file (Tier-3 lazy load).
+  Future<String> getFileContent({
+    required String skillId,
+    required String filename,
+  }) async {
+    final response = await _dio.post(
+      '${AppConstants.apiPrefix}/skills/file/content',
+      data: {'skillId': skillId, 'filename': filename},
+    );
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    return data['content'] as String? ?? '';
   }
 
   /// Fire-and-forget: notify the Python agent to evict this user's skill cache.

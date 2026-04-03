@@ -31,7 +31,9 @@ class LoginNotifier extends Notifier<AuthState> {
   Future<void> login(String username, String password) async {
     state = const AuthLoading();
     try {
-      final auth = await ref.read(authRepositoryProvider).login(username, password);
+      final auth = await ref
+          .read(authRepositoryProvider)
+          .login(username, password);
       state = AuthSuccess(auth);
     } on Exception catch (e) {
       state = AuthError(_parseError(e));
@@ -50,4 +52,6 @@ class LoginNotifier extends Notifier<AuthState> {
   }
 }
 
-final loginProvider = NotifierProvider<LoginNotifier, AuthState>(LoginNotifier.new);
+final loginProvider = NotifierProvider<LoginNotifier, AuthState>(
+  LoginNotifier.new,
+);

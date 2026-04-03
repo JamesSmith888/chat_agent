@@ -27,6 +27,7 @@ mixin _$McpServerConfig {
   bool get enabled => throw _privateConstructorUsedError;
   bool get requiresAuth => throw _privateConstructorUsedError;
   DateTime get createdAt => throw _privateConstructorUsedError;
+  Map<String, String> get headersMasked => throw _privateConstructorUsedError;
 
   /// Serializes this McpServerConfig to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -52,6 +53,7 @@ abstract class $McpServerConfigCopyWith<$Res> {
     bool enabled,
     bool requiresAuth,
     DateTime createdAt,
+    Map<String, String> headersMasked,
   });
 }
 
@@ -76,6 +78,7 @@ class _$McpServerConfigCopyWithImpl<$Res, $Val extends McpServerConfig>
     Object? enabled = null,
     Object? requiresAuth = null,
     Object? createdAt = null,
+    Object? headersMasked = null,
   }) {
     return _then(
       _value.copyWith(
@@ -103,6 +106,10 @@ class _$McpServerConfigCopyWithImpl<$Res, $Val extends McpServerConfig>
                 ? _value.createdAt
                 : createdAt // ignore: cast_nullable_to_non_nullable
                       as DateTime,
+            headersMasked: null == headersMasked
+                ? _value.headersMasked
+                : headersMasked // ignore: cast_nullable_to_non_nullable
+                      as Map<String, String>,
           )
           as $Val,
     );
@@ -125,6 +132,7 @@ abstract class _$$McpServerConfigImplCopyWith<$Res>
     bool enabled,
     bool requiresAuth,
     DateTime createdAt,
+    Map<String, String> headersMasked,
   });
 }
 
@@ -148,6 +156,7 @@ class __$$McpServerConfigImplCopyWithImpl<$Res>
     Object? enabled = null,
     Object? requiresAuth = null,
     Object? createdAt = null,
+    Object? headersMasked = null,
   }) {
     return _then(
       _$McpServerConfigImpl(
@@ -175,6 +184,10 @@ class __$$McpServerConfigImplCopyWithImpl<$Res>
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
                   as DateTime,
+        headersMasked: null == headersMasked
+            ? _value._headersMasked
+            : headersMasked // ignore: cast_nullable_to_non_nullable
+                  as Map<String, String>,
       ),
     );
   }
@@ -190,7 +203,8 @@ class _$McpServerConfigImpl implements _McpServerConfig {
     required this.enabled,
     this.requiresAuth = false,
     required this.createdAt,
-  });
+    final Map<String, String> headersMasked = const {},
+  }) : _headersMasked = headersMasked;
 
   factory _$McpServerConfigImpl.fromJson(Map<String, dynamic> json) =>
       _$$McpServerConfigImplFromJson(json);
@@ -208,10 +222,18 @@ class _$McpServerConfigImpl implements _McpServerConfig {
   final bool requiresAuth;
   @override
   final DateTime createdAt;
+  final Map<String, String> _headersMasked;
+  @override
+  @JsonKey()
+  Map<String, String> get headersMasked {
+    if (_headersMasked is EqualUnmodifiableMapView) return _headersMasked;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableMapView(_headersMasked);
+  }
 
   @override
   String toString() {
-    return 'McpServerConfig(id: $id, name: $name, url: $url, enabled: $enabled, requiresAuth: $requiresAuth, createdAt: $createdAt)';
+    return 'McpServerConfig(id: $id, name: $name, url: $url, enabled: $enabled, requiresAuth: $requiresAuth, createdAt: $createdAt, headersMasked: $headersMasked)';
   }
 
   @override
@@ -226,13 +248,25 @@ class _$McpServerConfigImpl implements _McpServerConfig {
             (identical(other.requiresAuth, requiresAuth) ||
                 other.requiresAuth == requiresAuth) &&
             (identical(other.createdAt, createdAt) ||
-                other.createdAt == createdAt));
+                other.createdAt == createdAt) &&
+            const DeepCollectionEquality().equals(
+              other._headersMasked,
+              _headersMasked,
+            ));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode =>
-      Object.hash(runtimeType, id, name, url, enabled, requiresAuth, createdAt);
+  int get hashCode => Object.hash(
+    runtimeType,
+    id,
+    name,
+    url,
+    enabled,
+    requiresAuth,
+    createdAt,
+    const DeepCollectionEquality().hash(_headersMasked),
+  );
 
   /// Create a copy of McpServerConfig
   /// with the given fields replaced by the non-null parameter values.
@@ -259,6 +293,7 @@ abstract class _McpServerConfig implements McpServerConfig {
     required final bool enabled,
     final bool requiresAuth,
     required final DateTime createdAt,
+    final Map<String, String> headersMasked,
   }) = _$McpServerConfigImpl;
 
   factory _McpServerConfig.fromJson(Map<String, dynamic> json) =
@@ -276,6 +311,8 @@ abstract class _McpServerConfig implements McpServerConfig {
   bool get requiresAuth;
   @override
   DateTime get createdAt;
+  @override
+  Map<String, String> get headersMasked;
 
   /// Create a copy of McpServerConfig
   /// with the given fields replaced by the non-null parameter values.

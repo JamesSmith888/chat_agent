@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class AppConstants {
   AppConstants._();
 
@@ -9,12 +11,32 @@ class AppConstants {
     'AGENT_BASE_URL',
     defaultValue: 'http://localhost:8001',
   );
+
+  // On desktop, Android emulator loopback (10.0.2.2) is unreachable.
+  // Normalize it to localhost to avoid accidental misconfiguration.
+  static String get effectiveBaseUrl => _normalizeDesktopLoopback(baseUrl);
+
+  static String get effectiveAgentBaseUrl =>
+      _normalizeDesktopLoopback(agentBaseUrl);
+
+  static String _normalizeDesktopLoopback(String url) {
+    if (kIsWeb) return url;
+    final isDesktop =
+        defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux;
+    if (!isDesktop) return url;
+    return url.replaceAll('10.0.2.2', '127.0.0.1');
+  }
+
   static const String apiPrefix = '/api/v1';
 
   static const String loginPath = '/login';
   static const String registerPath = '/register';
   static const String homePath = '/';
   static const String settingsPath = '/settings';
+  static const String legalSettingsPath = '/settings-legal';
+  static const String androidAgentSettingsPath = '/settings-android-agent';
   static const String changePasswordPath = '/change-password';
   static const String mcpSettingsPath = '/mcp-settings';
   static const String skillsSettingsPath = '/skills-settings';
@@ -49,23 +71,31 @@ class AppConstants {
   /// Personalised suggestion chips: POST ${agentBaseUrl}${chatSuggestionsPath}
   static const String chatSuggestionsPath = '/api/v1/chat/suggestions';
 
+  /// Android tool result callback: POST ${agentBaseUrl}${clientToolResultPath}
+  /// Called by Flutter after executing an android__ tool via AccessibilityService.
+  static const String clientToolResultPath = '/api/v1/chat/client-tool-result';
+
   // ── Java REST endpoints: memory ──────────────────────────────────────────
-  static const String memoryListPath  = '/api/v1/memory/list';
+  static const String memoryListPath = '/api/v1/memory/list';
   static const String memoryDeletePath = '/api/v1/memory/delete';
   static const String memoryClearPath = '/api/v1/memory/clear';
 
   // ── Java REST endpoints: subscriptions ──────────────────────────────────
-  static const String subscriptionsCreatePath   = '/api/v1/subscriptions/create';
-  static const String subscriptionsListPath     = '/api/v1/subscriptions/list';
-  static const String subscriptionsUpdatePath   = '/api/v1/subscriptions/update';
-  static const String subscriptionsDeletePath   = '/api/v1/subscriptions/delete';
-  static const String subscriptionsTogglePath   = '/api/v1/subscriptions/toggle';
+  static const String subscriptionsCreatePath = '/api/v1/subscriptions/create';
+  static const String subscriptionsListPath = '/api/v1/subscriptions/list';
+  static const String subscriptionsUpdatePath = '/api/v1/subscriptions/update';
+  static const String subscriptionsDeletePath = '/api/v1/subscriptions/delete';
+  static const String subscriptionsTogglePath = '/api/v1/subscriptions/toggle';
 
   // ── Java REST endpoints: notification inbox ──────────────────────────────
-  static const String notificationInboxListPath    = '/api/v1/notification/inbox/list';
-  static const String notificationInboxDetailPath  = '/api/v1/notification/inbox/detail';
-  static const String notificationInboxReadPath    = '/api/v1/notification/inbox/read';
-  static const String notificationInboxReadAllPath = '/api/v1/notification/inbox/read-all';
+  static const String notificationInboxListPath =
+      '/api/v1/notification/inbox/list';
+  static const String notificationInboxDetailPath =
+      '/api/v1/notification/inbox/detail';
+  static const String notificationInboxReadPath =
+      '/api/v1/notification/inbox/read';
+  static const String notificationInboxReadAllPath =
+      '/api/v1/notification/inbox/read-all';
 
   static const String accessTokenKey = 'access_token';
   static const String refreshTokenKey = 'refresh_token';
@@ -83,7 +113,8 @@ class AppConstants {
   static const String officialModelKey = 'official_model';
 
   /// SharedPreferences key storing whether the selected official model supports vision.
-  static const String officialModelSupportsVisionKey = 'official_model_supports_vision';
+  static const String officialModelSupportsVisionKey =
+      'official_model_supports_vision';
 
   /// SharedPreferences key for the user's custom system prompt.
   static const String customSystemPromptKey = 'custom_system_prompt';
@@ -107,7 +138,8 @@ class AppConstants {
   // ── Legal URLs (needed for store listing Console submissions only) ───────
   // TODO: Replace with public URLs once the app is deployed (e.g. GitHub Pages).
   // These are NOT used for in-app navigation — the app opens the embedded pages instead.
-  static const String privacyPolicyUrl = 'https://your-domain.com/privacy-policy';
+  static const String privacyPolicyUrl =
+      'https://your-domain.com/privacy-policy';
   static const String termsOfServiceUrl = 'https://your-domain.com/terms';
 
   // ── App update ──────────────────────────────────────────────────────────────

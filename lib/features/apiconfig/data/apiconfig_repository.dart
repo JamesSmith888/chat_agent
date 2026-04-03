@@ -5,8 +5,8 @@ import '../../../core/di/dio_client.dart';
 import '../domain/user_api_config.dart';
 
 // Python agent cache-invalidation endpoint (full URL, overrides Dio baseUrl).
-const _invalidateCacheUrl =
-    '${AppConstants.agentBaseUrl}/api/v1/apiconfig/invalidate-cache';
+final _invalidateCacheUrl =
+    '${AppConstants.effectiveAgentBaseUrl}/api/v1/apiconfig/invalidate-cache';
 
 class ApiConfigRepository {
   ApiConfigRepository(this._dio);
@@ -26,7 +26,8 @@ class ApiConfigRepository {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/apiconfig/list',
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final configs = data['configs'] as List<dynamic>;
     return configs
         .map((c) => UserApiConfig.fromJson(c as Map<String, dynamic>))
@@ -54,7 +55,8 @@ class ApiConfigRepository {
         'supportsVision': supportsVision,
       },
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     _invalidateAgentCache();
     return UserApiConfig.fromJson(data);
   }
@@ -80,7 +82,8 @@ class ApiConfigRepository {
         if (supportsVision != null) 'supportsVision': supportsVision,
       },
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     _invalidateAgentCache();
     return UserApiConfig.fromJson(data);
   }
@@ -90,7 +93,8 @@ class ApiConfigRepository {
       '${AppConstants.apiPrefix}/apiconfig/activate',
       data: {'id': id},
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     _invalidateAgentCache();
     return UserApiConfig.fromJson(data);
   }

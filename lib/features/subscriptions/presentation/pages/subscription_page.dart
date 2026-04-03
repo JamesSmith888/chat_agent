@@ -19,7 +19,8 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
     super.initState();
     // Refresh data each time the page is opened.
     Future.microtask(
-        () => ref.read(subscriptionNotifierProvider.notifier).load());
+      () => ref.read(subscriptionNotifierProvider.notifier).load(),
+    );
   }
 
   @override
@@ -30,31 +31,33 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.subscriptionsTitle)),
       body: switch (state) {
-        SubscriptionLoading() =>
-          const Center(child: CircularProgressIndicator()),
+        SubscriptionLoading() => const Center(
+          child: CircularProgressIndicator(),
+        ),
         SubscriptionError(:final message) => Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(message),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: () =>
-                      ref.read(subscriptionNotifierProvider.notifier).load(),
-                  child: Text(l10n.retry),
-                ),
-              ],
-            ),
-          ),
-        SubscriptionLoaded(:final subscriptions) => subscriptions.isEmpty
-            ? _EmptyView(l10n: l10n)
-            : ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                itemCount: subscriptions.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (context, index) =>
-                    _SubscriptionCard(sub: subscriptions[index]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () =>
+                    ref.read(subscriptionNotifierProvider.notifier).load(),
+                child: Text(l10n.retry),
               ),
+            ],
+          ),
+        ),
+        SubscriptionLoaded(:final subscriptions) =>
+          subscriptions.isEmpty
+              ? _EmptyView(l10n: l10n)
+              : ListView.separated(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: subscriptions.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) =>
+                      _SubscriptionCard(sub: subscriptions[index]),
+                ),
       },
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showCreateSheet(context, l10n),
@@ -83,8 +86,11 @@ class _EmptyView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.notifications_none_outlined,
-              size: 64, color: Theme.of(context).colorScheme.outline),
+          Icon(
+            Icons.notifications_none_outlined,
+            size: 64,
+            color: Theme.of(context).colorScheme.outline,
+          ),
           const SizedBox(height: 16),
           Text(
             l10n.subscriptionsEmpty,
@@ -110,8 +116,9 @@ class _SubscriptionCard extends ConsumerWidget {
   String _frequencyLabel(AppLocalizations l10n) {
     if (sub.frequency == 'WEEKLY') {
       const days = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-      final dayStr =
-          sub.dayOfWeek != null ? days[sub.dayOfWeek!.clamp(0, 6)] : '';
+      final dayStr = sub.dayOfWeek != null
+          ? days[sub.dayOfWeek!.clamp(0, 6)]
+          : '';
       return '每周$dayStr';
     }
     return '每天';
@@ -146,9 +153,10 @@ class _SubscriptionCard extends ConsumerWidget {
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'delete',
-                child: Text(l10n.delete,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.error)),
+                child: Text(
+                  l10n.delete,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             ],
           ),
@@ -158,7 +166,10 @@ class _SubscriptionCard extends ConsumerWidget {
   }
 
   void _showEditSheet(
-      BuildContext context, WidgetRef ref, AppLocalizations l10n) {
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+  ) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -167,8 +178,7 @@ class _SubscriptionCard extends ConsumerWidget {
     );
   }
 
-  Future<bool?> _confirmDelete(
-      BuildContext context, AppLocalizations l10n) {
+  Future<bool?> _confirmDelete(BuildContext context, AppLocalizations l10n) {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -176,12 +186,16 @@ class _SubscriptionCard extends ConsumerWidget {
         content: Text(l10n.deleteSubscriptionContent(sub.name)),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.cancel)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.cancel),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.delete,
-                  style: TextStyle(color: Theme.of(ctx).colorScheme.error))),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              l10n.delete,
+              style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+            ),
+          ),
         ],
       ),
     );
@@ -237,7 +251,9 @@ class _CreateSubscriptionSheetState extends State<_CreateSubscriptionSheet> {
       _error = null;
     });
     try {
-      await widget.ref.read(subscriptionNotifierProvider.notifier).create(
+      await widget.ref
+          .read(subscriptionNotifierProvider.notifier)
+          .create(
             name: name,
             prompt: prompt,
             frequency: _frequency,
@@ -263,28 +279,24 @@ class _CreateSubscriptionSheetState extends State<_CreateSubscriptionSheet> {
     final sign = offset >= 0 ? '+' : '';
 
     return Padding(
-      padding:
-          EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(l10n.newSubscription,
-                style: theme.textTheme.titleLarge),
+            Text(l10n.newSubscription, style: theme.textTheme.titleLarge),
             const SizedBox(height: 16),
             TextField(
               controller: _nameCtrl,
-              decoration:
-                  InputDecoration(labelText: l10n.subscriptionName),
+              decoration: InputDecoration(labelText: l10n.subscriptionName),
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _promptCtrl,
-              decoration:
-                  InputDecoration(labelText: l10n.subscriptionPrompt),
+              decoration: InputDecoration(labelText: l10n.subscriptionPrompt),
               maxLines: 3,
               textInputAction: TextInputAction.done,
             ),
@@ -292,27 +304,25 @@ class _CreateSubscriptionSheetState extends State<_CreateSubscriptionSheet> {
             // Frequency selector
             SegmentedButton<String>(
               segments: [
-                ButtonSegment(
-                    value: 'DAILY', label: Text(l10n.daily)),
-                ButtonSegment(
-                    value: 'WEEKLY', label: Text(l10n.weekly)),
+                ButtonSegment(value: 'DAILY', label: Text(l10n.daily)),
+                ButtonSegment(value: 'WEEKLY', label: Text(l10n.weekly)),
               ],
               selected: {_frequency},
-              onSelectionChanged: (v) =>
-                  setState(() => _frequency = v.first),
+              onSelectionChanged: (v) => setState(() => _frequency = v.first),
             ),
             const SizedBox(height: 12),
             // Day of week (weekly only)
             if (_frequency == 'WEEKLY') ...[
               DropdownButtonFormField<int>(
-                decoration:
-                    InputDecoration(labelText: l10n.dayOfWeek),
+                decoration: InputDecoration(labelText: l10n.dayOfWeek),
                 value: _dayOfWeek,
                 items: [
                   for (int i = 0; i < 7; i++)
                     DropdownMenuItem(
                       value: i,
-                      child: Text(['周一','周二','周三','周四','周五','周六','周日'][i]),
+                      child: Text(
+                        ['周一', '周二', '周三', '周四', '周五', '周六', '周日'][i],
+                      ),
                     ),
                 ],
                 onChanged: (v) => setState(() => _dayOfWeek = v),
@@ -332,9 +342,8 @@ class _CreateSubscriptionSheetState extends State<_CreateSubscriptionSheet> {
                     min: 0,
                     max: 23,
                     divisions: 23,
-                    label: '${_hourLocal.toString().padLeft(2,"0")}:00',
-                    onChanged: (v) =>
-                        setState(() => _hourLocal = v.round()),
+                    label: '${_hourLocal.toString().padLeft(2, "0")}:00',
+                    onChanged: (v) => setState(() => _hourLocal = v.round()),
                   ),
                 ),
                 Text(
@@ -345,8 +354,7 @@ class _CreateSubscriptionSheetState extends State<_CreateSubscriptionSheet> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(_error!,
-                  style: TextStyle(color: theme.colorScheme.error)),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
             ],
             const SizedBox(height: 16),
             FilledButton(
@@ -355,7 +363,8 @@ class _CreateSubscriptionSheetState extends State<_CreateSubscriptionSheet> {
                   ? const SizedBox(
                       height: 20,
                       width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2))
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
                   : Text(l10n.save),
             ),
           ],
@@ -430,7 +439,9 @@ class _EditSubscriptionSheetState extends State<_EditSubscriptionSheet> {
       _error = null;
     });
     try {
-      await widget.ref.read(subscriptionNotifierProvider.notifier).update(
+      await widget.ref
+          .read(subscriptionNotifierProvider.notifier)
+          .update(
             id: widget.sub.id,
             name: name,
             prompt: prompt,
@@ -457,55 +468,48 @@ class _EditSubscriptionSheetState extends State<_EditSubscriptionSheet> {
     final sign = offset >= 0 ? '+' : '';
 
     return Padding(
-      padding:
-          EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(l10n.editSubscription,
-                style: theme.textTheme.titleLarge),
+            Text(l10n.editSubscription, style: theme.textTheme.titleLarge),
             const SizedBox(height: 16),
             TextField(
               controller: _nameCtrl,
-              decoration:
-                  InputDecoration(labelText: l10n.subscriptionName),
+              decoration: InputDecoration(labelText: l10n.subscriptionName),
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _promptCtrl,
-              decoration:
-                  InputDecoration(labelText: l10n.subscriptionPrompt),
+              decoration: InputDecoration(labelText: l10n.subscriptionPrompt),
               maxLines: 3,
               textInputAction: TextInputAction.done,
             ),
             const SizedBox(height: 16),
             SegmentedButton<String>(
               segments: [
-                ButtonSegment(
-                    value: 'DAILY', label: Text(l10n.daily)),
-                ButtonSegment(
-                    value: 'WEEKLY', label: Text(l10n.weekly)),
+                ButtonSegment(value: 'DAILY', label: Text(l10n.daily)),
+                ButtonSegment(value: 'WEEKLY', label: Text(l10n.weekly)),
               ],
               selected: {_frequency},
-              onSelectionChanged: (v) =>
-                  setState(() => _frequency = v.first),
+              onSelectionChanged: (v) => setState(() => _frequency = v.first),
             ),
             const SizedBox(height: 12),
             if (_frequency == 'WEEKLY') ...[
               DropdownButtonFormField<int>(
-                decoration:
-                    InputDecoration(labelText: l10n.dayOfWeek),
+                decoration: InputDecoration(labelText: l10n.dayOfWeek),
                 value: _dayOfWeek,
                 items: [
                   for (int i = 0; i < 7; i++)
                     DropdownMenuItem(
                       value: i,
                       child: Text(
-                          ['周一', '周二', '周三', '周四', '周五', '周六', '周日'][i]),
+                        ['周一', '周二', '周三', '周四', '周五', '周六', '周日'][i],
+                      ),
                     ),
                 ],
                 onChanged: (v) => setState(() => _dayOfWeek = v),
@@ -524,10 +528,8 @@ class _EditSubscriptionSheetState extends State<_EditSubscriptionSheet> {
                     min: 0,
                     max: 23,
                     divisions: 23,
-                    label:
-                        '${_hourLocal.toString().padLeft(2, "0")}:00',
-                    onChanged: (v) =>
-                        setState(() => _hourLocal = v.round()),
+                    label: '${_hourLocal.toString().padLeft(2, "0")}:00',
+                    onChanged: (v) => setState(() => _hourLocal = v.round()),
                   ),
                 ),
                 Text(
@@ -538,8 +540,7 @@ class _EditSubscriptionSheetState extends State<_EditSubscriptionSheet> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(_error!,
-                  style: TextStyle(color: theme.colorScheme.error)),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
             ],
             const SizedBox(height: 16),
             FilledButton(
@@ -548,7 +549,8 @@ class _EditSubscriptionSheetState extends State<_EditSubscriptionSheet> {
                   ? const SizedBox(
                       height: 20,
                       width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2))
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
                   : Text(l10n.save),
             ),
           ],

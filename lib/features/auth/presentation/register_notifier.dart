@@ -31,7 +31,9 @@ class RegisterNotifier extends Notifier<RegisterState> {
   Future<void> register(String username, String email, String password) async {
     state = const RegisterLoading();
     try {
-      final auth = await ref.read(authRepositoryProvider).register(username, email, password);
+      final auth = await ref
+          .read(authRepositoryProvider)
+          .register(username, email, password);
       state = RegisterSuccess(auth);
     } on Exception catch (e) {
       state = RegisterError(_parseError(e));
@@ -53,5 +55,6 @@ class RegisterNotifier extends Notifier<RegisterState> {
   }
 }
 
-final registerProvider =
-    NotifierProvider<RegisterNotifier, RegisterState>(RegisterNotifier.new);
+final registerProvider = NotifierProvider<RegisterNotifier, RegisterState>(
+  RegisterNotifier.new,
+);

@@ -11,7 +11,11 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
+import '../../../core/services/android_accessibility_service.dart';
+import '../../../core/services/floating_overlay_service.dart';
+import '../../../core/services/pip_service.dart';
 import '../data/chat_repository.dart';
+import '../data/client_result_repository.dart';
 import '../data/conversation_repository.dart';
 import '../data/quota_repository.dart';
 import '../domain/chat_message.dart';
@@ -66,6 +70,8 @@ class ChatState {
     this.selectedConfigId,
     this.suggestions = const [],
     this.aiSuggestionsEnabled = true,
+    this.accessibilityServiceNeeded = false,
+    this.isInPipMode = false,
   });
 
   /// All persisted conversations (sorted newest first).
@@ -128,15 +134,29 @@ class ChatState {
   /// Whether AI suggestion chips are shown.  Persisted to SharedPreferences.
   final bool aiSuggestionsEnabled;
 
+  /// Set when an android__ tool fails because the AccessibilityService is not
+  /// enabled.  The chat page reacts by showing a SnackBar that deep-links the
+  /// user to the system Accessibility Settings.  Cleared on the next
+  /// [AppLifecycleState.resumed] event (user may have just enabled the service)
+  /// or when [clearAccessibilityHint] is called.
+  final bool accessibilityServiceNeeded;
+
+  /// True while the app is displayed in Picture-in-Picture mode.
+  /// Set by [ChatNotifier] via the native PiP event stream.
+  final bool isInPipMode;
+
   /// True when the input bar should be blocked (generating or awaiting interrupt).
-  bool get isInputBlocked => isSending || isResuming || pendingInterrupt != null;
+  bool get isInputBlocked =>
+      isSending || isResuming || pendingInterrupt != null;
 
   bool get isAnonymousLimitReached =>
       anonymousMessageCount >= AppConstants.anonymousMessageLimit;
 
   int get anonymousRemaining =>
-      (AppConstants.anonymousMessageLimit - anonymousMessageCount)
-          .clamp(0, AppConstants.anonymousMessageLimit);
+      (AppConstants.anonymousMessageLimit - anonymousMessageCount).clamp(
+        0,
+        AppConstants.anonymousMessageLimit,
+      );
 
   ChatState copyWith({
     List<Conversation>? conversations,
@@ -163,6 +183,9 @@ class ChatState {
     bool clearSelectedConfigId = false,
     List<String>? suggestions,
     bool? aiSuggestionsEnabled,
+    bool? accessibilityServiceNeeded,
+    bool clearAccessibilityHint = false,
+    bool? isInPipMode,
   }) {
     return ChatState(
       conversations: conversations ?? this.conversations,
@@ -173,18 +196,35 @@ class ChatState {
       isSending: isSending ?? this.isSending,
       anonymousMessageCount:
           anonymousMessageCount ?? this.anonymousMessageCount,
-      officialModel: clearOfficialModel ? null : officialModel ?? this.officialModel,
-      officialModelSupportsVision: officialModelSupportsVision ?? this.officialModelSupportsVision,
+      officialModel: clearOfficialModel
+          ? null
+          : officialModel ?? this.officialModel,
+      officialModelSupportsVision:
+          officialModelSupportsVision ?? this.officialModelSupportsVision,
       error: error,
       warning: clearWarning ? null : warning ?? this.warning,
-      lastUsageTotalTokens: clearLastUsage ? null : lastUsageTotalTokens ?? this.lastUsageTotalTokens,
-      contextWindow: clearContextWindow ? null : contextWindow ?? this.contextWindow,
-      lastRequestTokens: clearLastUsage ? null : lastRequestTokens ?? this.lastRequestTokens,
-      pendingInterrupt: clearInterrupt ? null : pendingInterrupt ?? this.pendingInterrupt,
+      lastUsageTotalTokens: clearLastUsage
+          ? null
+          : lastUsageTotalTokens ?? this.lastUsageTotalTokens,
+      contextWindow: clearContextWindow
+          ? null
+          : contextWindow ?? this.contextWindow,
+      lastRequestTokens: clearLastUsage
+          ? null
+          : lastRequestTokens ?? this.lastRequestTokens,
+      pendingInterrupt: clearInterrupt
+          ? null
+          : pendingInterrupt ?? this.pendingInterrupt,
       isResuming: isResuming ?? this.isResuming,
-      selectedConfigId: clearSelectedConfigId ? null : selectedConfigId ?? this.selectedConfigId,
+      selectedConfigId: clearSelectedConfigId
+          ? null
+          : selectedConfigId ?? this.selectedConfigId,
       suggestions: suggestions ?? this.suggestions,
       aiSuggestionsEnabled: aiSuggestionsEnabled ?? this.aiSuggestionsEnabled,
+      accessibilityServiceNeeded: clearAccessibilityHint
+          ? false
+          : accessibilityServiceNeeded ?? this.accessibilityServiceNeeded,
+      isInPipMode: isInPipMode ?? this.isInPipMode,
     );
   }
 }
@@ -193,6 +233,20 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   static const planResumeMarker = '[PLAN_RESUME]';
 
   CancelToken? _cancelToken;
+
+  /// Subscription to native PiP mode changes.
+  StreamSubscription<bool>? _pipSubscription;
+
+  /// Subscription to [FloatingOverlayService.onOverlayEvent] while waiting
+  /// for an auth response on the overlay.  Cancelled when the interrupt is
+  /// resolved (either via the overlay or the main-app auth card).
+  StreamSubscription<Map<String, dynamic>>? _overlayAuthSubscription;
+
+  /// Set to true when [_handleAndroidTool] successfully shows the overlay
+  /// this turn.  Drives the overlay completion-mode logic in the finally
+  /// blocks: instead of immediately hiding, we show a brief result summary.
+  /// Reset to false at the start of every new stream call.
+  bool _overlayActivatedThisTurn = false;
 
   /// Set to true when app is backgrounded during an active stream.
   /// Used to suppress spurious network errors caused by Android killing the
@@ -210,7 +264,18 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   @override
   ChatState build() {
     WidgetsBinding.instance.addObserver(this);
-    ref.onDispose(() => WidgetsBinding.instance.removeObserver(this));
+    ref.onDispose(() {
+      WidgetsBinding.instance.removeObserver(this);
+      _pipSubscription?.cancel();
+    });
+    // Subscribe to native PiP mode changes.
+    // Cancel any previous subscription before creating a new one to prevent
+    // duplicate listeners if build() is called more than once (e.g. hot-reload
+    // or provider refresh in tests).
+    _pipSubscription?.cancel();
+    _pipSubscription = PipService.onPipModeChanged.listen((isInPip) {
+      state = state.copyWith(isInPipMode: isInPip);
+    });
     // Load persisted conversations on startup
     final conversations = ref.read(conversationRepositoryProvider).loadAll();
     // Load anonymous quota from server asynchronously
@@ -259,7 +324,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// Loads (or refreshes) personalised suggestion chips.
   ///
   /// Cache strategy: one set per calendar day stored in SharedPreferences as
-  /// JSON ``{"date": "YYYY-MM-DD", "items": [...]}``  
+  /// JSON ``{"date": "YYYY-MM-DD", "items": [...]}``
   /// On cache hit reuse; on miss or error fall back to default templates.
   Future<void> _loadSuggestions() async {
     if (!state.aiSuggestionsEnabled) return;
@@ -393,6 +458,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     } else if (appState == AppLifecycleState.resumed) {
       _cancelledByBackground = false;
       _suppressBackgroundCancel = false;
+      // The user may have just enabled the service in system settings;
+      // clear the hint so the SnackBar does not re-appear unexpectedly.
+      if (state.accessibilityServiceNeeded) {
+        state = state.copyWith(clearAccessibilityHint: true);
+      }
     }
   }
 
@@ -407,7 +477,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// the same SSE stream must remain alive.
   void _onAppBackgrounded() {
     if (_suppressBackgroundCancel) {
-      debugPrint('[ChatNotifier] App backgrounded by client tool — keeping stream alive');
+      debugPrint(
+        '[ChatNotifier] App backgrounded by client tool — keeping stream alive',
+      );
       // Don't cancel the token (let the stream survive as long as Android
       // allows), but still mark as background-cancelled so error handlers
       // suppress any eventual connection-killed error.
@@ -415,7 +487,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       return;
     }
     if (_cancelToken != null && !_cancelToken!.isCancelled) {
-      debugPrint('[ChatNotifier] App backgrounded — cancelling active stream gracefully');
+      debugPrint(
+        '[ChatNotifier] App backgrounded — cancelling active stream gracefully',
+      );
       _cancelledByBackground = true;
       _cancelToken!.cancel('app_backgrounded');
     }
@@ -427,10 +501,16 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
   /// Persist the user's preferred official (platform) model preference.
   /// This is only used when the user has no own API key configured.
-  Future<void> selectOfficialModel(String modelId, {bool supportsVision = false}) async {
+  Future<void> selectOfficialModel(
+    String modelId, {
+    bool supportsVision = false,
+  }) async {
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setString(AppConstants.officialModelKey, modelId);
-    await prefs.setBool(AppConstants.officialModelSupportsVisionKey, supportsVision);
+    await prefs.setBool(
+      AppConstants.officialModelSupportsVisionKey,
+      supportsVision,
+    );
     state = state.copyWith(
       officialModel: modelId,
       officialModelSupportsVision: supportsVision,
@@ -464,7 +544,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   // Send message
   // ---------------------------------------------------------------------------
 
-  Future<void> sendMessage(String text, {List<ChatAttachment> attachments = const []}) {
+  Future<void> sendMessage(
+    String text, {
+    List<ChatAttachment> attachments = const [],
+  }) {
     return _submitUserTurn(prompt: text, attachments: attachments);
   }
 
@@ -484,7 +567,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   }
 
   Future<void> resumePendingPlan() async {
-    if (state.activeConversationId == null || state.isSending || state.isResuming) {
+    if (state.activeConversationId == null ||
+        state.isSending ||
+        state.isResuming) {
       return;
     }
 
@@ -551,7 +636,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       }).toList(),
     };
     debugPrint(
-      '[ChatNotifier] resume plan payload built: steps=${steps.length} stepIndex=${payload['"'"'plan_step_index'"'"']}',
+      '[ChatNotifier] resume plan payload built: steps=${steps.length} stepIndex=${payload['"'
+          "'plan_step_index'"
+          '"']}',
     );
     return '$planResumeMarker\n${jsonEncode(payload)}';
   }
@@ -613,7 +700,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     List<ChatAttachment> attachments = const [],
   }) async {
     final trimmedPrompt = prompt.trim();
-    if ((trimmedPrompt.isEmpty && attachments.isEmpty) || state.isSending) return;
+    if ((trimmedPrompt.isEmpty && attachments.isEmpty) || state.isSending)
+      return;
     debugPrint(
       '[ChatNotifier] submitUserTurn called, text_len=${trimmedPrompt.length}, attachments=${attachments.length}',
     );
@@ -674,10 +762,16 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     // Persist the count server-side for anonymous users
     if (!isLoggedIn) {
-      final serverCount = await _quotaRepo.incrementAnonymousCount(
-        currentCount: previousAnonymousCount,
-      );
-      state = state.copyWith(anonymousMessageCount: serverCount);
+      try {
+        final serverCount = await _quotaRepo.incrementAnonymousCount(
+          currentCount: previousAnonymousCount,
+        );
+        state = state.copyWith(anonymousMessageCount: serverCount);
+      } catch (_) {
+        // Rollback the optimistic local increment if the server call fails.
+        state = state.copyWith(anonymousMessageCount: previousAnonymousCount);
+        rethrow;
+      }
     }
 
     final history = _buildHistory(nextMessages);
@@ -698,10 +792,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
   /// Cancels the current AI generation request if one is active.
   void cancelGeneration() {
-    if (state.isSending && _cancelToken != null) {
+    if ((state.isSending || state.isResuming) && _cancelToken != null) {
       _cancelToken?.cancel('User aborted');
       _cancelToken = null;
-      state = state.copyWith(isSending: false);
+      state = state.copyWith(isSending: false, isResuming: false);
       _persistCurrentConversation();
     }
   }
@@ -791,7 +885,16 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     String? configId,
   }) async {
     String accumulated = initialContent;
-    _cancelToken = CancelToken();
+    // Create a local token for this call and assign it to the shared field
+    // so that cancelGeneration() can cancel the correct stream.  Using a local
+    // variable (rather than reading _cancelToken later) prevents a race where
+    // a subsequent stream overwrites the shared field before the finally block
+    // clears it.
+    final cancelToken = CancelToken();
+    _cancelToken = cancelToken;
+
+    // Reset per-turn overlay tracking.
+    _overlayActivatedThisTurn = false;
 
     final throttleWatch = Stopwatch()..start();
     int lastUpdate = 0;
@@ -799,6 +902,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     // Read the custom system prompt once per streaming call.
     final systemPrompt = ref.read(systemPromptProvider);
+
+    // Query accessibility status so the agent can filter android__ tools
+    // when the service is unavailable (avoids wasted tool rounds).
+    final accessibilityConnected =
+        await AndroidAccessibilityService.isEnabled();
 
     try {
       final encodedAttachments = _encodeAttachments(attachments);
@@ -809,35 +917,42 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         attachments: encodedAttachments,
         model: state.officialModel,
         systemPrompt: systemPrompt.isNotEmpty ? systemPrompt : null,
-        cancelToken: _cancelToken,
+        cancelToken: cancelToken,
         configId: configId,
+        accessibilityConnected: accessibilityConnected,
       );
       await for (final event in stream) {
         switch (event) {
           case TextDeltaEvent(:final content):
             accumulated += content;
+            // Mirror agent output to the floating overlay so the user can
+            // follow the reasoning while another app is in the foreground.
+            FloatingOverlayService.updateOutput(content);
             // Throttle UI state updates to ~16 fps (64 ms).
-            // Text() rendering during streaming is O(1) so we no longer need
-            // 32 ms to keep up with MarkdownBody parse cost.  Halving the
-            // broadcast rate halves Riverpod notification overhead, Flutter
-            // reconciliation work, and GC pressure from List copies.
             if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
-              _updateAssistantMessage(messageId, accumulated, isStreaming: true);
+              _updateAssistantMessage(
+                messageId,
+                accumulated,
+                isStreaming: true,
+              );
               lastUpdate = throttleWatch.elapsedMilliseconds;
             }
 
           case ToolCallEvent(:final toolCallId, :final toolName, :final args):
-            // Intercept client-side tool calls (prefix: client__) and
-            // execute the matching native action without blocking the stream.
-            if (toolName.startsWith('client__')) {
+            // Intercept client-executed tools and run the native action
+            // without blocking the SSE stream.  See [_isClientExecutedTool].
+            if (_isClientExecutedTool(toolName)) {
               _handleClientTool(toolName, args);
             }
-            _addToolCall(messageId, ToolCallItem(
-              toolCallId: toolCallId,
-              toolName: toolName,
-              args: args,
-              textOffset: accumulated.length,
-            ));
+            _addToolCall(
+              messageId,
+              ToolCallItem(
+                toolCallId: toolCallId,
+                toolName: toolName,
+                args: args,
+                textOffset: accumulated.length,
+              ),
+            );
 
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(messageId, toolCallId, result);
@@ -851,7 +966,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case PlanUpdateEvent(:final steps):
             _updatePlanSteps(messageId, steps);
 
-          case UsageEvent(:final totalTokens, :final requestTokens, :final responseTokens, :final contextWindow):
+          case UsageEvent(
+            :final totalTokens,
+            :final requestTokens,
+            :final responseTokens,
+            :final contextWindow,
+          ):
             pendingUsage = UsageInfo(
               totalTokens: totalTokens,
               requestTokens: requestTokens,
@@ -877,39 +997,63 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             return;
 
           case InterruptEvent(
-              :final interruptType,
-              :final threadId,
-              :final toolName,
-              :final description,
-              :final riskLevel,
-              :final form,
-            ):
-            debugPrint('[ChatNotifier] SSE interrupt: type=$interruptType thread=$threadId');
-            _updateAssistantMessage(messageId, accumulated, isStreaming: false);
-            state = state.copyWith(
-              pendingInterrupt: InterruptData(
-                interruptType: interruptType,
-                threadId: threadId,
-                toolName: toolName,
-                description: description,
-                riskLevel: riskLevel,
-                form: form,
-              ),
+            :final interruptType,
+            :final threadId,
+            :final toolName,
+            :final description,
+            :final riskLevel,
+            :final form,
+          ):
+            debugPrint(
+              '[ChatNotifier] SSE interrupt: type=$interruptType thread=$threadId',
             );
+            _updateAssistantMessage(messageId, accumulated, isStreaming: false);
+            final interruptData = InterruptData(
+              interruptType: interruptType,
+              threadId: threadId,
+              toolName: toolName,
+              description: description,
+              riskLevel: riskLevel,
+              form: form,
+            );
+            state = state.copyWith(pendingInterrupt: interruptData);
+
+            // While the user is in another app controlling it via accessibility,
+            // show the authorization request on the floating overlay so they
+            // don't need to switch back to this app to approve it.
+            if (_overlayActivatedThisTurn &&
+                interruptType == 'tool_authorization' &&
+                toolName != null) {
+              await FloatingOverlayService.showAuthRequest(
+                toolName: toolName,
+                description: description ?? '',
+                riskLevel: riskLevel ?? 'medium',
+              );
+              // Subscribe to overlay button taps; auto-calls respondToInterrupt.
+              _handleOverlayAuthResponse();
+            }
             // Stream ends here; resume will be handled by respondToInterrupt()
             return;
         }
       }
       debugPrint('[ChatNotifier] Stream completed, len=${accumulated.length}');
-      _updateAssistantMessage(messageId, accumulated, isStreaming: false, usage: pendingUsage);
+      _updateAssistantMessage(
+        messageId,
+        accumulated,
+        isStreaming: false,
+        usage: pendingUsage,
+      );
       await _persistCurrentConversation();
     } on DioException catch (e) {
-      if (CancelToken.isCancel(e) || _cancelledByBackground || _suppressBackgroundCancel) {
+      if (CancelToken.isCancel(e) ||
+          _cancelledByBackground ||
+          _suppressBackgroundCancel) {
         // Stream was cancelled cleanly (user stop, app backgrounded, or
         // Android killed the connection after a client tool opened another
         // app) — save partial content without showing an error.
-        debugPrint('[ChatNotifier] Stream interrupted (cancelled=${
-            CancelToken.isCancel(e)} bg=$_cancelledByBackground suppress=$_suppressBackgroundCancel)');
+        debugPrint(
+          '[ChatNotifier] Stream interrupted (cancelled=${CancelToken.isCancel(e)} bg=$_cancelledByBackground suppress=$_suppressBackgroundCancel)',
+        );
         _markPlanInterrupted(messageId);
       } else {
         debugPrint('[ChatNotifier] Stream error: $e');
@@ -919,7 +1063,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       await _persistCurrentConversation();
     } catch (e) {
       if (_cancelledByBackground || _suppressBackgroundCancel) {
-        debugPrint('[ChatNotifier] Stream error suppressed (app backgrounded): $e');
+        debugPrint(
+          '[ChatNotifier] Stream error suppressed (app backgrounded): $e',
+        );
         _markPlanInterrupted(messageId);
       } else {
         debugPrint('[ChatNotifier] Stream error: $e');
@@ -928,9 +1074,48 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       _updateAssistantMessage(messageId, accumulated, isStreaming: false);
       await _persistCurrentConversation();
     } finally {
-      _cancelToken = null;
+      // Only clear _cancelToken if it still holds the token we created for this
+      // call — a concurrent stream start could have already replaced it.
+      if (identical(_cancelToken, cancelToken)) _cancelToken = null;
+      // Capture before reset so the overlay completion logic below can use it.
+      final wasCancelled = _cancelledByBackground;
       _cancelledByBackground = false;
+      // A pending interrupt means the turn is PAUSED, not done — respondToInterrupt
+      // will continue it.  Preserve the overlay tracking flag across that boundary
+      // so that respondToInterrupt's finally block can show the completion status.
+      final hasPendingInterrupt = state.pendingInterrupt != null;
+      final overlayWasActive = _overlayActivatedThisTurn;
+      if (!hasPendingInterrupt) _overlayActivatedThisTurn = false;
       _suppressBackgroundCancel = false;
+
+      // Only finalize pending tool calls when the turn is truly done — a pending
+      // interrupt means the tool result will arrive after auth resolves.
+      if (!hasPendingInterrupt) {
+        _finalizePendingToolCalls(messageId);
+      }
+
+      // If the overlay was active and an interrupt is pending, [showAuthRequest]
+      // was already called inside the InterruptEvent case; leave it showing.
+      // For all other turn endings (success / error / network cancel), show the
+      // completion panel so the user sees the outcome while in another app.
+      if (overlayWasActive && !hasPendingInterrupt) {
+        final isError = state.error != null;
+        final (status, summary) = isError
+            ? ('error', '执行出错，请返回App查看')
+            : wasCancelled
+            ? ('interrupted', '任务已中断')
+            : ('completed', '任务执行完成');
+        await FloatingOverlayService.showCompletion(
+          status: status,
+          summary: summary,
+        );
+      } else if (!overlayWasActive && !hasPendingInterrupt) {
+        // Overlay was never shown this turn — ensure service is stopped.
+        FloatingOverlayService.hideOverlay();
+      }
+      // When hasPendingInterrupt: overlay is showing auth panel; its lifecycle
+      // is managed by the auth flow in respondToInterrupt.
+
       state = state.copyWith(isSending: false);
     }
   }
@@ -943,14 +1128,20 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// clarification form).  Streams the resume response as a continuation of the
   /// existing assistant message that was paused by the interrupt.
   Future<void> respondToInterrupt(Map<String, dynamic> response) async {
+    // Cancel any pending overlay auth subscription — this method is the single
+    // authoritative handler; the subscription is redundant from this point.
+    _overlayAuthSubscription?.cancel();
+    _overlayAuthSubscription = null;
+
     final interrupt = state.pendingInterrupt;
     if (interrupt == null) return;
 
     // Find the last assistant message — the one that was paused by the
     // interrupt — and continue streaming into it (instead of creating a
     // separate message which would appear as two distinct assistant turns).
-    final lastAssistantIndex =
-        state.messages.lastIndexWhere((m) => m.isAssistant);
+    final lastAssistantIndex = state.messages.lastIndexWhere(
+      (m) => m.isAssistant,
+    );
     if (lastAssistantIndex == -1) return;
     final existingMsg = state.messages[lastAssistantIndex];
     final assistantId = existingMsg.id;
@@ -968,6 +1159,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     );
 
     _cancelToken = CancelToken();
+    final cancelToken = _cancelToken!;
     final throttleWatch = Stopwatch()..start();
     int lastUpdate = 0;
 
@@ -975,28 +1167,36 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       final stream = _repo.resumeChat(
         threadId: interrupt.threadId,
         response: response,
-        cancelToken: _cancelToken,
+        cancelToken: cancelToken,
       );
 
       await for (final event in stream) {
         switch (event) {
           case TextDeltaEvent(:final content):
             accumulated += content;
+            FloatingOverlayService.updateOutput(content);
             if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
-              _updateAssistantMessage(assistantId, accumulated, isStreaming: true);
+              _updateAssistantMessage(
+                assistantId,
+                accumulated,
+                isStreaming: true,
+              );
               lastUpdate = throttleWatch.elapsedMilliseconds;
             }
 
           case ToolCallEvent(:final toolCallId, :final toolName, :final args):
-            if (toolName.startsWith('client__')) {
+            if (_isClientExecutedTool(toolName)) {
               _handleClientTool(toolName, args);
             }
-            _addToolCall(assistantId, ToolCallItem(
-              toolCallId: toolCallId,
-              toolName: toolName,
-              args: args,
-              textOffset: accumulated.length,
-            ));
+            _addToolCall(
+              assistantId,
+              ToolCallItem(
+                toolCallId: toolCallId,
+                toolName: toolName,
+                args: args,
+                textOffset: accumulated.length,
+              ),
+            );
 
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(assistantId, toolCallId, result);
@@ -1010,7 +1210,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case PlanUpdateEvent(:final steps):
             _updatePlanSteps(assistantId, steps);
 
-          case UsageEvent(:final totalTokens, :final requestTokens, :final responseTokens, :final contextWindow):
+          case UsageEvent(
+            :final totalTokens,
+            :final requestTokens,
+            :final responseTokens,
+            :final contextWindow,
+          ):
             pendingUsage = UsageInfo(
               totalTokens: totalTokens,
               requestTokens: requestTokens,
@@ -1027,19 +1232,27 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             state = state.copyWith(warning: message);
 
           case ErrorEvent(:final message):
-            _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+            _updateAssistantMessage(
+              assistantId,
+              accumulated,
+              isStreaming: false,
+            );
             state = state.copyWith(error: message);
             return;
 
           case InterruptEvent(
-              :final interruptType,
-              :final threadId,
-              :final toolName,
-              :final description,
-              :final riskLevel,
-              :final form,
-            ):
-            _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+            :final interruptType,
+            :final threadId,
+            :final toolName,
+            :final description,
+            :final riskLevel,
+            :final form,
+          ):
+            _updateAssistantMessage(
+              assistantId,
+              accumulated,
+              isStreaming: false,
+            );
             state = state.copyWith(
               pendingInterrupt: InterruptData(
                 interruptType: interruptType,
@@ -1050,15 +1263,34 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
                 form: form,
               ),
             );
+            // Mirror _streamResponse: if overlay is active, show auth panel.
+            if (_overlayActivatedThisTurn &&
+                interruptType == 'tool_authorization' &&
+                toolName != null) {
+              await FloatingOverlayService.showAuthRequest(
+                toolName: toolName,
+                description: description ?? '',
+                riskLevel: riskLevel ?? 'medium',
+              );
+              _handleOverlayAuthResponse();
+            }
             return;
         }
       }
-      _updateAssistantMessage(assistantId, accumulated, isStreaming: false, usage: pendingUsage);
+      _updateAssistantMessage(
+        assistantId,
+        accumulated,
+        isStreaming: false,
+        usage: pendingUsage,
+      );
       await _persistCurrentConversation();
     } on DioException catch (e) {
-      if (CancelToken.isCancel(e) || _cancelledByBackground || _suppressBackgroundCancel) {
-        debugPrint('[ChatNotifier] Resume interrupted (cancelled=${
-            CancelToken.isCancel(e)} bg=$_cancelledByBackground suppress=$_suppressBackgroundCancel)');
+      if (CancelToken.isCancel(e) ||
+          _cancelledByBackground ||
+          _suppressBackgroundCancel) {
+        debugPrint(
+          '[ChatNotifier] Resume interrupted (cancelled=${CancelToken.isCancel(e)} bg=$_cancelledByBackground suppress=$_suppressBackgroundCancel)',
+        );
         _markPlanInterrupted(assistantId);
       } else {
         state = state.copyWith(error: e.message ?? 'Network error');
@@ -1074,9 +1306,30 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       }
       await _persistCurrentConversation();
     } finally {
-      _cancelToken = null;
+      if (identical(_cancelToken, cancelToken)) _cancelToken = null;
+      final wasCancelled = _cancelledByBackground;
       _cancelledByBackground = false;
+      final hasPendingInterrupt = state.pendingInterrupt != null;
+      final overlayWasActive = _overlayActivatedThisTurn;
+      if (!hasPendingInterrupt) _overlayActivatedThisTurn = false;
       _suppressBackgroundCancel = false;
+      if (!hasPendingInterrupt) {
+        _finalizePendingToolCalls(assistantId);
+      }
+      if (overlayWasActive && !hasPendingInterrupt) {
+        final isError = state.error != null;
+        final (status, summary) = isError
+            ? ('error', '执行出错，请返回App查看')
+            : wasCancelled
+            ? ('interrupted', '任务已中断')
+            : ('completed', '任务执行完成');
+        await FloatingOverlayService.showCompletion(
+          status: status,
+          summary: summary,
+        );
+      } else if (!overlayWasActive && !hasPendingInterrupt) {
+        FloatingOverlayService.hideOverlay();
+      }
       state = state.copyWith(isResuming: false);
     }
   }
@@ -1099,8 +1352,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
   /// Save current messages to local storage.
   Future<void> _persistCurrentConversation() async {
-    final messages =
-        state.messages.where((m) => !m.isStreaming).toList();
+    final messages = state.messages.where((m) => !m.isStreaming).toList();
     if (messages.isEmpty) return;
 
     final firstUserMsg = messages.firstWhere(
@@ -1111,7 +1363,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         ? '${firstUserMsg.content.substring(0, 40)}…'
         : firstUserMsg.content;
 
-    final id = state.activeConversationId ??
+    final id =
+        state.activeConversationId ??
         DateTime.now().microsecondsSinceEpoch.toString();
 
     final conversation = Conversation(
@@ -1130,12 +1383,17 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   }
 
   List<Map<String, String>> _buildHistory(List<ChatMessage> messages) {
-    final priorMessages =
-        messages.length > 2 ? messages.sublist(0, messages.length - 2) : <ChatMessage>[];
-    return priorMessages.map((m) => {
-          'role': m.isUser ? 'user' : 'assistant',
-          'content': m.content,
-        }).toList();
+    final priorMessages = messages.length > 2
+        ? messages.sublist(0, messages.length - 2)
+        : <ChatMessage>[];
+    return priorMessages
+        .map(
+          (m) => {
+            'role': m.isUser ? 'user' : 'assistant',
+            'content': m.content,
+          },
+        )
+        .toList();
   }
 
   void _updateAssistantMessage(
@@ -1166,12 +1424,18 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     state = state.copyWith(messages: updated);
   }
 
-  void _updateToolCallResult(String messageId, String toolCallId, String result) {
+  void _updateToolCallResult(
+    String messageId,
+    String toolCallId,
+    String result,
+  ) {
     final messages = state.messages;
     final msgIndex = messages.lastIndexWhere((m) => m.id == messageId);
     if (msgIndex == -1) return;
     final msg = messages[msgIndex];
-    final tcIndex = msg.toolCalls.indexWhere((tc) => tc.toolCallId == toolCallId);
+    final tcIndex = msg.toolCalls.indexWhere(
+      (tc) => tc.toolCallId == toolCallId,
+    );
     if (tcIndex == -1) return;
     final updatedCalls = List<ToolCallItem>.of(msg.toolCalls);
     updatedCalls[tcIndex] = msg.toolCalls[tcIndex].withResult(result);
@@ -1308,25 +1572,99 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     state = state.copyWith(clearWarning: true);
   }
 
+  /// Called by the chat page after displaying the accessibility hint SnackBar.
+  void clearAccessibilityHint() {
+    state = state.copyWith(clearAccessibilityHint: true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tool-call finalization
+  // ---------------------------------------------------------------------------
+
+  /// Marks any tool calls without a result as "[terminated]" so the UI can
+  /// show a "已终止" indicator instead of an infinite spinner.
+  ///
+  /// Called in the finally blocks of [_streamResponse] and [respondToInterrupt]
+  /// before marking the message as done.
+  void _finalizePendingToolCalls(String messageId) {
+    final messages = state.messages;
+    final msgIndex = messages.lastIndexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = messages[msgIndex];
+    if (msg.toolCalls.every((tc) => tc.hasResult)) return;
+    final updatedCalls = msg.toolCalls.map((tc) {
+      if (tc.hasResult) return tc;
+      return tc.withResult('[terminated]');
+    }).toList();
+    final updated = List<ChatMessage>.of(messages);
+    updated[msgIndex] = msg.copyWith(toolCalls: updatedCalls);
+    state = state.copyWith(messages: updated);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Overlay auth response handling
+  // ---------------------------------------------------------------------------
+
+  /// Subscribes to [FloatingOverlayService.onOverlayEvent] and automatically
+  /// calls [respondToInterrupt] when the user taps Approve or Deny on the
+  /// overlay auth panel.
+  ///
+  /// The subscription is cancelled when [respondToInterrupt] is called
+  /// (either from the overlay or from the main-app auth card), ensuring
+  /// exactly-once delivery regardless of which UI the user responds from.
+  void _handleOverlayAuthResponse() {
+    _overlayAuthSubscription?.cancel();
+    _overlayAuthSubscription = FloatingOverlayService.onOverlayEvent.listen(
+      (event) {
+        if (event['type'] == 'auth_response') {
+          final approved = event['approved'] as bool? ?? false;
+          // Cancel before calling respondToInterrupt to prevent re-entrancy:
+          // respondToInterrupt also cancels this subscription at its start.
+          _overlayAuthSubscription?.cancel();
+          _overlayAuthSubscription = null;
+          // Guard: only respond if the interrupt is still pending (not already
+          // handled by the main-app card while the user switched back).
+          if (state.pendingInterrupt != null) {
+            respondToInterrupt({'approved': approved});
+          }
+        }
+      },
+      onError: (Object e) {
+        debugPrint('[OverlayAuth] EventChannel error: $e');
+      },
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Client-side tool execution
   //
-  // Tools whose names begin with "client__" are handled natively on the device.
-  // The Python backend dispatches the tool_call SSE event as normal (so the
-  // tool-call card is rendered in the UI), but the mobile client simultaneously
-  // performs the matching native action — no user tap required.
+  // Some tools are executed natively by the Flutter client rather than (only)
+  // by the server.  The server still emits a tool_call SSE event so the UI
+  // renders the tool-call card, but the client simultaneously performs the
+  // matching native action — no user tap required.
+  //
+  // Tool namespace    Execution category
+  // ─────────────────────────────────────────────────────────────────
+  //   client__        Fire-and-forget URL / deep-link launchers.
+  //                   No result is sent back to the agent.
+  //   android__       Bidirectional AccessibilityService commands.
+  //                   Result is POSTed back to /api/v1/chat/client-tool-result
+  //                   so the suspended Python Future can resolve.
   // ---------------------------------------------------------------------------
 
-  /// Dispatches a client-side tool to the appropriate native handler.
-  /// Called fire-and-forget from the SSE stream loop; errors are swallowed.
+  /// Returns true when [toolName] identifies a tool that this client must
+  /// execute natively, as opposed to pure server-side tools that are only
+  /// displayed in the chat UI.
   ///
-  /// Currently handled tools:
-  ///   client__launch_url — launch any URL / deep link natively on the device.
-  ///
-  /// Adding support for a new URL-based app or service never requires touching
-  /// this file — only new device-capability tools (camera, clipboard, etc.)
-  /// would need an additional branch here.
-  void _handleClientTool(String toolName, String args) {
+  /// Centralising the prefix check here means the two SSE stream loops never
+  /// need to know about individual namespaces — only this method does.  Adding
+  /// a future platform (e.g. `ios__`) requires a single line change here.
+  static bool _isClientExecutedTool(String toolName) =>
+      toolName.startsWith('client__') || toolName.startsWith('android__');
+
+  /// Routes a client-executed tool to its native handler.
+  /// Called fire-and-forget from the SSE stream loop; errors are logged.
+  Future<void> _handleClientTool(String toolName, String args) async {
     try {
       final decoded = jsonDecode(args) as Map<String, dynamic>;
       if (toolName == 'client__launch_url') {
@@ -1334,11 +1672,111 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         // event (fired when the user switches to the target app) does not
         // kill the ongoing SSE stream.  Cleared on next resume.
         _suppressBackgroundCancel = true;
+        // Show the overlay BEFORE launching the external app so it is
+        // visible immediately when the app goes to the background.
+        final supported = await FloatingOverlayService.isOverlaySupported();
+        if (supported) {
+          await FloatingOverlayService.showOverlay();
+          FloatingOverlayService.updateStatus('正在打开外部应用…');
+        }
         _handleLaunchUrl(decoded);
+        // Fall back to PiP if the overlay permission has not been granted.
+        if (!supported) {
+          PipService.enterPipMode();
+        }
+      } else if (toolName.startsWith('android__')) {
+        // Bidirectional: execute native command and POST result back to agent.
+        // Unlike client__ tools, these are async and report results.
+        _handleAndroidTool(toolName, decoded);
       }
     } catch (e) {
       debugPrint('[ClientTool] Failed to handle $toolName: $e');
     }
+  }
+
+  /// Execute an Android accessibility command and return the result to Python.
+  ///
+  /// The method is async but called fire-and-forget.  On completion it POSTs
+  /// the result to ``/api/v1/chat/client-tool-result`` so the suspended Python
+  /// tool function can resume.
+  ///
+  /// If the accessibility service is not enabled, the method still posts a
+  /// structured error so the LLM can inform the user.
+  Future<void> _handleAndroidTool(
+    String toolName,
+    Map<String, dynamic> args,
+  ) async {
+    final threadId = state.activeConversationId;
+    if (threadId == null) {
+      debugPrint('[AndroidTool] No active thread_id — cannot post result');
+      return;
+    }
+
+    // Executing an android__ command means the agent is actively controlling
+    // another app via AccessibilityService.  Prevent the background lifecycle
+    // handler from killing the SSE stream while the command is in flight.
+    _suppressBackgroundCancel = true;
+
+    // Derive the accessibility command from the SSE tool name.
+    // android__tap → "tap", android__get_screen_text → "get_screen_text"
+    final command = toolName.replaceFirst('android__', '');
+
+    // Show the floating overlay so the user can follow what the agent is doing
+    // while another app is in the foreground.  Await the overlay BEFORE
+    // executing the command — otherwise launch_app will switch away from our
+    // app before the overlay has a chance to appear.
+    final overlayLabel = _commandLabel(command);
+    final overlaySupported = await FloatingOverlayService.isOverlaySupported();
+    if (overlaySupported) {
+      await FloatingOverlayService.showOverlay();
+      FloatingOverlayService.updateStatus(overlayLabel);
+      // Mark that the overlay is active this turn so that the finally block
+      // and any subsequent InterruptEvent handlers can show overlay UI.
+      _overlayActivatedThisTurn = true;
+    } else if (command == 'launch_app') {
+      // PiP fallback only for launch_app (other commands stay in our app).
+      PipService.enterPipMode();
+    }
+
+    Map<String, dynamic> result;
+    try {
+      result = await AndroidAccessibilityService.executeCommand(command, args);
+    } catch (e) {
+      result = {'ok': false, 'data': null, 'error': e.toString()};
+      debugPrint('[AndroidTool] executeCommand($command) threw: $e');
+    }
+
+    // POST the result back to the Python agent, regardless of success/failure.
+    try {
+      final repo = ref.read(clientResultRepositoryProvider);
+      await repo.submitClientToolResult(threadId: threadId, result: result);
+      debugPrint('[AndroidTool] $command → ok=${result['ok']} posted to agent');
+    } catch (e) {
+      // Non-fatal: the Python-side Future will time out and the LLM will
+      // receive a ModelRetry instead of a hard crash.
+      debugPrint('[AndroidTool] Failed to post result for $command: $e');
+    }
+
+    // Surface a native prompt when the service is not enabled so the user
+    // has a one-tap path to fix the problem without reading the LLM reply.
+    if (result['error'] == 'accessibility_not_enabled') {
+      state = state.copyWith(accessibilityServiceNeeded: true);
+    }
+  }
+
+  /// Returns a human-readable Chinese label for an android__ command name.
+  static String _commandLabel(String command) {
+    return switch (command) {
+      'tap' => '正在点击…',
+      'swipe' => '正在滑动…',
+      'type_text' => '正在输入文字…',
+      'press_key' => '正在按键…',
+      'get_screen_text' => '正在读取屏幕…',
+      'find_and_tap' => '正在查找并点击…',
+      'launch_app' => '正在启动应用…',
+      'screenshot' => '正在截图分析…',
+      _ => '执行中：$command',
+    };
   }
 
   /// Launches a URL or deep link on the device.
@@ -1355,12 +1793,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   ///   fallback_url – Used when the primary URL cannot be launched (optional)
   ///   label        – Human-readable description used in debug logs (optional)
   Future<void> _handleLaunchUrl(Map<String, dynamic> args) async {
-    final iosUrl      = (args['ios_url']     as String?) ?? '';
-    final androidUrl  = (args['android_url'] as String?) ?? iosUrl;
-    final fallbackUrl =  args['fallback_url'] as String?;
-    final label       = (args['label']       as String?) ?? iosUrl;
+    final iosUrl = (args['ios_url'] as String?) ?? '';
+    final androidUrl = (args['android_url'] as String?) ?? iosUrl;
+    final fallbackUrl = args['fallback_url'] as String?;
+    final label = (args['label'] as String?) ?? iosUrl;
 
-    final rawUrl = Platform.isIOS ? iosUrl : androidUrl;
+    final rawUrl = (Platform.isIOS || Platform.isMacOS) ? iosUrl : androidUrl;
     if (rawUrl.isEmpty) {
       debugPrint('[ClientTool] launch_url: no url provided');
       return;
@@ -1389,7 +1827,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// Encodes [ChatAttachment]s with bytes into transport dicts.
   /// Attachments without bytes (loaded from history) are silently skipped.
   List<Map<String, dynamic>> _encodeAttachments(
-      List<ChatAttachment> attachments) {
+    List<ChatAttachment> attachments,
+  ) {
     final result = <Map<String, dynamic>>[];
     for (final a in attachments) {
       if (a.bytes == null) continue;

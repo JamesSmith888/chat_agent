@@ -31,7 +31,9 @@ class ChangePasswordNotifier extends Notifier<ChangePasswordState> {
   ChangePasswordState build() => const ChangePasswordIdle();
 
   Future<void> changePassword(
-      String currentPassword, String newPassword) async {
+    String currentPassword,
+    String newPassword,
+  ) async {
     state = const ChangePasswordLoading();
     try {
       await ref
@@ -39,8 +41,7 @@ class ChangePasswordNotifier extends Notifier<ChangePasswordState> {
           .changePassword(currentPassword, newPassword);
       state = const ChangePasswordSuccess();
     } catch (e) {
-      state = ChangePasswordError(
-          e.toString().replaceFirst('Exception: ', ''));
+      state = ChangePasswordError(e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
@@ -49,4 +50,5 @@ class ChangePasswordNotifier extends Notifier<ChangePasswordState> {
 
 final changePasswordProvider =
     NotifierProvider<ChangePasswordNotifier, ChangePasswordState>(
-        ChangePasswordNotifier.new);
+      ChangePasswordNotifier.new,
+    );

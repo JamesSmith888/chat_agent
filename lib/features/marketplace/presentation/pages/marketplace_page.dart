@@ -69,9 +69,8 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage> {
         title: _showSearch
             ? _SearchField(
                 controller: _searchController,
-                onSearch: (q) => ref
-                    .read(marketplaceNotifierProvider.notifier)
-                    .search(q),
+                onSearch: (q) =>
+                    ref.read(marketplaceNotifierProvider.notifier).search(q),
                 onClose: () {
                   setState(() => _showSearch = false);
                   _searchController.clear();
@@ -95,54 +94,55 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage> {
         ],
       ),
       body: switch (state) {
-        MarketplaceLoading() => const Center(child: CircularProgressIndicator()),
+        MarketplaceLoading() => const Center(
+          child: CircularProgressIndicator(),
+        ),
         MarketplaceError(:final message) => _ErrorView(
-            message: message,
-            onRetry: () =>
-                ref.read(marketplaceNotifierProvider.notifier).load(),
-          ),
+          message: message,
+          onRetry: () => ref.read(marketplaceNotifierProvider.notifier).load(),
+        ),
         MarketplaceLoaded() => _LoadedBody(
-            state: state,
-            scrollController: _scrollController,
-            onFilterType: (type) => ref
+          state: state,
+          scrollController: _scrollController,
+          onFilterType: (type) =>
+              ref.read(marketplaceNotifierProvider.notifier).filterByType(type),
+          onFilterCategory: (id) => ref
+              .read(marketplaceNotifierProvider.notifier)
+              .filterByCategory(id),
+          onSortBy: (sort) =>
+              ref.read(marketplaceNotifierProvider.notifier).changeSortBy(sort),
+          onInstall: (itemId) async {
+            final err = await ref
                 .read(marketplaceNotifierProvider.notifier)
-                .filterByType(type),
-            onFilterCategory: (id) => ref
-                .read(marketplaceNotifierProvider.notifier)
-                .filterByCategory(id),
-            onSortBy: (sort) => ref
-                .read(marketplaceNotifierProvider.notifier)
-                .changeSortBy(sort),
-            onInstall: (itemId) async {
-              final err = await ref
-                  .read(marketplaceNotifierProvider.notifier)
-                  .install(itemId);
-              if (err != null && context.mounted) {
-                _showError(context, err, l10n);
-              } else if (context.mounted) {
-                _showSuccess(context, l10n.marketplaceInstallSuccess);
-              }
-            },
-          ),
+                .install(itemId);
+            if (err != null && context.mounted) {
+              _showError(context, err, l10n);
+            } else if (context.mounted) {
+              _showSuccess(context, l10n.marketplaceInstallSuccess);
+            }
+          },
+        ),
       },
     );
   }
 
   static void _showError(
-      BuildContext context, String message, AppLocalizations l10n) {
+    BuildContext context,
+    String message,
+    AppLocalizations l10n,
+  ) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor:
-            Theme.of(context).colorScheme.error,
+        backgroundColor: Theme.of(context).colorScheme.error,
       ),
     );
   }
 
   static void _showSuccess(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -198,8 +198,7 @@ class _LoadedBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final showFeatured =
-        state.featured.isNotEmpty && state.keyword.isEmpty;
+    final showFeatured = state.featured.isNotEmpty && state.keyword.isEmpty;
 
     return CustomScrollView(
       controller: scrollController,
@@ -234,8 +233,8 @@ class _LoadedBody extends StatelessWidget {
                 Text(
                   l10n.marketplaceTotal(state.totalCount),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const Spacer(),
                 _SortDropdown(
@@ -254,10 +253,9 @@ class _LoadedBody extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
                 l10n.marketplaceFeatured,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -273,10 +271,9 @@ class _LoadedBody extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Text(
                 l10n.marketplaceExplore,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -289,8 +286,8 @@ class _LoadedBody extends StatelessWidget {
               child: Text(
                 l10n.marketplaceNoItems,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           )
@@ -298,17 +295,14 @@ class _LoadedBody extends StatelessWidget {
           SliverPadding(
             padding: const EdgeInsets.all(12),
             sliver: SliverGrid(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final item = state.items[index];
-                  return MarketplaceItemCard(
-                    item: item,
-                    isInstalled: state.installedItemIds.contains(item.id),
-                    onInstall: () => onInstall(item.id),
-                  );
-                },
-                childCount: state.items.length,
-              ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final item = state.items[index];
+                return MarketplaceItemCard(
+                  item: item,
+                  isInstalled: state.installedItemIds.contains(item.id),
+                  onInstall: () => onInstall(item.id),
+                );
+              }, childCount: state.items.length),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 crossAxisSpacing: 8,
@@ -333,11 +327,10 @@ class _LoadedBody extends StatelessWidget {
                 child: Text(
                   AppLocalizations.of(context)!.marketplaceEndOfList,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurfaceVariant
-                            .withValues(alpha: 0.6),
-                      ),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                  ),
                 ),
               ),
             ),
@@ -366,15 +359,12 @@ class _TypeFilter extends StatelessWidget {
     return SegmentedButton<MarketplaceItemType?>(
       showSelectedIcon: false,
       segments: [
+        ButtonSegment(value: null, label: Text(l10n.marketplaceAll)),
+        ButtonSegment(value: MarketplaceItemType.mcp, label: const Text('MCP')),
         ButtonSegment(
-            value: null,
-            label: Text(l10n.marketplaceAll)),
-        ButtonSegment(
-            value: MarketplaceItemType.mcp,
-            label: const Text('MCP')),
-        ButtonSegment(
-            value: MarketplaceItemType.skill,
-            label: Text(l10n.marketplaceSkill)),
+          value: MarketplaceItemType.skill,
+          label: Text(l10n.marketplaceSkill),
+        ),
       ],
       selected: {selected},
       onSelectionChanged: (s) => onSelect(s.first),
@@ -403,9 +393,12 @@ class _CategoryChips extends StatelessWidget {
     final filtered = selected == null
         ? categories
         : categories
-            .where((c) =>
-                c.itemType == (selected == MarketplaceItemType.mcp ? 'MCP' : 'SKILL'))
-            .toList();
+              .where(
+                (c) =>
+                    c.itemType ==
+                    (selected == MarketplaceItemType.mcp ? 'MCP' : 'SKILL'),
+              )
+              .toList();
 
     if (filtered.isEmpty) return const SizedBox.shrink();
 
@@ -422,8 +415,7 @@ class _CategoryChips extends StatelessWidget {
           return FilterChip(
             label: Text(cat.displayName),
             selected: isSelected,
-            onSelected: (_) =>
-                onSelect(isSelected ? null : cat.id),
+            onSelected: (_) => onSelect(isSelected ? null : cat.id),
             showCheckmark: false,
           );
         },
@@ -454,18 +446,24 @@ class _SortDropdown extends StatelessWidget {
       items: [
         DropdownMenuItem(
           value: MarketplaceSortBy.popular,
-          child: Text(l10n.marketplaceSortPopular,
-              style: Theme.of(context).textTheme.bodySmall),
+          child: Text(
+            l10n.marketplaceSortPopular,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
         DropdownMenuItem(
           value: MarketplaceSortBy.newest,
-          child: Text(l10n.marketplaceSortNewest,
-              style: Theme.of(context).textTheme.bodySmall),
+          child: Text(
+            l10n.marketplaceSortNewest,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
         DropdownMenuItem(
           value: MarketplaceSortBy.rating,
-          child: Text(l10n.marketplaceSortRating,
-              style: Theme.of(context).textTheme.bodySmall),
+          child: Text(
+            l10n.marketplaceSortRating,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
       ],
       onChanged: (v) {
@@ -530,9 +528,11 @@ class _ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off_rounded,
-                size: 48,
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 48,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
             const SizedBox(height: 12),
             Text(
               message,
@@ -541,7 +541,9 @@ class _ErrorView extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             FilledButton.tonal(
-                onPressed: onRetry, child: Text(l10n.retryButton)),
+              onPressed: onRetry,
+              child: Text(l10n.retryButton),
+            ),
           ],
         ),
       ),

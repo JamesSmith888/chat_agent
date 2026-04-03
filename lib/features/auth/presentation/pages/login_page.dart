@@ -30,10 +30,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    ref.read(loginProvider.notifier).login(
-          _usernameController.text.trim(),
-          _passwordController.text,
-        );
+    ref
+        .read(loginProvider.notifier)
+        .login(_usernameController.text.trim(), _passwordController.text);
   }
 
   @override
@@ -61,7 +60,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             behavior: SnackBarBehavior.floating,
             backgroundColor: colorScheme.error,
             margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         );
       }
@@ -116,7 +117,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           controller: _usernameController,
                           decoration: InputDecoration(
                             labelText: l10n.fieldUsername,
-                            prefixIcon: const Icon(Icons.person_outline_rounded),
+                            prefixIcon: const Icon(
+                              Icons.person_outline_rounded,
+                            ),
                           ),
                           textInputAction: TextInputAction.next,
                           autocorrect: false,
@@ -175,7 +178,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         ),
                       ),
                       TextButton(
-                        onPressed: () => context.push(AppConstants.registerPath),
+                        onPressed: () =>
+                            context.push(AppConstants.registerPath),
                         style: TextButton.styleFrom(
                           minimumSize: Size.zero,
                           padding: const EdgeInsets.symmetric(horizontal: 4),

@@ -28,7 +28,10 @@ class FakeChatNotifier extends ChatNotifier {
   ChatState build() => initialState;
 
   @override
-  Future<void> sendMessage(String text, {List<ChatAttachment> attachments = const []}) async {
+  Future<void> sendMessage(
+    String text, {
+    List<ChatAttachment> attachments = const [],
+  }) async {
     sentText = text;
   }
 
@@ -117,14 +120,19 @@ void main() {
   ) async {
     await pumpChatPage(tester);
 
+    // Open the "more actions" popup (copy options)
     await tester.tap(find.byTooltip('消息操作'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('复制纯文本'), findsOneWidget);
     expect(find.text('复制 Markdown'), findsOneWidget);
-    expect(find.text('重新生成'), findsOneWidget);
 
-    await tester.tap(find.text('重新生成'));
+    // Dismiss the popup before tapping the regenerate icon button
+    await tester.tapAt(Offset.zero);
+    await tester.pump();
+
+    // Regenerate is a standalone icon button with its own tooltip
+    await tester.tap(find.byTooltip('重新生成'));
     await tester.pump();
 
     expect(FakeChatNotifier.regeneratedAssistantId, 'user-1_response');

@@ -56,14 +56,16 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
                   selected: _selectedType == null,
                   onSelected: (_) => _applyFilter(null),
                 ),
-                ..._memoryTypes.map((type) => Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: _FilterChip(
-                        label: _typeLabel(type, l10n),
-                        selected: _selectedType == type,
-                        onSelected: (_) => _applyFilter(type),
-                      ),
-                    )),
+                ..._memoryTypes.map(
+                  (type) => Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: _FilterChip(
+                      label: _typeLabel(type, l10n),
+                      selected: _selectedType == type,
+                      onSelected: (_) => _applyFilter(type),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -71,19 +73,21 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
           // ── Content ────────────────────────────────────────────────────
           Expanded(
             child: switch (state) {
-              MemoryLoading() =>
-                const Center(child: CircularProgressIndicator()),
+              MemoryLoading() => const Center(
+                child: CircularProgressIndicator(),
+              ),
               MemoryError(:final message) => _ErrorView(
-                  message: message,
-                  onRetry: () =>
-                      ref.read(memoryProvider.notifier).load(
-                            memoryType: _selectedType,
-                          ),
-                ),
+                message: message,
+                onRetry: () => ref
+                    .read(memoryProvider.notifier)
+                    .load(memoryType: _selectedType),
+              ),
               MemoryLoaded(:final memories) when memories.isEmpty =>
                 _EmptyView(),
-              MemoryLoaded(:final memories) =>
-                _MemoryList(memories: memories, onDelete: _deleteItem),
+              MemoryLoaded(:final memories) => _MemoryList(
+                memories: memories,
+                onDelete: _deleteItem,
+              ),
             },
           ),
         ],
@@ -100,7 +104,9 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
     final success = await ref.read(memoryProvider.notifier).delete(id);
     if (!success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context)!.memoryDeleteError)),
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.memoryDeleteError),
+        ),
       );
     }
   }
@@ -133,9 +139,9 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(success
-                ? l10n.memoryClearAllSuccess
-                : l10n.memoryDeleteError),
+            content: Text(
+              success ? l10n.memoryClearAllSuccess : l10n.memoryDeleteError,
+            ),
           ),
         );
       }
@@ -188,15 +194,22 @@ class _EmptyView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.memory_rounded,
-              size: 56, color: Theme.of(context).colorScheme.outlineVariant),
+          Icon(
+            Icons.memory_rounded,
+            size: 56,
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
           const SizedBox(height: 12),
-          Text(l10n.memoryEmptyTitle,
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            l10n.memoryEmptyTitle,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 4),
-          Text(l10n.memoryEmptySubtitle,
-              style: Theme.of(context).textTheme.bodySmall,
-              textAlign: TextAlign.center),
+          Text(
+            l10n.memoryEmptySubtitle,
+            style: Theme.of(context).textTheme.bodySmall,
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );
@@ -257,10 +270,7 @@ class _MemoryCard extends StatelessWidget {
     final v = memory.value;
     return v['text']?.toString() ??
         v['content']?.toString() ??
-        v.entries
-            .map((e) => '${e.key}: ${e.value}')
-            .take(3)
-            .join(', ');
+        v.entries.map((e) => '${e.key}: ${e.value}').take(3).join(', ');
   }
 
   @override
@@ -281,12 +291,16 @@ class _MemoryCard extends StatelessWidget {
         ),
         subtitle: Text(
           '${memory.memoryType} · ${memory.memKey}',
-          style: theme.textTheme.labelSmall
-              ?.copyWith(color: colorScheme.onSurfaceVariant),
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
         ),
         trailing: IconButton(
-          icon: Icon(Icons.delete_outline_rounded,
-              size: 20, color: colorScheme.error),
+          icon: Icon(
+            Icons.delete_outline_rounded,
+            size: 20,
+            color: colorScheme.error,
+          ),
           onPressed: onDelete,
         ),
       ),

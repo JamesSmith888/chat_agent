@@ -446,6 +446,12 @@ abstract class AppLocalizations {
   /// **'执行中...'**
   String get chatToolCallRunning;
 
+  /// No description provided for @chatToolCallTerminated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已终止'**
+  String get chatToolCallTerminated;
+
   /// No description provided for @settingsTitle.
   ///
   /// In zh, this message translates to:
@@ -553,6 +559,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重试'**
   String get commonRetry;
+
+  /// No description provided for @commonError.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败，请重试'**
+  String get commonError;
 
   /// No description provided for @mcpSettingsTitle.
   ///
@@ -992,6 +1004,114 @@ abstract class AppLocalizations {
   /// **'格式不正确，请确保包含有效的 YAML frontmatter（name 和 description 字段）'**
   String get skillsImportInvalidFormat;
 
+  /// No description provided for @skillsFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'附属文件（Tier 3）'**
+  String get skillsFiles;
+
+  /// No description provided for @skillsFilesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按需加载的参考文档、脚本等，Agent 可通过 read_skill_file 工具读取'**
+  String get skillsFilesHint;
+
+  /// No description provided for @skillsAddFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加文件'**
+  String get skillsAddFile;
+
+  /// No description provided for @skillsEditFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑文件'**
+  String get skillsEditFile;
+
+  /// No description provided for @skillsFileName.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件路径'**
+  String get skillsFileName;
+
+  /// No description provided for @skillsFileNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如：references/api.md 或 scripts/extract.py'**
+  String get skillsFileNameHint;
+
+  /// No description provided for @skillsFileNameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入文件路径'**
+  String get skillsFileNameRequired;
+
+  /// No description provided for @skillsFileNameInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'路径不能包含 .. 或以 / 开头'**
+  String get skillsFileNameInvalid;
+
+  /// No description provided for @skillsFileContent.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件内容'**
+  String get skillsFileContent;
+
+  /// No description provided for @skillsFileContentHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入文件内容（支持任意文本格式）'**
+  String get skillsFileContentHint;
+
+  /// No description provided for @skillsFileContentRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入文件内容'**
+  String get skillsFileContentRequired;
+
+  /// No description provided for @skillsFileDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除该文件？'**
+  String get skillsFileDeleteConfirm;
+
+  /// No description provided for @skillsFileSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件已保存'**
+  String get skillsFileSaved;
+
+  /// No description provided for @skillsOptionalFields.
+  ///
+  /// In zh, this message translates to:
+  /// **'可选字段（遵循 Agent Skills 规范）'**
+  String get skillsOptionalFields;
+
+  /// No description provided for @skillsLicense.
+  ///
+  /// In zh, this message translates to:
+  /// **'许可证'**
+  String get skillsLicense;
+
+  /// No description provided for @skillsLicenseHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如：MIT、Apache-2.0'**
+  String get skillsLicenseHint;
+
+  /// No description provided for @skillsCompatibility.
+  ///
+  /// In zh, this message translates to:
+  /// **'环境要求'**
+  String get skillsCompatibility;
+
+  /// No description provided for @skillsCompatibilityHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如：需要 Python 3.14+、macOS only'**
+  String get skillsCompatibilityHint;
+
   /// No description provided for @skillsScriptNotSupported.
   ///
   /// In zh, this message translates to:
@@ -1225,6 +1345,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'展开更多 {count} 个'**
   String apiconfigShowMore(int count);
+
+  /// No description provided for @apiconfigSearchModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索模型...'**
+  String get apiconfigSearchModel;
+
+  /// No description provided for @apiconfigNoMatchingModels.
+  ///
+  /// In zh, this message translates to:
+  /// **'无匹配模型'**
+  String get apiconfigNoMatchingModels;
 
   /// No description provided for @apiconfigShowLess.
   ///
@@ -1571,8 +1703,14 @@ abstract class AppLocalizations {
   /// No description provided for @interruptCustomOptionHint.
   ///
   /// In zh, this message translates to:
-  /// **'或填写自定义内容'**
+  /// **'请填写自定义内容'**
   String get interruptCustomOptionHint;
+
+  /// No description provided for @interruptOtherOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他（请说明）'**
+  String get interruptOtherOption;
 
   /// No description provided for @interruptConfirmYes.
   ///
@@ -1597,6 +1735,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'启用后，AI 调用此服务器的工具前会先请求用户授权'**
   String get mcpRequiresAuthHint;
+
+  /// No description provided for @mcpHeaders.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义请求头'**
+  String get mcpHeaders;
+
+  /// No description provided for @mcpHeadersHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用于身份认证的 HTTP 头，如 Authorization、X-API-Key 等'**
+  String get mcpHeadersHint;
+
+  /// No description provided for @mcpAddHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加请求头'**
+  String get mcpAddHeader;
+
+  /// No description provided for @mcpEditHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑请求头'**
+  String get mcpEditHeader;
+
+  /// No description provided for @mcpHeaderKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'Header 名称'**
+  String get mcpHeaderKey;
+
+  /// No description provided for @mcpHeaderKeyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如：Authorization、X-API-Key'**
+  String get mcpHeaderKeyHint;
+
+  /// No description provided for @mcpHeaderValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'Header 值'**
+  String get mcpHeaderValue;
+
+  /// No description provided for @mcpHeaderValueHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如：Bearer your-token-here'**
+  String get mcpHeaderValueHint;
+
+  /// No description provided for @mcpHeaderKeyRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 Header 名称'**
+  String get mcpHeaderKeyRequired;
+
+  /// No description provided for @mcpHeaderValueRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 Header 值'**
+  String get mcpHeaderValueRequired;
+
+  /// No description provided for @mcpHeadersCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个自定义请求头'**
+  String mcpHeadersCount(int count);
+
+  /// No description provided for @mcpEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑服务器'**
+  String get mcpEdit;
+
+  /// No description provided for @mcpCommonHeaderBearerToken.
+  ///
+  /// In zh, this message translates to:
+  /// **'Authorization: Bearer Token'**
+  String get mcpCommonHeaderBearerToken;
+
+  /// No description provided for @mcpCommonHeaderApiKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'X-API-Key'**
+  String get mcpCommonHeaderApiKey;
 
   /// No description provided for @memoryTitle.
   ///
@@ -2365,6 +2587,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'语音识别出错，请重试'**
   String get voiceInputError;
+
+  /// No description provided for @androidAgentControlTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Android Agent 控制'**
+  String get androidAgentControlTitle;
+
+  /// No description provided for @androidAgentControlEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'无障碍服务已启用'**
+  String get androidAgentControlEnabled;
+
+  /// No description provided for @androidAgentControlDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'未启用 — 点击前往系统设置开启'**
+  String get androidAgentControlDisabled;
+
+  /// No description provided for @androidAccessibilityHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 需要无障碍服务权限才能操作手机'**
+  String get androidAccessibilityHint;
+
+  /// No description provided for @androidAccessibilityHintAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'去开启'**
+  String get androidAccessibilityHintAction;
+
+  /// No description provided for @pipAgentRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 执行中…'**
+  String get pipAgentRunning;
+
+  /// No description provided for @pipAgentDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'执行完成'**
+  String get pipAgentDone;
+
+  /// No description provided for @overlayPermissionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'悬浮窗权限'**
+  String get overlayPermissionTitle;
+
+  /// No description provided for @overlayPermissionEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 执行时可显示悬浮状态窗口'**
+  String get overlayPermissionEnabled;
+
+  /// No description provided for @overlayPermissionDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'未授权 — 点击前往系统设置开启'**
+  String get overlayPermissionDisabled;
 }
 
 class _AppLocalizationsDelegate

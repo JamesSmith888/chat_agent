@@ -83,9 +83,11 @@ class MarketplaceItemDetail with _$MarketplaceItemDetail {
 class MarketplaceCategory with _$MarketplaceCategory {
   const factory MarketplaceCategory({
     required String id,
+
     /// URL-safe slug, e.g. "search-web".
     required String slug,
     required String displayName,
+
     /// "MCP" or "SKILL"
     @Default('MCP') String itemType,
     String? description,
@@ -117,6 +119,7 @@ class MarketplaceRegistry with _$MarketplaceRegistry {
     String? description,
     required String url,
     String? iconUrl,
+
     /// "MCP", "SKILL", or "BOTH".
     @Default('BOTH') String registryType,
   }) = _MarketplaceRegistry;

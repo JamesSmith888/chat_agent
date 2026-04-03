@@ -20,51 +20,49 @@ class MarketplaceDetailPage extends ConsumerStatefulWidget {
       _MarketplaceDetailPageState();
 }
 
-class _MarketplaceDetailPageState
-    extends ConsumerState<MarketplaceDetailPage> {
+class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
   bool _isWorking = false;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final detailState =
-        ref.watch(marketplaceDetailProvider(widget.summary.id));
+    final detailState = ref.watch(marketplaceDetailProvider(widget.summary.id));
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.summary.displayName),
-      ),
+      appBar: AppBar(title: Text(widget.summary.displayName)),
       body: switch (detailState) {
-        MarketplaceDetailLoading() =>
-          const Center(child: CircularProgressIndicator()),
+        MarketplaceDetailLoading() => const Center(
+          child: CircularProgressIndicator(),
+        ),
         MarketplaceDetailError(:final message) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.cloud_off_rounded, size: 48),
-                  const SizedBox(height: 12),
-                  Text(message),
-                  const SizedBox(height: 16),
-                  FilledButton.tonal(
-                    onPressed: () => ref
-                        .read(marketplaceDetailProvider(widget.summary.id)
-                            .notifier)
-                        .load(),
-                    child: Text(l10n.retryButton),
-                  ),
-                ],
-              ),
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_rounded, size: 48),
+                const SizedBox(height: 12),
+                Text(message),
+                const SizedBox(height: 16),
+                FilledButton.tonal(
+                  onPressed: () => ref
+                      .read(
+                        marketplaceDetailProvider(widget.summary.id).notifier,
+                      )
+                      .load(),
+                  child: Text(l10n.retryButton),
+                ),
+              ],
             ),
           ),
+        ),
         MarketplaceDetailLoaded(:final detail) => _DetailBody(
-            detail: detail,
-            isWorking: _isWorking,
-            onInstall: () => _doInstall(context, detail, l10n),
-            onUninstall: () => _doUninstall(context, detail, l10n),
-            onRate: (r) => _doRate(context, r, l10n),
-          ),
+          detail: detail,
+          isWorking: _isWorking,
+          onInstall: () => _doInstall(context, detail, l10n),
+          onUninstall: () => _doUninstall(context, detail, l10n),
+          onRate: (r) => _doRate(context, r, l10n),
+        ),
       },
     );
   }
@@ -97,19 +95,21 @@ class _MarketplaceDetailPageState
       if (detail.itemType == 'SKILL') {
         ref.invalidate(skillNotifierProvider);
       }
-      messenger.showSnackBar(SnackBar(
-        content: Text(l10n.marketplaceInstallSuccess),
-        action: detail.itemType == 'SKILL'
-            ? SnackBarAction(
-                label: l10n.marketplaceManageSkills,
-                onPressed: () {
-                  if (context.mounted) {
-                    context.push(AppConstants.skillsSettingsPath);
-                  }
-                },
-              )
-            : null,
-      ));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n.marketplaceInstallSuccess),
+          action: detail.itemType == 'SKILL'
+              ? SnackBarAction(
+                  label: l10n.marketplaceManageSkills,
+                  onPressed: () {
+                    if (context.mounted) {
+                      context.push(AppConstants.skillsSettingsPath);
+                    }
+                  },
+                )
+              : null,
+        ),
+      );
     } else {
       messenger.showSnackBar(SnackBar(content: Text(err)));
     }
@@ -135,7 +135,9 @@ class _MarketplaceDetailPageState
       if (current is MarketplaceLoaded) {
         listNotif.uninstall(detail.id);
       }
-      messenger.showSnackBar(SnackBar(content: Text(l10n.marketplaceUninstallSuccess)));
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.marketplaceUninstallSuccess)),
+      );
     } else {
       messenger.showSnackBar(SnackBar(content: Text(err)));
     }
@@ -205,7 +207,8 @@ class _DetailBody extends StatelessWidget {
                               child: Text(
                                 detail.displayName,
                                 style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w700),
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                             _TypeBadgeLarge(isMcp: isMcp, l10n: l10n),
@@ -216,7 +219,8 @@ class _DetailBody extends StatelessWidget {
                           Text(
                             detail.author,
                             style: theme.textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant),
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ],
                         const SizedBox(height: 8),
@@ -257,34 +261,38 @@ class _DetailBody extends StatelessWidget {
             child: detail.isBuiltin
                 ? _BuiltinBadge(l10n: l10n)
                 : detail.installed
-                    ? OutlinedButton.icon(
-                        onPressed: isWorking ? null : onUninstall,
-                        icon: isWorking
-                            ? SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.delete_outline_rounded, size: 18),
-                        label: Text(l10n.marketplaceUninstall),
-                      )
-                    : FilledButton.icon(
-                        onPressed: isWorking ? null : onInstall,
-                        icon: isWorking
-                            ? SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: colorScheme.onPrimary))
-                            : const Icon(Icons.download_rounded, size: 18),
-                        label: Text(l10n.marketplaceInstall),
-                      ),
+                ? OutlinedButton.icon(
+                    onPressed: isWorking ? null : onUninstall,
+                    icon: isWorking
+                        ? SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: Text(l10n.marketplaceUninstall),
+                  )
+                : FilledButton.icon(
+                    onPressed: isWorking ? null : onInstall,
+                    icon: isWorking
+                        ? SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colorScheme.onPrimary,
+                            ),
+                          )
+                        : const Icon(Icons.download_rounded, size: 18),
+                    label: Text(l10n.marketplaceInstall),
+                  ),
           ),
           const SizedBox(height: 16),
           // ── Description ──────────────────────────────────────────────
           if (detail.description.isNotEmpty) ...[
             Text(
               l10n.marketplaceDescription,
-              style: theme.textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 8),
             Card(
@@ -299,16 +307,18 @@ class _DetailBody extends StatelessWidget {
             const SizedBox(height: 16),
           ],
           // ── MCP-specific ──────────────────────────────────────────────
-          if (isMcp && detail.serverUrl != null && detail.serverUrl!.isNotEmpty) ...[
+          if (isMcp &&
+              detail.serverUrl != null &&
+              detail.serverUrl!.isNotEmpty) ...[
             Text(
               l10n.marketplaceServerUrl,
-              style: theme.textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 6),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(8),
@@ -325,13 +335,13 @@ class _DetailBody extends StatelessWidget {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Icon(Icons.lock_rounded,
-                      size: 14, color: colorScheme.error),
+                  Icon(Icons.lock_rounded, size: 14, color: colorScheme.error),
                   const SizedBox(width: 4),
                   Text(
                     l10n.marketplaceRequiresAuth,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: colorScheme.error),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.error,
+                    ),
                   ),
                 ],
               ),
@@ -342,22 +352,26 @@ class _DetailBody extends StatelessWidget {
           if (detail.tags.isNotEmpty) ...[
             Text(
               l10n.marketplaceTags,
-              style: theme.textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 6),
             Wrap(
               spacing: 6,
               runSpacing: 4,
               children: detail.tags
-                  .map((tag) => Chip(
-                        label: Text(tag),
-                        materialTapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 4, vertical: 0),
-                        labelStyle: theme.textTheme.labelSmall,
-                      ))
+                  .map(
+                    (tag) => Chip(
+                      label: Text(tag),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 0,
+                      ),
+                      labelStyle: theme.textTheme.labelSmall,
+                    ),
+                  )
                   .toList(),
             ),
             const SizedBox(height: 16),
@@ -365,8 +379,9 @@ class _DetailBody extends StatelessWidget {
           // ── Rating section ───────────────────────────────────────────
           Text(
             l10n.marketplaceRating,
-            style: theme.textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w600),
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 8),
           if (detail.ratingCount > 0)
@@ -450,17 +465,19 @@ class _TypeBadgeLarge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: isMcp ? colorScheme.primaryContainer : colorScheme.tertiaryContainer,
+        color: isMcp
+            ? colorScheme.primaryContainer
+            : colorScheme.tertiaryContainer,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         isMcp ? 'MCP' : l10n.marketplaceSkill,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: isMcp
-                  ? colorScheme.onPrimaryContainer
-                  : colorScheme.onTertiaryContainer,
-              fontWeight: FontWeight.w700,
-            ),
+          color: isMcp
+              ? colorScheme.onPrimaryContainer
+              : colorScheme.onTertiaryContainer,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
@@ -488,9 +505,9 @@ class _BuiltinBadge extends StatelessWidget {
           Text(
             l10n.marketplaceBuiltin,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: colorScheme.secondary,
-                  fontWeight: FontWeight.w600,
-                ),
+              color: colorScheme.secondary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
@@ -507,18 +524,19 @@ class _Stat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon,
-          size: 14,
-          color: iconColor ?? colorScheme.onSurfaceVariant),
-      const SizedBox(width: 3),
-      Text(
-        label,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-      ),
-    ]);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: iconColor ?? colorScheme.onSurfaceVariant),
+        const SizedBox(width: 3),
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
   }
 }
 
@@ -544,13 +562,11 @@ class _RatingInput extends StatelessWidget {
               ? l10n.marketplaceYourRating
               : l10n.marketplaceRateThis,
           style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant),
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 4),
-        InteractiveRatingStars(
-          initialRating: currentRating,
-          onRate: onRate,
-        ),
+        InteractiveRatingStars(initialRating: currentRating, onRate: onRate),
       ],
     );
   }

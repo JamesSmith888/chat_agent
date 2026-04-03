@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI Assistant</string>
+    <string name="accessibility_service_label">AI Agent 控制</string>
+    <string name="accessibility_service_description">允许 AI Agent 读取屏幕内容，并代为执行点击、滑动与输入操作，以完成您委托的任务。</string>
+</resources>

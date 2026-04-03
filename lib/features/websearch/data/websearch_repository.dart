@@ -6,8 +6,8 @@ import '../../../core/di/dio_client.dart';
 import '../domain/user_search_config.dart';
 
 // Python agent cache-invalidation endpoint (full URL, overrides Dio baseUrl).
-const _invalidateCacheUrl =
-    '${AppConstants.agentBaseUrl}/api/v1/websearch/invalidate-cache';
+final _invalidateCacheUrl =
+    '${AppConstants.effectiveAgentBaseUrl}/api/v1/websearch/invalidate-cache';
 
 class WebSearchRepository {
   WebSearchRepository(this._dio);
@@ -29,8 +29,8 @@ class WebSearchRepository {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/websearch/list',
     );
-    final data = (response.data as Map<String, dynamic>)['data']
-        as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final configs = data['configs'] as List<dynamic>;
     return configs
         .map((c) => UserSearchConfig.fromJson(c as Map<String, dynamic>))
@@ -46,8 +46,8 @@ class WebSearchRepository {
       '${AppConstants.apiPrefix}/websearch/save',
       data: {'provider': provider, 'apiKey': apiKey},
     );
-    final data = (response.data as Map<String, dynamic>)['data']
-        as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     _invalidateAgentCache();
     return UserSearchConfig.fromJson(data);
   }
@@ -58,8 +58,8 @@ class WebSearchRepository {
       '${AppConstants.apiPrefix}/websearch/activate',
       data: {'id': id},
     );
-    final data = (response.data as Map<String, dynamic>)['data']
-        as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     _invalidateAgentCache();
     return UserSearchConfig.fromJson(data);
   }
@@ -83,7 +83,10 @@ class WebSearchRepository {
   void _invalidateAgentCache() {
     _dio
         .post(_invalidateCacheUrl)
-        .catchError((Object _) => Response<dynamic>(requestOptions: RequestOptions(path: '')));
+        .catchError(
+          (Object _) =>
+              Response<dynamic>(requestOptions: RequestOptions(path: '')),
+        );
   }
 }
 

@@ -36,7 +36,8 @@ class ModelListError extends ModelListState {
 }
 
 class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
-  ApiConfigNotifier(this._repo, this._modelListRepo) : super(ApiConfigLoading());
+  ApiConfigNotifier(this._repo, this._modelListRepo)
+    : super(ApiConfigLoading());
 
   final ApiConfigRepository _repo;
   final ModelListRepository _modelListRepo;
@@ -60,30 +61,37 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
     required String provider,
     String? apiKey,
     String? baseUrl,
+    String? configId,
   }) async {
     modelListState = ModelListLoading();
     // notify re-render via a no-op state reassignment
-    if (state is ApiConfigLoaded) state = ApiConfigLoaded((state as ApiConfigLoaded).configs);
+    if (state is ApiConfigLoaded)
+      state = ApiConfigLoaded((state as ApiConfigLoaded).configs);
 
     try {
       final models = await _modelListRepo.listModels(
         provider: provider,
         apiKey: apiKey,
         baseUrl: baseUrl,
+        configId: configId,
       );
       modelListState = ModelListLoaded(models);
     } catch (e) {
       modelListState = ModelListError(e.toString());
     }
     // force rebuild
-    if (state is ApiConfigLoaded) state = ApiConfigLoaded((state as ApiConfigLoaded).configs);
+    if (state is ApiConfigLoaded)
+      state = ApiConfigLoaded((state as ApiConfigLoaded).configs);
     if (state is ApiConfigLoading) state = ApiConfigLoading();
   }
 
   void seedCurrentModel(String model) {
-    modelListState = ModelListLoaded([ModelInfo(id: model, displayName: model)]);
+    modelListState = ModelListLoaded([
+      ModelInfo(id: model, displayName: model),
+    ]);
     // force rebuild
-    if (state is ApiConfigLoaded) state = ApiConfigLoaded((state as ApiConfigLoaded).configs);
+    if (state is ApiConfigLoaded)
+      state = ApiConfigLoaded((state as ApiConfigLoaded).configs);
     if (state is ApiConfigLoading) state = ApiConfigLoading();
   }
 
@@ -181,7 +189,9 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
       await _repo.delete(id);
       final current = state;
       if (current is ApiConfigLoaded) {
-        state = ApiConfigLoaded(current.configs.where((c) => c.id != id).toList());
+        state = ApiConfigLoaded(
+          current.configs.where((c) => c.id != id).toList(),
+        );
       }
       return null;
     } catch (e) {
@@ -209,8 +219,8 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
 
 final apiConfigNotifierProvider =
     StateNotifierProvider<ApiConfigNotifier, ApiConfigState>((ref) {
-  return ApiConfigNotifier(
-    ref.watch(apiConfigRepositoryProvider),
-    ref.watch(modelListRepositoryProvider),
-  );
-});
+      return ApiConfigNotifier(
+        ref.watch(apiConfigRepositoryProvider),
+        ref.watch(modelListRepositoryProvider),
+      );
+    });

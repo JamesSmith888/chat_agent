@@ -25,10 +25,7 @@ class MemoryRepository {
 
   /// Delete a single memory entry by its UUID.
   Future<void> delete(String id) async {
-    await _dio.post(
-      AppConstants.memoryDeletePath,
-      data: {'id': id},
-    );
+    await _dio.post(AppConstants.memoryDeletePath, data: {'id': id});
   }
 
   /// Clear ALL memories for the current user.

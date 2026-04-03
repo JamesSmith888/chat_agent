@@ -28,7 +28,8 @@ class MarketplaceRepository {
         'size': size,
       },
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     return MarketplaceListResult.fromJson(data);
   }
 
@@ -37,7 +38,8 @@ class MarketplaceRepository {
       '${AppConstants.apiPrefix}/marketplace/featured',
       data: {if (itemType != null) 'itemType': itemType},
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final items = data['items'] as List<dynamic>;
     return items
         .map((e) => MarketplaceItemSummary.fromJson(e as Map<String, dynamic>))
@@ -49,7 +51,8 @@ class MarketplaceRepository {
       '${AppConstants.apiPrefix}/marketplace/categories',
       data: {if (itemType != null) 'itemType': itemType},
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final categories = data['categories'] as List<dynamic>;
     return categories
         .map((e) => MarketplaceCategory.fromJson(e as Map<String, dynamic>))
@@ -61,7 +64,8 @@ class MarketplaceRepository {
       '${AppConstants.apiPrefix}/marketplace/detail',
       data: {'id': itemId},
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     return MarketplaceItemDetail.fromJson(data);
   }
 
@@ -90,7 +94,8 @@ class MarketplaceRepository {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/marketplace/registries',
     );
-    final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    final data =
+        (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final registries = data['registries'] as List<dynamic>;
     return registries
         .map((e) => MarketplaceRegistry.fromJson(e as Map<String, dynamic>))
@@ -104,7 +109,9 @@ class MarketplaceRepository {
       final response = await _dio.post(
         '${AppConstants.apiPrefix}/marketplace/my-installs',
       );
-      final data = (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+      final data =
+          (response.data as Map<String, dynamic>)['data']
+              as Map<String, dynamic>;
       final ids = data['itemIds'] as List<dynamic>;
       return ids.map((e) => e.toString()).toSet();
     } catch (_) {

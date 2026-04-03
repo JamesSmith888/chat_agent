@@ -52,13 +52,17 @@ class _McpServerDetailPageState extends ConsumerState<McpServerDetailPage>
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.server.name,
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w600)),
+            Text(
+              widget.server.name,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             Text(
               widget.server.url,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -66,49 +70,46 @@ class _McpServerDetailPageState extends ConsumerState<McpServerDetailPage>
         ),
         bottom: switch (inspectState) {
           McpInspectLoaded(:final detail) => TabBar(
-              controller: _tabController,
-              tabs: [
-                Tab(
-                  text: l10n.mcpDetailToolsCount(detail.tools.length),
-                ),
-                Tab(
-                  text: l10n.mcpDetailResourcesCount(detail.resources.length),
-                ),
-                Tab(
-                  text: l10n.mcpDetailPromptsCount(detail.prompts.length),
-                ),
-              ],
-            ),
+            controller: _tabController,
+            tabs: [
+              Tab(text: l10n.mcpDetailToolsCount(detail.tools.length)),
+              Tab(text: l10n.mcpDetailResourcesCount(detail.resources.length)),
+              Tab(text: l10n.mcpDetailPromptsCount(detail.prompts.length)),
+            ],
+          ),
           _ => null,
         },
       ),
       body: switch (inspectState) {
         McpInspectIdle() || McpInspectLoading() => Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircularProgressIndicator(),
-                const SizedBox(height: 16),
-                Text(l10n.mcpDetailLoading,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: colorScheme.onSurfaceVariant)),
-              ],
-            ),
-          ),
-        McpInspectError(:final message) => _ErrorView(
-            message: message,
-            onRetry: () => ref
-                .read(mcpInspectProvider(widget.server.id).notifier)
-                .inspect(widget.server.id),
-          ),
-        McpInspectLoaded(:final detail) => TabBarView(
-            controller: _tabController,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _ToolsTab(tools: detail.tools),
-              _ResourcesTab(resources: detail.resources),
-              _PromptsTab(prompts: detail.prompts),
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(
+                l10n.mcpDetailLoading,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
+        ),
+        McpInspectError(:final message) => _ErrorView(
+          message: message,
+          onRetry: () => ref
+              .read(mcpInspectProvider(widget.server.id).notifier)
+              .inspect(widget.server.id),
+        ),
+        McpInspectLoaded(:final detail) => TabBarView(
+          controller: _tabController,
+          children: [
+            _ToolsTab(tools: detail.tools),
+            _ResourcesTab(resources: detail.resources),
+            _PromptsTab(prompts: detail.prompts),
+          ],
+        ),
       },
     );
   }
@@ -245,8 +246,9 @@ class _InfoCard extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: theme.textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w600),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
@@ -301,9 +303,7 @@ class _SchemaChip extends StatelessWidget {
     return Wrap(
       spacing: 4,
       runSpacing: 4,
-      children: [
-        _TagChip(label: 'params: $params$overflow'),
-      ],
+      children: [_TagChip(label: 'params: $params$overflow')],
     );
   }
 }
@@ -324,9 +324,9 @@ class _TagChip extends StatelessWidget {
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-              fontFamily: 'monospace',
-            ),
+          color: colorScheme.onSurfaceVariant,
+          fontFamily: 'monospace',
+        ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -345,14 +345,17 @@ class _EmptySectionView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.inbox_rounded, size: 48, color: colorScheme.outlineVariant),
+          Icon(
+            Icons.inbox_rounded,
+            size: 48,
+            color: colorScheme.outlineVariant,
+          ),
           const SizedBox(height: 12),
           Text(
             label,
-            style: Theme.of(context)
-                .textTheme
-                .bodyMedium
-                ?.copyWith(color: colorScheme.onSurfaceVariant),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -376,7 +379,11 @@ class _ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.error_outline_rounded, size: 48, color: colorScheme.error),
+            Icon(
+              Icons.error_outline_rounded,
+              size: 48,
+              color: colorScheme.error,
+            ),
             const SizedBox(height: 12),
             Text(
               l10n.mcpDetailErrorRetry,
@@ -387,17 +394,14 @@ class _ErrorView extends StatelessWidget {
             Text(
               message,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                color: colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: onRetry,
-              child: Text(l10n.commonRetry),
-            ),
+            OutlinedButton(onPressed: onRetry, child: Text(l10n.commonRetry)),
           ],
         ),
       ),

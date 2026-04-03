@@ -31,14 +31,17 @@ class WebSearchSettingsPage extends ConsumerWidget {
         ],
       ),
       body: switch (state) {
-        WebSearchLoading() =>
-          const Center(child: CircularProgressIndicator()),
+        WebSearchLoading() => const Center(child: CircularProgressIndicator()),
         WebSearchError(:final message) => _ErrorView(
-            message: message,
-            onRetry: () => ref.read(webSearchProvider.notifier).load(),
-          ),
+          message: message,
+          onRetry: () => ref.read(webSearchProvider.notifier).load(),
+        ),
         WebSearchLoaded(:final configs) => _buildBody(
-            context, ref, l10n, configs),
+          context,
+          ref,
+          l10n,
+          configs,
+        ),
       },
     );
   }
@@ -65,18 +68,27 @@ class WebSearchSettingsPage extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.info_outline_rounded,
-                        size: 18, color: colorScheme.primary),
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: colorScheme.primary,
+                    ),
                     const SizedBox(width: 8),
-                    Text(l10n.websearchInfoTitle,
-                        style: theme.textTheme.labelLarge
-                            ?.copyWith(color: colorScheme.primary)),
+                    Text(
+                      l10n.websearchInfoTitle,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colorScheme.primary,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Text(l10n.websearchInfoBody,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: colorScheme.onSurfaceVariant)),
+                Text(
+                  l10n.websearchInfoBody,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
           ),
@@ -101,8 +113,11 @@ class WebSearchSettingsPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _openSavePage(BuildContext context, WidgetRef ref,
-      {UserSearchConfig? editing}) async {
+  Future<void> _openSavePage(
+    BuildContext context,
+    WidgetRef ref, {
+    UserSearchConfig? editing,
+  }) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -187,21 +202,24 @@ class _ConfigList extends StatelessWidget {
                 ),
                 subtitle: Text(
                   cfg.maskedApiKey,
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: colorScheme.outline),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.outline,
+                  ),
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (cfg.active)
                       Chip(
-                        label: Text(l10n.websearchActive,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                                color: colorScheme.onPrimaryContainer)),
+                        label: Text(
+                          l10n.websearchActive,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ),
                         backgroundColor: colorScheme.primaryContainer,
                         padding: EdgeInsets.zero,
-                        materialTapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       )
                     else
                       TextButton(
@@ -221,9 +239,10 @@ class _ConfigList extends StatelessWidget {
                           ),
                         PopupMenuItem(
                           value: _Action.delete,
-                          child: Text(l10n.actionDelete,
-                              style:
-                                  TextStyle(color: colorScheme.error)),
+                          child: Text(
+                            l10n.actionDelete,
+                            style: TextStyle(color: colorScheme.error),
+                          ),
                         ),
                       ],
                       onSelected: (action) {
@@ -318,7 +337,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isSaving = true);
-    final success = await ref.read(webSearchProvider.notifier).save(
+    final success = await ref
+        .read(webSearchProvider.notifier)
+        .save(
           provider: _selectedProvider,
           apiKey: _apiKeyController.text.trim(),
         );
@@ -327,7 +348,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
       if (success) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.websearchSaveSuccess)),
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.websearchSaveSuccess),
+          ),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -370,9 +393,12 @@ class _SavePageState extends ConsumerState<_SavePage> {
           children: [
             // Provider selector
             if (!isEditing) ...[
-              Text(l10n.websearchProviderLabel,
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: colorScheme.onSurfaceVariant)),
+              Text(
+                l10n.websearchProviderLabel,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -380,19 +406,23 @@ class _SavePageState extends ConsumerState<_SavePage> {
                   return ChoiceChip(
                     label: Text(_providerLabel(p)),
                     selected: _selectedProvider == p,
-                    onSelected: (_) =>
-                        setState(() => _selectedProvider = p),
+                    onSelected: (_) => setState(() => _selectedProvider = p),
                   );
                 }).toList(),
               ),
               const SizedBox(height: 16),
             ] else ...[
-              Text(l10n.websearchProviderLabel,
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: colorScheme.onSurfaceVariant)),
+              Text(
+                l10n.websearchProviderLabel,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: 4),
-              Text(_providerLabel(_selectedProvider),
-                  style: theme.textTheme.bodyMedium),
+              Text(
+                _providerLabel(_selectedProvider),
+                style: theme.textTheme.bodyMedium,
+              ),
               const SizedBox(height: 16),
             ],
 
@@ -405,11 +435,12 @@ class _SavePageState extends ConsumerState<_SavePage> {
                 hintText: l10n.websearchApiKeyHint,
                 border: const OutlineInputBorder(),
                 suffixIcon: IconButton(
-                  icon: Icon(_obscureKey
-                      ? Icons.visibility_rounded
-                      : Icons.visibility_off_rounded),
-                  onPressed: () =>
-                      setState(() => _obscureKey = !_obscureKey),
+                  icon: Icon(
+                    _obscureKey
+                        ? Icons.visibility_rounded
+                        : Icons.visibility_off_rounded,
+                  ),
+                  onPressed: () => setState(() => _obscureKey = !_obscureKey),
                 ),
               ),
               validator: (v) {
@@ -423,8 +454,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
             const SizedBox(height: 12),
             Text(
               _providerHint(_selectedProvider),
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -467,12 +499,18 @@ class _EmptyView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.search_off_rounded,
-              size: 64, color: colorScheme.outlineVariant),
+          Icon(
+            Icons.search_off_rounded,
+            size: 64,
+            color: colorScheme.outlineVariant,
+          ),
           const SizedBox(height: 16),
-          Text(l10n.websearchEmpty,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: colorScheme.onSurfaceVariant)),
+          Text(
+            l10n.websearchEmpty,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: 16),
           FilledButton.tonal(
             onPressed: onAdd,

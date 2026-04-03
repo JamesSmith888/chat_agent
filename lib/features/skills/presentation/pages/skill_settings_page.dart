@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../skills/domain/skill_file_info.dart';
 import '../../../skills/domain/user_skill.dart';
+import '../../data/skill_repository.dart';
 import '../skill_notifier.dart';
 
 class SkillSettingsPage extends ConsumerStatefulWidget {
@@ -14,8 +16,6 @@ class SkillSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
-  static final _skillNamePattern = RegExp(r'^[a-z][a-z0-9-]*$');
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -32,9 +32,8 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
           IconButton(
             icon: const Icon(Icons.storefront_rounded),
             tooltip: l10n.marketplaceBrowseMarket,
-            onPressed: () => context.push(
-                AppConstants.marketplacePath,
-                extra: 'SKILL'),
+            onPressed: () =>
+                context.push(AppConstants.marketplacePath, extra: 'SKILL'),
           ),
           IconButton(
             icon: const Icon(Icons.upload_file_rounded),
@@ -51,12 +50,13 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
       body: switch (state) {
         SkillLoading() => const Center(child: CircularProgressIndicator()),
         SkillError(:final message) => _ErrorView(
-            message: message,
-            onRetry: () => ref.read(skillNotifierProvider.notifier).load(),
-          ),
-        SkillLoaded(:final skills) => skills.isEmpty
-            ? _EmptyView(onAdd: () => _showCreateDialog(context))
-            : _SkillList(skills: skills),
+          message: message,
+          onRetry: () => ref.read(skillNotifierProvider.notifier).load(),
+        ),
+        SkillLoaded(:final skills) =>
+          skills.isEmpty
+              ? _EmptyView(onAdd: () => _showCreateDialog(context))
+              : _SkillList(skills: skills),
       },
     );
   }
@@ -68,141 +68,64 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
     String initialName = '',
     String initialDescription = '',
     String initialBody = '',
+    String initialLicense = '',
+    String initialCompatibility = '',
   }) async {
     final l10n = AppLocalizations.of(context)!;
     final nameCtrl = TextEditingController(text: initialName);
     final descCtrl = TextEditingController(text: initialDescription);
     final bodyCtrl = TextEditingController(text: initialBody);
+    final licenseCtrl = TextEditingController(text: initialLicense);
+    final compatCtrl = TextEditingController(text: initialCompatibility);
     final formKey = GlobalKey<FormState>();
+    final pendingFiles = <Map<String, String>>[];
 
     try {
-    final confirmed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (ctx) => Scaffold(
-          appBar: AppBar(
-            title: Text(l10n.skillsAddSkill),
-            leading: IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(ctx, false),
-            ),
-          ),
-          body: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Form(
-              key: formKey,
-              child: ListView(
-                children: [
-                  TextFormField(
-                    controller: nameCtrl,
-                    enabled: initialName.isEmpty, // immutable after creation
-                    decoration: InputDecoration(
-                      labelText: l10n.skillsSkillName,
-                      hintText: l10n.skillsSkillNameHint,
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (v) {
-                      if (v == null || v.trim().isEmpty) {
-                        return l10n.skillsSkillNameRequired;
-                      }
-                      if (!_skillNamePattern.hasMatch(v.trim())) {
-                        return l10n.skillsSkillNameInvalid;
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: descCtrl,
-                    maxLength: 1024,
-                    decoration: InputDecoration(
-                      labelText: l10n.skillsSkillDescription,
-                      hintText: l10n.skillsSkillDescriptionHint,
-                      counterText: '',
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? l10n.skillsSkillDescriptionRequired
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.skillsSkillBody,
-                    style: Theme.of(ctx).textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  TextField(
-                    controller: bodyCtrl,
-                    maxLines: 12,
-                    decoration: InputDecoration(
-                      hintText: l10n.skillsSkillBodyHint,
-                      border: const OutlineInputBorder(),
-                    ),
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                  ),
-                  const SizedBox(height: 16),
-                  // Script execution note
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(ctx).colorScheme.surfaceContainerHighest.withAlpha(128),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline_rounded,
-                          size: 16,
-                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            l10n.skillsScriptNotSupported,
-                            style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SafeArea(
-                      child: FilledButton(
-                        onPressed: () {
-                          if (formKey.currentState!.validate()) {
-                            Navigator.pop(ctx, true);
-                          }
-                        },
-                        child: Text(l10n.commonConfirm),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (ctx) => _SkillFormPage(
+            title: l10n.skillsAddSkill,
+            confirmLabel: l10n.commonConfirm,
+            nameCtrl: nameCtrl,
+            descCtrl: descCtrl,
+            bodyCtrl: bodyCtrl,
+            licenseCtrl: licenseCtrl,
+            compatCtrl: compatCtrl,
+            formKey: formKey,
+            nameEnabled: initialName.isEmpty,
+            pendingFiles: pendingFiles,
+            existingFiles: const [],
+            isCreate: true,
           ),
         ),
-      ),
-    );
+      );
 
-    if (confirmed == true && context.mounted) {
-      final error = await ref.read(skillNotifierProvider.notifier).create(
-            name: nameCtrl.text.trim(),
-            description: descCtrl.text.trim(),
-            body: bodyCtrl.text,
-          );
-      if (error != null && context.mounted) {
-        _showSnackBar(context, error, isError: true);
+      if (confirmed == true && context.mounted) {
+        final error = await ref
+            .read(skillNotifierProvider.notifier)
+            .create(
+              name: nameCtrl.text.trim(),
+              description: descCtrl.text.trim(),
+              body: bodyCtrl.text,
+              license: licenseCtrl.text.trim().isEmpty
+                  ? null
+                  : licenseCtrl.text.trim(),
+              compatibility: compatCtrl.text.trim().isEmpty
+                  ? null
+                  : compatCtrl.text.trim(),
+              files: pendingFiles.isEmpty ? null : pendingFiles,
+            );
+        if (error != null && context.mounted) {
+          _showSnackBar(context, error, isError: true);
+        }
       }
-    }
     } finally {
       nameCtrl.dispose();
       descCtrl.dispose();
       bodyCtrl.dispose();
+      licenseCtrl.dispose();
+      compatCtrl.dispose();
     }
   }
 
@@ -213,89 +136,92 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
     final textCtrl = TextEditingController();
 
     try {
-    final confirmed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (ctx) => Scaffold(
-          appBar: AppBar(
-            title: Text(l10n.skillsImportSkillMd),
-            leading: IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(ctx, false),
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (ctx) => Scaffold(
+            appBar: AppBar(
+              title: Text(l10n.skillsImportSkillMd),
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(ctx, false),
+              ),
             ),
-          ),
-          body: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.skillsImportSkillMdHint,
-                  style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+            body: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.skillsImportSkillMdHint,
+                    style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: TextField(
+                      controller: textCtrl,
+                      maxLines: null,
+                      expands: true,
+                      textAlignVertical: TextAlignVertical.top,
+                      decoration: InputDecoration(
+                        hintText:
+                            '---\nname: my-skill\ndescription: ...\nlicense: MIT\n---\n\n# My Skill\n...',
+                        border: const OutlineInputBorder(),
                       ),
-                ),
-                const SizedBox(height: 16),
-                Expanded(
-                  child: TextField(
-                    controller: textCtrl,
-                    maxLines: null,
-                    expands: true,
-                    textAlignVertical: TextAlignVertical.top,
-                    decoration: InputDecoration(
-                      hintText:
-                          '---\nname: my-skill\ndescription: ...\n---\n\n# My Skill\n...',
-                      border: const OutlineInputBorder(),
-                    ),
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                  ),
-                ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  width: double.infinity,
-                  child: SafeArea(
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(l10n.commonConfirm),
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 32),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SafeArea(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(l10n.commonConfirm),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    if (confirmed == true && context.mounted) {
-      final content = textCtrl.text.trim();
-      if (content.isEmpty) return;
+      if (confirmed == true && context.mounted) {
+        final content = textCtrl.text.trim();
+        if (content.isEmpty) return;
 
-      final parsed = _parseSkillMd(content);
-      if (parsed == null) {
-        _showSnackBar(context, l10n.skillsImportInvalidFormat, isError: true);
-        return;
+        final parsed = _parseSkillMd(content);
+        if (parsed == null) {
+          _showSnackBar(context, l10n.skillsImportInvalidFormat, isError: true);
+          return;
+        }
+
+        if (context.mounted) {
+          await _showCreateDialog(
+            context,
+            initialName: parsed.name,
+            initialDescription: parsed.description,
+            initialBody: parsed.body,
+            initialLicense: parsed.license ?? '',
+            initialCompatibility: parsed.compatibility ?? '',
+          );
+        }
       }
-
-      if (context.mounted) {
-        // Pre-populate create dialog with parsed values so user can review
-        await _showCreateDialog(
-          context,
-          initialName: parsed.$1,
-          initialDescription: parsed.$2,
-          initialBody: parsed.$3,
-        );
-      }
-    }
     } finally {
       textCtrl.dispose();
     }
   }
 
-  // ── SKILL.md parser (per the spec: YAML frontmatter + Markdown body) ──────
+  // ── SKILL.md parser (per spec: YAML frontmatter + Markdown body) ──────────
 
-  /// Returns (name, description, body) or null if parsing fails.
-  (String, String, String)? _parseSkillMd(String content) {
+  _ParsedSkill? _parseSkillMd(String content) {
     final pattern = RegExp(r'^---\s*\n(.*?)\n---\s*\n?(.*)', dotAll: true);
     final match = pattern.firstMatch(content);
     if (match == null) return null;
@@ -305,38 +231,667 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
 
     String name = '';
     String description = '';
+    String? license;
+    String? compatibility;
+
     for (final line in frontmatter.split('\n')) {
-      final kv = RegExp(r'^(\w[\w-]*):\s*(.+)$').firstMatch(line.trim());
+      final kv = RegExp(r'^([\w-]+):\s*(.+)$').firstMatch(line.trim());
       if (kv == null) continue;
       final key = kv.group(1)!;
       final raw = kv.group(2)!.trim();
-      final value = (raw.length >= 2 &&
+      final value =
+          (raw.length >= 2 &&
               ((raw.startsWith('"') && raw.endsWith('"')) ||
                   (raw.startsWith("'") && raw.endsWith("'"))))
           ? raw.substring(1, raw.length - 1)
           : raw;
-      if (key == 'name') name = value;
-      if (key == 'description') description = value;
+      switch (key) {
+        case 'name':
+          name = value;
+        case 'description':
+          description = value;
+        case 'license':
+          license = value;
+        case 'compatibility':
+          compatibility = value;
+      }
     }
 
     if (name.isEmpty || description.isEmpty) return null;
-    return (name, description, body);
+    return _ParsedSkill(
+      name: name,
+      description: description,
+      body: body,
+      license: license,
+      compatibility: compatibility,
+    );
   }
 
-  void _showSnackBar(BuildContext context, String message,
-      {bool isError = false}) {
+  void _showSnackBar(
+    BuildContext context,
+    String message, {
+    bool isError = false,
+  }) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor:
-            isError ? Theme.of(context).colorScheme.error : null,
+        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
       ),
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Sub-widgets
+// Shared SkillForm page (create and edit)
+// ---------------------------------------------------------------------------
+
+class _SkillFormPage extends StatefulWidget {
+  const _SkillFormPage({
+    required this.title,
+    required this.confirmLabel,
+    required this.nameCtrl,
+    required this.descCtrl,
+    required this.bodyCtrl,
+    required this.licenseCtrl,
+    required this.compatCtrl,
+    required this.formKey,
+    required this.nameEnabled,
+    required this.pendingFiles,
+    required this.existingFiles,
+    required this.isCreate,
+    this.skillId,
+    this.skillName,
+  });
+
+  final String title;
+  final String confirmLabel;
+  final TextEditingController nameCtrl;
+  final TextEditingController descCtrl;
+  final TextEditingController bodyCtrl;
+  final TextEditingController licenseCtrl;
+  final TextEditingController compatCtrl;
+  final GlobalKey<FormState> formKey;
+  final bool nameEnabled;
+  final List<Map<String, String>> pendingFiles;
+  final List<SkillFileInfo> existingFiles;
+  final bool isCreate;
+  final String? skillId;
+  final String? skillName;
+
+  @override
+  State<_SkillFormPage> createState() => _SkillFormPageState();
+}
+
+class _SkillFormPageState extends State<_SkillFormPage> {
+  static final _skillNamePattern = RegExp(r'^[a-z][a-z0-9-]*$');
+  bool _showOptional = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.pop(context, false),
+        ),
+      ),
+      body: Form(
+        key: widget.formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(24.0),
+          children: [
+            // ── Name ──
+            TextFormField(
+              controller: widget.nameCtrl,
+              enabled: widget.nameEnabled,
+              decoration: InputDecoration(
+                labelText: l10n.skillsSkillName,
+                hintText: l10n.skillsSkillNameHint,
+                border: const OutlineInputBorder(),
+              ),
+              validator: (v) {
+                if (!widget.nameEnabled) return null;
+                if (v == null || v.trim().isEmpty) {
+                  return l10n.skillsSkillNameRequired;
+                }
+                if (!_skillNamePattern.hasMatch(v.trim())) {
+                  return l10n.skillsSkillNameInvalid;
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // ── Description ──
+            TextFormField(
+              controller: widget.descCtrl,
+              maxLength: 1024,
+              decoration: InputDecoration(
+                labelText: l10n.skillsSkillDescription,
+                hintText: l10n.skillsSkillDescriptionHint,
+                counterText: '',
+                border: const OutlineInputBorder(),
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? l10n.skillsSkillDescriptionRequired
+                  : null,
+            ),
+            const SizedBox(height: 16),
+
+            // ── Body ──
+            Text(
+              l10n.skillsSkillBody,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+            const SizedBox(height: 4),
+            TextField(
+              controller: widget.bodyCtrl,
+              maxLines: 12,
+              decoration: InputDecoration(
+                hintText: l10n.skillsSkillBodyHint,
+                border: const OutlineInputBorder(),
+              ),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+            const SizedBox(height: 24),
+
+            // ── Bundled files section ──
+            _FilesSection(
+              pendingFiles: widget.pendingFiles,
+              existingFiles: widget.existingFiles,
+              skillId: widget.skillId,
+              isCreate: widget.isCreate,
+              onChanged: () => setState(() {}),
+            ),
+            const SizedBox(height: 24),
+
+            // ── Optional frontmatter (collapsible) ──
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => setState(() => _showOptional = !_showOptional),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      _showOptional
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      color: colorScheme.primary,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      l10n.skillsOptionalFields,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (_showOptional) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: widget.licenseCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.skillsLicense,
+                  hintText: l10n.skillsLicenseHint,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: widget.compatCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.skillsCompatibility,
+                  hintText: l10n.skillsCompatibilityHint,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+            const SizedBox(height: 32),
+
+            SizedBox(
+              width: double.infinity,
+              child: SafeArea(
+                child: FilledButton(
+                  onPressed: () {
+                    if (widget.formKey.currentState!.validate()) {
+                      Navigator.pop(context, true);
+                    }
+                  },
+                  child: Text(widget.confirmLabel),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Files section
+// ---------------------------------------------------------------------------
+
+class _FilesSection extends StatefulWidget {
+  const _FilesSection({
+    required this.pendingFiles,
+    required this.existingFiles,
+    required this.isCreate,
+    required this.onChanged,
+    this.skillId,
+  });
+
+  final List<Map<String, String>> pendingFiles;
+  final List<SkillFileInfo> existingFiles;
+  final bool isCreate;
+  final VoidCallback onChanged;
+  final String? skillId;
+
+  @override
+  State<_FilesSection> createState() => _FilesSectionState();
+}
+
+class _FilesSectionState extends State<_FilesSection> {
+  final _filesToDelete = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+
+    final visibleExisting = widget.existingFiles
+        .where((f) => !_filesToDelete.contains(f.filename))
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.skillsFiles, style: theme.textTheme.labelMedium),
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.skillsFilesHint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed: () => _addFile(context),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(l10n.skillsAddFile),
+            ),
+          ],
+        ),
+        if (visibleExisting.isNotEmpty || widget.pendingFiles.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ...visibleExisting.map(
+            (f) => _ExistingFileRow(
+              file: f,
+              skillId: widget.skillId,
+              onDelete: () => setState(() {
+                _filesToDelete.add(f.filename);
+                widget.onChanged();
+              }),
+            ),
+          ),
+          ...widget.pendingFiles.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final file = entry.value;
+            return _PendingFileRow(
+              filename: file['filename']!,
+              onEdit: () => _editPendingFile(context, idx),
+              onDelete: () => setState(() {
+                widget.pendingFiles.removeAt(idx);
+                widget.onChanged();
+              }),
+            );
+          }),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _addFile(BuildContext context) async {
+    final result = await _showFileEditorDialog(context);
+    if (result != null && context.mounted) {
+      setState(() {
+        widget.pendingFiles.add(result);
+        widget.onChanged();
+      });
+    }
+  }
+
+  Future<void> _editPendingFile(BuildContext context, int idx) async {
+    final existing = widget.pendingFiles[idx];
+    final result = await _showFileEditorDialog(
+      context,
+      initialFilename: existing['filename'],
+      initialContent: existing['content'],
+      filenameEditable: false,
+    );
+    if (result != null && context.mounted) {
+      setState(() {
+        widget.pendingFiles[idx] = result;
+        widget.onChanged();
+      });
+    }
+  }
+
+  Future<Map<String, String>?> _showFileEditorDialog(
+    BuildContext context, {
+    String? initialFilename,
+    String? initialContent,
+    bool filenameEditable = true,
+  }) async {
+    final l10n = AppLocalizations.of(context)!;
+    final filenameCtrl = TextEditingController(text: initialFilename ?? '');
+    final contentCtrl = TextEditingController(text: initialContent ?? '');
+    final formKey = GlobalKey<FormState>();
+
+    try {
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (ctx) => Scaffold(
+            appBar: AppBar(
+              title: Text(
+                filenameEditable ? l10n.skillsAddFile : l10n.skillsEditFile,
+              ),
+              leading: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(ctx, false),
+              ),
+            ),
+            body: Form(
+              key: formKey,
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextFormField(
+                      controller: filenameCtrl,
+                      enabled: filenameEditable,
+                      decoration: InputDecoration(
+                        labelText: l10n.skillsFileName,
+                        hintText: l10n.skillsFileNameHint,
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) {
+                          return l10n.skillsFileNameRequired;
+                        }
+                        final t = v.trim();
+                        if (t.startsWith('/') || t.contains('..')) {
+                          return l10n.skillsFileNameInvalid;
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      l10n.skillsFileContent,
+                      style: Theme.of(ctx).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Expanded(
+                      child: TextFormField(
+                        controller: contentCtrl,
+                        maxLines: null,
+                        expands: true,
+                        textAlignVertical: TextAlignVertical.top,
+                        decoration: InputDecoration(
+                          hintText: l10n.skillsFileContentHint,
+                          border: const OutlineInputBorder(),
+                          alignLabelWithHint: true,
+                        ),
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                        ),
+                        validator: (v) => (v == null || v.isEmpty)
+                            ? l10n.skillsFileContentRequired
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SafeArea(
+                        child: FilledButton(
+                          onPressed: () {
+                            if (formKey.currentState!.validate()) {
+                              Navigator.pop(ctx, true);
+                            }
+                          },
+                          child: Text(l10n.skillsFileSaved),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      if (confirmed == true) {
+        return {
+          'filename': filenameCtrl.text.trim(),
+          'content': contentCtrl.text,
+        };
+      }
+      return null;
+    } finally {
+      filenameCtrl.dispose();
+      contentCtrl.dispose();
+    }
+  }
+}
+
+class _PendingFileRow extends StatelessWidget {
+  const _PendingFileRow({
+    required this.filename,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final String filename;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        Icons.insert_drive_file_outlined,
+        size: 20,
+        color: colorScheme.primary,
+      ),
+      title: Text(
+        filename,
+        style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+      ),
+      subtitle: Text(
+        '(pending)',
+        style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            onPressed: onEdit,
+          ),
+          IconButton(
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              size: 18,
+              color: colorScheme.error,
+            ),
+            onPressed: onDelete,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExistingFileRow extends ConsumerWidget {
+  const _ExistingFileRow({
+    required this.file,
+    required this.onDelete,
+    this.skillId,
+  });
+
+  final SkillFileInfo file;
+  final VoidCallback onDelete;
+  final String? skillId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        Icons.insert_drive_file_outlined,
+        size: 20,
+        color: colorScheme.secondary,
+      ),
+      title: Text(
+        file.filename,
+        style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (skillId != null)
+            IconButton(
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              tooltip: l10n.skillsEditFile,
+              onPressed: () => _viewFile(context, ref, skillId!),
+            ),
+          IconButton(
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              size: 18,
+              color: colorScheme.error,
+            ),
+            tooltip: l10n.skillsFileDeleteConfirm,
+            onPressed: onDelete,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _viewFile(
+    BuildContext context,
+    WidgetRef ref,
+    String skillId,
+  ) async {
+    final repo = ref.read(skillRepositoryProvider);
+    String content;
+    try {
+      content = await repo.getFileContent(
+        skillId: skillId,
+        filename: file.filename,
+      );
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.commonError),
+            backgroundColor: Theme.of(context).colorScheme.error,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (!context.mounted) return;
+    final contentCtrl = TextEditingController(text: content);
+
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (ctx) => Scaffold(
+          appBar: AppBar(
+            title: Text(
+              file.filename,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 14),
+            ),
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(ctx),
+            ),
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: contentCtrl,
+              readOnly: true,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              decoration: const InputDecoration(border: OutlineInputBorder()),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ),
+        ),
+      ),
+    );
+    contentCtrl.dispose();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Value objects
+// ---------------------------------------------------------------------------
+
+class _ParsedSkill {
+  const _ParsedSkill({
+    required this.name,
+    required this.description,
+    required this.body,
+    this.license,
+    this.compatibility,
+  });
+  final String name;
+  final String description;
+  final String body;
+  final String? license;
+  final String? compatibility;
+}
+
+// ---------------------------------------------------------------------------
+// List & card widgets
 // ---------------------------------------------------------------------------
 
 class _SkillList extends ConsumerWidget {
@@ -367,7 +922,7 @@ class _SkillCard extends ConsumerWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => _showEditDialog(context, ref),
+        onTap: () => _showEditPage(context, ref),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
           child: Row(
@@ -394,14 +949,54 @@ class _SkillCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      skill.name,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: skill.enabled
-                            ? colorScheme.onSurface
-                            : colorScheme.onSurfaceVariant,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            skill.name,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: skill.enabled
+                                  ? colorScheme.onSurface
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        if (skill.files.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message: l10n.skillsFiles,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.secondaryContainer,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.attach_file_rounded,
+                                    size: 10,
+                                    color: colorScheme.onSecondaryContainer,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    '${skill.files.length}',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colorScheme.onSecondaryContainer,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -418,12 +1013,16 @@ class _SkillCard extends ConsumerWidget {
               Switch(
                 value: skill.enabled,
                 onChanged: (value) {
-                  ref.read(skillNotifierProvider.notifier).toggle(skill.id, value);
+                  ref
+                      .read(skillNotifierProvider.notifier)
+                      .toggle(skill.id, value);
                 },
               ),
               IconButton(
-                icon: Icon(Icons.delete_outline_rounded,
-                    color: colorScheme.error),
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: colorScheme.error,
+                ),
                 tooltip: l10n.skillsDeleteSkill,
                 onPressed: () => _confirmDelete(context, ref, l10n),
               ),
@@ -434,143 +1033,69 @@ class _SkillCard extends ConsumerWidget {
     );
   }
 
-  Future<void> _showEditDialog(BuildContext context, WidgetRef ref) async {
+  Future<void> _showEditPage(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context)!;
     final descCtrl = TextEditingController(text: skill.description);
     final bodyCtrl = TextEditingController(text: skill.body);
+    final licenseCtrl = TextEditingController(text: skill.license ?? '');
+    final compatCtrl = TextEditingController(text: skill.compatibility ?? '');
+    final nameCtrl = TextEditingController(text: skill.name);
     final formKey = GlobalKey<FormState>();
+    final pendingFiles = <Map<String, String>>[];
 
     try {
-    final confirmed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (ctx) => Scaffold(
-          appBar: AppBar(
-            title: Text(l10n.skillsEditSkill),
-            leading: IconButton(
-              icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(ctx, false),
-            ),
-          ),
-          body: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Form(
-              key: formKey,
-              child: ListView(
-                children: [
-                  // Name is read-only after creation
-                  InputDecorator(
-                    decoration: InputDecoration(
-                      labelText: l10n.skillsSkillName,
-                      enabled: false,
-                      border: const OutlineInputBorder(),
-                    ),
-                    child: Text(
-                      skill.name,
-                      style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                          ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: descCtrl,
-                    maxLength: 1024,
-                    decoration: InputDecoration(
-                      labelText: l10n.skillsSkillDescription,
-                      counterText: '',
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? l10n.skillsSkillDescriptionRequired
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.skillsSkillBody,
-                    style: Theme.of(ctx).textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  TextField(
-                    controller: bodyCtrl,
-                    maxLines: 12,
-                    decoration: InputDecoration(
-                      hintText: l10n.skillsSkillBodyHint,
-                      border: const OutlineInputBorder(),
-                    ),
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(ctx)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withAlpha(128),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline_rounded,
-                          size: 16,
-                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            l10n.skillsScriptNotSupported,
-                            style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                                  color: Theme.of(ctx)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SafeArea(
-                      child: FilledButton(
-                        onPressed: () {
-                          if (formKey.currentState!.validate()) {
-                            Navigator.pop(ctx, true);
-                          }
-                        },
-                        child: Text(l10n.skillsSave),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (ctx) => _SkillFormPage(
+            title: l10n.skillsEditSkill,
+            confirmLabel: l10n.skillsSave,
+            nameCtrl: nameCtrl,
+            descCtrl: descCtrl,
+            bodyCtrl: bodyCtrl,
+            licenseCtrl: licenseCtrl,
+            compatCtrl: compatCtrl,
+            formKey: formKey,
+            nameEnabled: false,
+            pendingFiles: pendingFiles,
+            existingFiles: skill.files,
+            isCreate: false,
+            skillId: skill.id,
+            skillName: skill.name,
           ),
         ),
-      ),
-    );
+      );
 
-    if (confirmed == true && context.mounted) {
-      final error = await ref.read(skillNotifierProvider.notifier).update(
-            id: skill.id,
-            description: descCtrl.text.trim(),
-            body: bodyCtrl.text,
+      if (confirmed == true && context.mounted) {
+        final error = await ref
+            .read(skillNotifierProvider.notifier)
+            .update(
+              id: skill.id,
+              description: descCtrl.text.trim(),
+              body: bodyCtrl.text,
+              license: licenseCtrl.text.trim().isEmpty
+                  ? null
+                  : licenseCtrl.text.trim(),
+              compatibility: compatCtrl.text.trim().isEmpty
+                  ? null
+                  : compatCtrl.text.trim(),
+              files: pendingFiles.isEmpty ? null : pendingFiles,
+            );
+        if (error != null && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(error),
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
           );
-      if (error != null && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(error),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        }
       }
-    }
     } finally {
+      nameCtrl.dispose();
       descCtrl.dispose();
       bodyCtrl.dispose();
+      licenseCtrl.dispose();
+      compatCtrl.dispose();
     }
   }
 
@@ -621,8 +1146,11 @@ class _EmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.psychology_outlined,
-                size: 64, color: colorScheme.outlineVariant),
+            Icon(
+              Icons.psychology_outlined,
+              size: 64,
+              color: colorScheme.outlineVariant,
+            ),
             const SizedBox(height: 16),
             Text(
               l10n.skillsEmptyTitle,
@@ -632,8 +1160,9 @@ class _EmptyView extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               l10n.skillsEmptySubtitle,
-              style: theme.textTheme.bodySmall
-                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -663,8 +1192,7 @@ class _ErrorView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.error_outline_rounded,
-              size: 48, color: colorScheme.error),
+          Icon(Icons.error_outline_rounded, size: 48, color: colorScheme.error),
           const SizedBox(height: 12),
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 16),

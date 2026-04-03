@@ -43,12 +43,22 @@ class SkillNotifier extends StateNotifier<SkillState> {
     required String name,
     required String description,
     required String body,
+    String? license,
+    String? compatibility,
+    Map<String, String>? metadata,
+    String? allowedTools,
+    List<Map<String, String>>? files,
   }) async {
     try {
       final created = await _repo.create(
         name: name,
         description: description,
         body: body,
+        license: license,
+        compatibility: compatibility,
+        metadata: metadata,
+        allowedTools: allowedTools,
+        files: files,
       );
       final current = state;
       if (current is SkillLoaded) {
@@ -64,12 +74,22 @@ class SkillNotifier extends StateNotifier<SkillState> {
     required String id,
     required String description,
     required String body,
+    String? license,
+    String? compatibility,
+    Map<String, String>? metadata,
+    String? allowedTools,
+    List<Map<String, String>>? files,
   }) async {
     try {
       final updated = await _repo.update(
         id: id,
         description: description,
         body: body,
+        license: license,
+        compatibility: compatibility,
+        metadata: metadata,
+        allowedTools: allowedTools,
+        files: files,
       );
       final current = state;
       if (current is SkillLoaded) {
@@ -114,7 +134,7 @@ class SkillNotifier extends StateNotifier<SkillState> {
 
 final skillNotifierProvider =
     StateNotifierProvider.autoDispose<SkillNotifier, SkillState>((ref) {
-  final notifier = SkillNotifier(ref.read(skillRepositoryProvider));
-  notifier.load();
-  return notifier;
-});
+      final notifier = SkillNotifier(ref.read(skillRepositoryProvider));
+      notifier.load();
+      return notifier;
+    });

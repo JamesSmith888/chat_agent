@@ -35,18 +35,15 @@ class NotificationInboxPage extends ConsumerWidget {
       body: switch (state) {
         InboxLoading() => const Center(child: CircularProgressIndicator()),
         InboxError(:final message) => Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(message),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: notifier.load,
-                  child: Text(l10n.retry),
-                ),
-              ],
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(message),
+              const SizedBox(height: 12),
+              TextButton(onPressed: notifier.load, child: Text(l10n.retry)),
+            ],
           ),
+        ),
         InboxLoaded(:final result, :final isLoadingMore) =>
           result.items.isEmpty
               ? _EmptyInbox(l10n: l10n)
@@ -63,15 +60,13 @@ class NotificationInboxPage extends ConsumerWidget {
                     },
                     child: ListView.separated(
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount:
-                          result.items.length + (isLoadingMore ? 1 : 0),
+                      itemCount: result.items.length + (isLoadingMore ? 1 : 0),
                       separatorBuilder: (_, __) => const Divider(height: 1),
                       itemBuilder: (context, index) {
                         if (index == result.items.length) {
                           return const Padding(
                             padding: EdgeInsets.all(16),
-                            child:
-                                Center(child: CircularProgressIndicator()),
+                            child: Center(child: CircularProgressIndicator()),
                           );
                         }
                         return _InboxItemTile(
@@ -117,8 +112,11 @@ class _EmptyInbox extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.inbox_outlined,
-              size: 64, color: Theme.of(context).colorScheme.outline),
+          Icon(
+            Icons.inbox_outlined,
+            size: 64,
+            color: Theme.of(context).colorScheme.outline,
+          ),
           const SizedBox(height: 16),
           Text(l10n.inboxEmpty, style: Theme.of(context).textTheme.bodyLarge),
         ],
@@ -139,16 +137,17 @@ class _InboxItemTile extends StatelessWidget {
       onTap: onTap,
       leading: item.isRead
           ? const Icon(Icons.mail_outline)
-          : Icon(Icons.mark_email_unread_outlined,
-              color: theme.colorScheme.primary),
+          : Icon(
+              Icons.mark_email_unread_outlined,
+              color: theme.colorScheme.primary,
+            ),
       title: Text(
         item.title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: item.isRead
             ? null
-            : theme.textTheme.bodyLarge
-                ?.copyWith(fontWeight: FontWeight.bold),
+            : theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
       ),
       subtitle: Text(
         item.summary ?? item.content,
@@ -227,15 +226,21 @@ class _InboxDetailSheetState extends ConsumerState<_InboxDetailSheet> {
     final item = _fullItem ?? widget.item;
     // Capture the router reference before pop() unmounts this widget's context.
     final router = GoRouter.of(context);
-    ref.read(chatProvider.notifier).openNotificationInChat(
-      id: item.id,
-      title: item.title,
-      content: item.content.isNotEmpty ? item.content : (item.summary ?? ''),
-      citations: item.citations
-          .map((c) => {'title': c.title, 'url': c.url, 'snippet': c.snippet})
-          .toList(),
-      subscriptionName: item.subscriptionName,
-    );
+    ref
+        .read(chatProvider.notifier)
+        .openNotificationInChat(
+          id: item.id,
+          title: item.title,
+          content: item.content.isNotEmpty
+              ? item.content
+              : (item.summary ?? ''),
+          citations: item.citations
+              .map(
+                (c) => {'title': c.title, 'url': c.url, 'snippet': c.snippet},
+              )
+              .toList(),
+          subscriptionName: item.subscriptionName,
+        );
     Navigator.of(context).pop();
     router.go(AppConstants.homePath);
   }
@@ -274,8 +279,9 @@ class _InboxDetailSheetState extends ConsumerState<_InboxDetailSheet> {
                   const SizedBox(height: 4),
                   Text(
                     _formatFullDate(displayItem.createdAt),
-                    style: theme.textTheme.labelSmall
-                        ?.copyWith(color: theme.colorScheme.outline),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.outline,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   // ── Content area ─────────────────────────────────────────
@@ -298,8 +304,9 @@ class _InboxDetailSheetState extends ConsumerState<_InboxDetailSheet> {
                           ? displayItem.content
                           : (displayItem.summary ?? ''),
                       selectable: true,
-                      styleSheet: MarkdownStyleSheet.fromTheme(theme)
-                          .copyWith(p: theme.textTheme.bodyMedium),
+                      styleSheet: MarkdownStyleSheet.fromTheme(
+                        theme,
+                      ).copyWith(p: theme.textTheme.bodyMedium),
                       onTapLink: (text, href, title) async {
                         if (href == null) return;
                         final uri = Uri.tryParse(href);
@@ -316,8 +323,9 @@ class _InboxDetailSheetState extends ConsumerState<_InboxDetailSheet> {
                     const SizedBox(height: 20),
                     Text(
                       l10n.sources,
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(color: theme.colorScheme.outline),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: theme.colorScheme.outline,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     ...displayItem.citations.map(
@@ -329,8 +337,9 @@ class _InboxDetailSheetState extends ConsumerState<_InboxDetailSheet> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed:
-                          _isLoading ? null : () => _continueInChat(context),
+                      onPressed: _isLoading
+                          ? null
+                          : () => _continueInChat(context),
                       icon: const Icon(Icons.chat_outlined),
                       label: Text(l10n.continueInChat),
                     ),
@@ -362,7 +371,8 @@ class _CitationTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       onTap: () async {
         final uri = Uri.tryParse(citation.url);
-        if (uri != null) await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+        if (uri != null)
+          await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
