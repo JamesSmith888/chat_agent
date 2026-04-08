@@ -7,7 +7,9 @@
 | 事件类型 | 结构 | 说明 |
 |---|---|---|
 | `text` | `{"type":"text","content":"<delta>"}` | LLM 文本增量 |
-| `tool_call` | `{"type":"tool_call","tool_name":"...","tool_call_id":"...","args":"..."}` | 工具调用请求 |
+| `tool_call_start` | `{"type":"tool_call_start","tool_name":"...","tool_call_id":"..."}` | 模型开始生成工具参数（UI 创建工具卡+旋转指示器） |
+| `tool_call_delta` | `{"type":"tool_call_delta","tool_call_id":"...","args_delta":"..."}` | 工具参数增量文本（展开卡片可实时查看） |
+| `tool_call` | `{"type":"tool_call","tool_name":"...","tool_call_id":"...","args":"..."}` | 工具调用完整参数（执行前） |
 | `tool_result` | `{"type":"tool_result","tool_call_id":"...","result":"..."}` | 工具返回结果 |
 | `citations` | `{"type":"citations","tool_call_id":"...","sources":[{"title":"...","url":"...","snippet":"..."}]}` | web_search 结果引用；Flutter 在消息底部渲染可折叠"参考来源"面板 |
 | `usage` | `{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23,"context_window":128000}` | token 用量；`context_window` 为 null 时表示未知 |

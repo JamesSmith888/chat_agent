@@ -15,6 +15,7 @@ class UserApiConfig with _$UserApiConfig {
     required bool active,
     required bool needsUpdate,
     @Default(true) bool supportsVision,
+    @Default(false) bool enableThinking,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) = _UserApiConfig;

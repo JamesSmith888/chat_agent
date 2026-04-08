@@ -1364,6 +1364,18 @@ abstract class AppLocalizations {
   /// **'收起'**
   String get apiconfigShowLess;
 
+  /// No description provided for @apiconfigEnableThinking.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用深度思考 (Thinking)'**
+  String get apiconfigEnableThinking;
+
+  /// No description provided for @apiconfigEnableThinkingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'适用于支持推理的模型（如 Qwen3、DeepSeek-R1），思考更深入但响应更慢'**
+  String get apiconfigEnableThinkingHint;
+
   /// No description provided for @apiconfigEmptyTitle.
   ///
   /// In zh, this message translates to:
@@ -2647,6 +2659,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'未授权 — 点击前往系统设置开启'**
   String get overlayPermissionDisabled;
+
+  /// No description provided for @thinkingLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'思考过程'**
+  String get thinkingLabel;
+
+  /// No description provided for @thinkingCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get thinkingCollapse;
+
+  /// No description provided for @thinkingExpand.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get thinkingExpand;
 }
 
 class _AppLocalizationsDelegate

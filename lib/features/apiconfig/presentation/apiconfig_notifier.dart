@@ -109,6 +109,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
     String? baseUrl,
     String? label,
     bool supportsVision = true,
+    bool enableThinking = false,
   }) async {
     try {
       await _repo.create(
@@ -118,6 +119,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
         baseUrl: baseUrl,
         label: label,
         supportsVision: supportsVision,
+        enableThinking: enableThinking,
       );
       final configs = await _repo.list();
       state = ApiConfigLoaded(configs);
@@ -137,6 +139,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
     String? baseUrl,
     String? label,
     bool? supportsVision,
+    bool? enableThinking,
   }) async {
     try {
       final updated = await _repo.update(
@@ -146,6 +149,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
         baseUrl: baseUrl,
         label: label,
         supportsVision: supportsVision,
+        enableThinking: enableThinking,
       );
       final current = state;
       if (current is ApiConfigLoaded) {

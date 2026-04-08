@@ -322,6 +322,8 @@
   "apiconfigSearchModel": "搜索模型...",
   "apiconfigNoMatchingModels": "无匹配模型",
   "apiconfigShowLess": "收起",
+  "apiconfigEnableThinking": "启用深度思考 (Thinking)",
+  "apiconfigEnableThinkingHint": "适用于支持推理的模型（如 Qwen3、DeepSeek-R1），思考更深入但响应更慢",
   "apiconfigEmptyTitle": "尚未添加 API Key 配置",
   "apiconfigEmptySubtitle": "添加你自己的 API Key，使用指定供应商和模型与 AI 对话",
   "mcpHelpTitle": "什么是 MCP？",
@@ -596,5 +598,9 @@
   "pipAgentDone": "执行完成",
   "overlayPermissionTitle": "悬浮窗权限",
   "overlayPermissionEnabled": "Agent 执行时可显示悬浮状态窗口",
-  "overlayPermissionDisabled": "未授权 — 点击前往系统设置开启"
+  "overlayPermissionDisabled": "未授权 — 点击前往系统设置开启",
+
+  "thinkingLabel": "思考过程",
+  "thinkingCollapse": "收起",
+  "thinkingExpand": "展开"
 }

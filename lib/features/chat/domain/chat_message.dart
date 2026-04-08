@@ -86,6 +86,16 @@ class ToolCallItem {
       textOffset: textOffset,
     );
   }
+
+  ToolCallItem appendArgs(String delta) {
+    return ToolCallItem(
+      toolCallId: toolCallId,
+      toolName: toolName,
+      args: args + delta,
+      result: result,
+      textOffset: textOffset,
+    );
+  }
 }
 
 /// A single citation source from a web search result.
@@ -144,6 +154,7 @@ class ChatMessage {
     this.citations = const [],
     this.activatedSkills = const [],
     this.planSteps = const [],
+    this.thinkingContent,
   });
 
   final String id;
@@ -175,6 +186,11 @@ class ChatMessage {
   /// arrive: pending → running → done | failed.
   final List<PlanStep> planSteps;
 
+  /// Accumulated reasoning / thinking content emitted by the model before its
+  /// final response.  Non-null only for models that support extended thinking
+  /// (e.g. minimax-m2.5, Qwen3, DeepSeek-R1 via OpenRouter).
+  final String? thinkingContent;
+
   ChatMessage copyWith({
     String? content,
     bool? isStreaming,
@@ -184,6 +200,7 @@ class ChatMessage {
     List<CitationItem>? citations,
     List<String>? activatedSkills,
     List<PlanStep>? planSteps,
+    String? thinkingContent,
   }) {
     return ChatMessage(
       id: id,
@@ -197,6 +214,7 @@ class ChatMessage {
       citations: citations ?? this.citations,
       activatedSkills: activatedSkills ?? this.activatedSkills,
       planSteps: planSteps ?? this.planSteps,
+      thinkingContent: thinkingContent ?? this.thinkingContent,
     );
   }
 

@@ -330,6 +330,8 @@
   "apiconfigSearchModel": "Search model...",
   "apiconfigNoMatchingModels": "No matching models",
   "apiconfigShowLess": "Collapse",
+  "apiconfigEnableThinking": "Enable Deep Thinking (Thinking Mode)",
+  "apiconfigEnableThinkingHint": "For reasoning-capable models (e.g. Qwen3, DeepSeek-R1). Deeper analysis, but slower responses",
   "apiconfigEmptyTitle": "No API key configured",
   "apiconfigEmptySubtitle": "Add your own API key to use a specific provider and model",
   "mcpHelpTitle": "What is MCP?",
@@ -598,5 +600,9 @@
   "voiceInputError": "Speech recognition failed, please try again",
   "overlayPermissionTitle": "Overlay Permission",
   "overlayPermissionEnabled": "Agent can show a floating status window while running",
-  "overlayPermissionDisabled": "Not granted — tap to open system settings"
+  "overlayPermissionDisabled": "Not granted — tap to open system settings",
+
+  "thinkingLabel": "Thinking",
+  "thinkingCollapse": "Collapse",
+  "thinkingExpand": "Expand"
 }

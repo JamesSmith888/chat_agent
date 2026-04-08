@@ -13,6 +13,14 @@ import '../domain/chat_message.dart';
 /// An individual event emitted from the SSE stream.
 sealed class ChatStreamEvent {}
 
+/// Incremental reasoning / thinking content emitted before the model's final
+/// response.  Sent by models with extended thinking enabled (minimax, Qwen3,
+/// DeepSeek-R1, etc.).  Accumulate deltas to reconstruct the full reasoning.
+class ThinkingDeltaEvent extends ChatStreamEvent {
+  ThinkingDeltaEvent(this.content);
+  final String content;
+}
+
 /// A text delta from the LLM.
 class TextDeltaEvent extends ChatStreamEvent {
   TextDeltaEvent(this.content);
@@ -29,6 +37,24 @@ class ToolCallEvent extends ChatStreamEvent {
   final String toolCallId;
   final String toolName;
   final String args;
+}
+
+/// The model has started generating arguments for a tool call.
+/// Emitted when the model begins streaming tool arguments, before the
+/// tool actually executes.  The client should show a tool-call card with
+/// a spinner and begin accumulating argument deltas.
+class ToolCallStartEvent extends ChatStreamEvent {
+  ToolCallStartEvent({required this.toolCallId, required this.toolName});
+  final String toolCallId;
+  final String toolName;
+}
+
+/// Incremental tool-call argument text from the model.
+/// Append [argsDelta] to the matching [ToolCallStartEvent]'s accumulated args.
+class ToolCallDeltaEvent extends ChatStreamEvent {
+  ToolCallDeltaEvent({required this.toolCallId, required this.argsDelta});
+  final String toolCallId;
+  final String argsDelta;
 }
 
 /// The MCP tool returned a result.
@@ -299,11 +325,32 @@ class ChatRepository {
             final json = jsonDecode(data) as Map<String, dynamic>;
             final eventType = json['type'] as String?;
 
-            if (eventType == 'text') {
+            if (eventType == 'thinking_delta') {
+              final content = json['content'] as String? ?? '';
+              if (content.isNotEmpty) controller.add(ThinkingDeltaEvent(content));
+            } else if (eventType == 'text') {
               final content = json['content'] as String? ?? '';
               if (content.isNotEmpty) {
                 eventCount++;
                 controller.add(TextDeltaEvent(content));
+              }
+            } else if (eventType == 'tool_call_start') {
+              eventCount++;
+              controller.add(
+                ToolCallStartEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  toolName: json['tool_name'] as String? ?? '',
+                ),
+              );
+            } else if (eventType == 'tool_call_delta') {
+              final delta = json['args_delta'] as String? ?? '';
+              if (delta.isNotEmpty) {
+                controller.add(
+                  ToolCallDeltaEvent(
+                    toolCallId: json['tool_call_id'] as String? ?? '',
+                    argsDelta: delta,
+                  ),
+                );
               }
             } else if (eventType == 'tool_call') {
               eventCount++;
@@ -529,9 +576,29 @@ class ChatRepository {
             final json = jsonDecode(data) as Map<String, dynamic>;
             final eventType = json['type'] as String?;
 
-            if (eventType == 'text') {
+            if (eventType == 'thinking_delta') {
+              final content = json['content'] as String? ?? '';
+              if (content.isNotEmpty) controller.add(ThinkingDeltaEvent(content));
+            } else if (eventType == 'text') {
               final content = json['content'] as String? ?? '';
               if (content.isNotEmpty) controller.add(TextDeltaEvent(content));
+            } else if (eventType == 'tool_call_start') {
+              controller.add(
+                ToolCallStartEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  toolName: json['tool_name'] as String? ?? '',
+                ),
+              );
+            } else if (eventType == 'tool_call_delta') {
+              final delta = json['args_delta'] as String? ?? '';
+              if (delta.isNotEmpty) {
+                controller.add(
+                  ToolCallDeltaEvent(
+                    toolCallId: json['tool_call_id'] as String? ?? '',
+                    argsDelta: delta,
+                  ),
+                );
+              }
             } else if (eventType == 'tool_call') {
               controller.add(
                 ToolCallEvent(

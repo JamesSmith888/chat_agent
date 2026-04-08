@@ -43,6 +43,7 @@ class ApiConfigRepository {
     String? baseUrl,
     String? label,
     bool supportsVision = true,
+    bool enableThinking = false,
   }) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/apiconfig/create',
@@ -53,6 +54,7 @@ class ApiConfigRepository {
         if (baseUrl != null && baseUrl.isNotEmpty) 'baseUrl': baseUrl,
         if (label != null && label.isNotEmpty) 'label': label,
         'supportsVision': supportsVision,
+        'enableThinking': enableThinking,
       },
     );
     final data =
@@ -70,6 +72,7 @@ class ApiConfigRepository {
     String? baseUrl,
     String? label,
     bool? supportsVision,
+    bool? enableThinking,
   }) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/apiconfig/update',
@@ -80,6 +83,7 @@ class ApiConfigRepository {
         if (baseUrl != null) 'baseUrl': baseUrl,
         if (label != null) 'label': label,
         if (supportsVision != null) 'supportsVision': supportsVision,
+        if (enableThinking != null) 'enableThinking': enableThinking,
       },
     );
     final data =

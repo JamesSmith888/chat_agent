@@ -103,6 +103,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
   String? _selectedModel;
   String? _existingModel; // auto-selected when models load in edit mode
   ModelInfo? _selectedModelInfo; // full info for supportsVision tracking
+  bool _enableThinking = false; // opt-in; initialized from editingConfig in edit mode
   bool _saving = false;
   bool _obscureKey = true;
   bool _isKeyEditable =
@@ -122,6 +123,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
       _existingModel = c.model;
       _selectedModel = c.model;
       _isKeyEditable = false;
+      _enableThinking = c.enableThinking;
       _apiKeyCtrl.text =
           c.maskedApiKey; // pre-fill masked key into read-only field
       if (c.baseUrl != null) _baseUrlCtrl.text = c.baseUrl!;
@@ -405,6 +407,22 @@ class _SavePageState extends ConsumerState<_SavePage> {
                   ),
                 ],
               ],
+              // ── Deep Thinking toggle ──────────────────────────────────
+              if (_selectedModel != null) ...[  
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  value: _enableThinking,
+                  onChanged: (v) => setState(() => _enableThinking = v),
+                  title: Text(l10n.apiconfigEnableThinking),
+                  subtitle: Text(
+                    l10n.apiconfigEnableThinkingHint,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ],
               // ── Save button ───────────────────────────────────────────
               // Always visible; disabled until a model is selected.
               const SizedBox(height: 20),
@@ -491,6 +509,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
         ? null
         : _baseUrlCtrl.text.trim();
     final supportsVision = _selectedModelInfo?.supportsVision ?? true;
+    final enableThinking = _enableThinking;
 
     String? err;
     if (_isEditing) {
@@ -501,6 +520,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
         baseUrl: baseUrl,
         label: label,
         supportsVision: supportsVision,
+        enableThinking: enableThinking,
       );
     } else {
       err = await notifier.create(
@@ -510,6 +530,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
         baseUrl: baseUrl,
         label: label,
         supportsVision: supportsVision,
+        enableThinking: enableThinking,
       );
     }
     if (mounted) {
@@ -541,6 +562,7 @@ class _ProviderDisplay extends StatelessWidget {
       'anthropic' => 'Anthropic',
       'google' => 'Google',
       'openrouter' => 'OpenRouter',
+      'minimax' => 'MiniMax',
       'custom' => 'Custom',
       _ => provider,
     };
@@ -598,6 +620,7 @@ const _kProviderList = [
   ('anthropic', 'Anthropic'),
   ('google', 'Google'),
   ('openrouter', 'OpenRouter'),
+  ('minimax', 'MiniMax'),
   ('custom', 'Custom'),
 ];
 
@@ -607,6 +630,7 @@ Color _providerColor(String provider) => switch (provider) {
   'anthropic' => const Color(0xFFD97706),
   'google' => const Color(0xFF4285F4),
   'openrouter' => const Color(0xFF6366F1),
+  'minimax' => const Color(0xFF7C3AED),
   _ => const Color(0xFF6B7280),
 };
 

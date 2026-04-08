@@ -70,6 +70,8 @@ Map<String, dynamic> _messageToJson(ChatMessage m) => {
   if (m.activatedSkills.isNotEmpty) 'activatedSkills': m.activatedSkills,
   if (m.planSteps.isNotEmpty)
     'planSteps': m.planSteps.map((s) => s.toJson()).toList(),
+  if (m.thinkingContent != null && m.thinkingContent!.isNotEmpty)
+    'thinkingContent': m.thinkingContent,
 };
 
 Map<String, dynamic> _usageToJson(UsageInfo u) => {
@@ -110,6 +112,7 @@ ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
   planSteps: ((json['planSteps'] as List<dynamic>?) ?? const [])
       .map((item) => PlanStep.fromJson(item as Map<String, dynamic>))
       .toList(),
+  thinkingContent: json['thinkingContent'] as String?,
 );
 
 UsageInfo _usageFromJson(Map<String, dynamic> json) => UsageInfo(

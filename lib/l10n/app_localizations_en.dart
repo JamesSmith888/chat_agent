@@ -698,6 +698,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apiconfigShowLess => 'Collapse';
 
   @override
+  String get apiconfigEnableThinking => 'Enable Deep Thinking (Thinking Mode)';
+
+  @override
+  String get apiconfigEnableThinkingHint =>
+      'For reasoning-capable models (e.g. Qwen3, DeepSeek-R1). Deeper analysis, but slower responses';
+
+  @override
   String get apiconfigEmptyTitle => 'No API key configured';
 
   @override
@@ -1390,4 +1397,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get overlayPermissionDisabled =>
       'Not granted — tap to open system settings';
+
+  @override
+  String get thinkingLabel => 'Thinking';
+
+  @override
+  String get thinkingCollapse => 'Collapse';
+
+  @override
+  String get thinkingExpand => 'Expand';
 }

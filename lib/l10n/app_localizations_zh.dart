@@ -678,6 +678,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apiconfigShowLess => '收起';
 
   @override
+  String get apiconfigEnableThinking => '启用深度思考 (Thinking)';
+
+  @override
+  String get apiconfigEnableThinkingHint =>
+      '适用于支持推理的模型（如 Qwen3、DeepSeek-R1），思考更深入但响应更慢';
+
+  @override
   String get apiconfigEmptyTitle => '尚未添加 API Key 配置';
 
   @override
@@ -1343,4 +1350,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get overlayPermissionDisabled => '未授权 — 点击前往系统设置开启';
+
+  @override
+  String get thinkingLabel => '思考过程';
+
+  @override
+  String get thinkingCollapse => '收起';
+
+  @override
+  String get thinkingExpand => '展开';
 }

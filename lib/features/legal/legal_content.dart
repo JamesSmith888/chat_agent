@@ -62,7 +62,7 @@ configuration:
 | Mode | Data recipient |
 |------|---------------|
 | Platform default | Our designated platform AI service |
-| Custom API key | The provider you configured (DeepSeek, OpenAI, Anthropic, Google, or custom) |
+| Custom API key | The provider you configured (DeepSeek, OpenAI, Anthropic, Google, MiniMax, or custom) |
 
 Each provider's own privacy policy governs how they handle your messages. We
 encourage you to review the relevant provider's policy before use.
@@ -171,7 +171,7 @@ For privacy-related enquiries or data requests:
 | 模式 | 数据接收方 |
 |------|-----------|
 | 平台默认 | 平台指定的 AI 服务 |
-| 自定义 API Key | 您配置的服务商（DeepSeek、OpenAI、Anthropic、Google 或自定义） |
+| 自定义 API Key | 您配置的服务商（DeepSeek、OpenAI、Anthropic、Google、MiniMax 或自定义） |
 
 每个服务商均有其独立的隐私政策，约束其对您消息的处理方式。建议您在使用前查阅相关服务商的隐私政策。
 

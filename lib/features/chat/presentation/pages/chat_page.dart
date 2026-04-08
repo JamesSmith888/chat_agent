@@ -916,8 +916,24 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
   void didUpdateWidget(_ModelSelectorBadge old) {
     super.didUpdateWidget(old);
     if (!widget.isLoggedIn) return;
+
     final config = widget.activeConfig;
     final oldConfig = old.activeConfig;
+
+    // Login state just became true (was false/loading before).  The initState
+    // guard skipped loading because isLoggedIn was false at construction time,
+    // so we run the same initial-load logic here.
+    if (!old.isLoggedIn) {
+      _models = [];
+      _localModel = null;
+      if (config == null) {
+        _loadPlatformModels();
+      } else {
+        _loadModels(config.provider, config.baseUrl, config.id);
+      }
+      return;
+    }
+
     // Switched between official and own-key mode
     if ((config == null) != (oldConfig == null)) {
       _models = [];
@@ -1232,6 +1248,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     'anthropic' => const Color(0xFFD97706),
     'google' => const Color(0xFF4285F4),
     'openrouter' => const Color(0xFF6366F1),
+    'minimax' => const Color(0xFF7C3AED),
     _ => const Color(0xFF6B7280),
   };
 }
@@ -1587,6 +1604,7 @@ class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
     'anthropic' => const Color(0xFFD97706),
     'google' => const Color(0xFF4285F4),
     'openrouter' => const Color(0xFF6366F1),
+    'minimax' => const Color(0xFF7C3AED),
     _ => const Color(0xFF6B7280),
   };
 
@@ -1596,6 +1614,7 @@ class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
     'anthropic' => 'Anthropic',
     'google' => 'Google',
     'openrouter' => 'OpenRouter',
+    'minimax' => 'MiniMax',
     _ => 'Custom',
   };
 }
@@ -2092,6 +2111,15 @@ List<Widget> _buildInterleavedContent(
       message.content.isEmpty &&
       message.toolCalls.isEmpty) {
     return [
+      // Show thinking bubble while reasoning tokens arrive before text.
+      if (message.thinkingContent != null && message.thinkingContent!.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: _ThinkingBubble(
+            content: message.thinkingContent!,
+            isStreaming: true,
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: _TypingIndicator(color: colorScheme.onSurfaceVariant),
@@ -2099,9 +2127,21 @@ List<Widget> _buildInterleavedContent(
     ];
   }
 
+  final thinkingWidget = (message.thinkingContent != null &&
+          message.thinkingContent!.isNotEmpty)
+      ? Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: _ThinkingBubble(
+            content: message.thinkingContent!,
+            isStreaming: message.isStreaming,
+          ),
+        )
+      : null;
+
   // No tool calls → render a single markdown block (fast path).
   if (message.toolCalls.isEmpty) {
     return [
+      if (thinkingWidget != null) thinkingWidget,
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: _buildMarkdown(
@@ -2119,6 +2159,8 @@ List<Widget> _buildInterleavedContent(
     ..sort((a, b) => a.textOffset.compareTo(b.textOffset));
 
   final widgets = <Widget>[];
+  // Thinking bubble always appears first, before any text or tool cards.
+  if (thinkingWidget != null) widgets.add(thinkingWidget);
   int cursor = 0;
 
   for (final tc in sortedCalls) {
@@ -2164,6 +2206,126 @@ List<Widget> _buildInterleavedContent(
   }
 
   return widgets;
+}
+
+// ---------------------------------------------------------------------------
+// Thinking / reasoning bubble
+//
+// Renders the model's extended reasoning content (ThinkingPartDelta tokens)
+// in a collapsible card above the assistant's final response.  Collapsed to
+// a single-line header by default so it doesn't crowd the response; the user
+// can expand to read the full chain-of-thought.
+// ---------------------------------------------------------------------------
+
+class _ThinkingBubble extends StatefulWidget {
+  const _ThinkingBubble({required this.content, required this.isStreaming});
+  final String content;
+  final bool isStreaming;
+
+  @override
+  State<_ThinkingBubble> createState() => _ThinkingBubbleState();
+}
+
+class _ThinkingBubbleState extends State<_ThinkingBubble> {
+  bool _expanded = false;
+
+  @override
+  void didUpdateWidget(_ThinkingBubble old) {
+    super.didUpdateWidget(old);
+    // Auto-collapse once streaming finishes so the response gets focus.
+    if (old.isStreaming && !widget.isStreaming && _expanded) {
+      setState(() => _expanded = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header row — always visible.
+          InkWell(
+            borderRadius: _expanded
+                ? const BorderRadius.vertical(top: Radius.circular(12))
+                : BorderRadius.circular(12),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.psychology_outlined,
+                    size: 15,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      l10n.thinkingLabel,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  if (widget.isStreaming)
+                    SizedBox(
+                      width: 10,
+                      height: 10,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.5,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    )
+                  else
+                    Icon(
+                      _expanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 16,
+                      color: cs.onSurfaceVariant,
+                    ),
+                ],
+              ),
+            ),
+          ),
+          // Expanded body — thinking text.
+          if (_expanded)
+            Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: cs.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                ),
+              ),
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: SelectableText(
+                  widget.content,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 // Module-level stylesheet cache — avoids re-allocating 15+ TextStyle objects
@@ -3518,12 +3680,13 @@ class _ToolCallCardState extends State<_ToolCallCard> {
                 ),
                 if (_expanded) ...[
                   const SizedBox(height: 8),
-                  _ToolSection(
-                    label: l10n.chatToolCallArgs,
-                    content: tc.args,
-                    colorScheme: colorScheme,
-                    theme: theme,
-                  ),
+                  if (tc.args.isNotEmpty)
+                    _ToolSection(
+                      label: l10n.chatToolCallArgs,
+                      content: tc.args,
+                      colorScheme: colorScheme,
+                      theme: theme,
+                    ),
                   if (isTerminated) ...[
                     const SizedBox(height: 6),
                     Text(

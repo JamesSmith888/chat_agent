@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
@@ -885,6 +886,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     String? configId,
   }) async {
     String accumulated = initialContent;
+    String thinkingAccumulated = '';
     // Create a local token for this call and assign it to the shared field
     // so that cancelGeneration() can cancel the correct stream.  Using a local
     // variable (rather than reading _cancelToken later) prevents a race where
@@ -909,6 +911,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         await AndroidAccessibilityService.isEnabled();
 
     try {
+      // Keep screen on during potentially long-running agent operations.
+      unawaited(WakelockPlus.enable());
       final encodedAttachments = _encodeAttachments(attachments);
       final stream = _repo.streamChat(
         prompt: prompt,
@@ -921,8 +925,20 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         configId: configId,
         accessibilityConnected: accessibilityConnected,
       );
+      // Buffer for tool-call argument deltas — flushed on the same throttle
+      // cadence as text deltas to avoid excessive state rebuilds.
+      final toolArgBuffers = <String, StringBuffer>{};
+
       await for (final event in stream) {
         switch (event) {
+          case ThinkingDeltaEvent(:final content):
+            thinkingAccumulated += content;
+            // Throttle thinking updates same as text deltas.
+            if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
+              _updateAssistantThinking(messageId, thinkingAccumulated);
+              lastUpdate = throttleWatch.elapsedMilliseconds;
+            }
+
           case TextDeltaEvent(:final content):
             accumulated += content;
             // Mirror agent output to the floating overlay so the user can
@@ -930,6 +946,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             FloatingOverlayService.updateOutput(content);
             // Throttle UI state updates to ~16 fps (64 ms).
             if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
+              // Flush any buffered tool-call arg deltas.
+              for (final entry in toolArgBuffers.entries) {
+                _appendToolCallArgs(messageId, entry.key, entry.value.toString());
+                entry.value.clear();
+              }
               _updateAssistantMessage(
                 messageId,
                 accumulated,
@@ -938,21 +959,63 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
               lastUpdate = throttleWatch.elapsedMilliseconds;
             }
 
-          case ToolCallEvent(:final toolCallId, :final toolName, :final args):
-            // Intercept client-executed tools and run the native action
-            // without blocking the SSE stream.  See [_isClientExecutedTool].
-            if (_isClientExecutedTool(toolName)) {
-              _handleClientTool(toolName, args);
-            }
+          case ToolCallStartEvent(:final toolCallId, :final toolName):
             _addToolCall(
               messageId,
               ToolCallItem(
                 toolCallId: toolCallId,
                 toolName: toolName,
-                args: args,
+                args: '',
                 textOffset: accumulated.length,
               ),
             );
+
+          case ToolCallDeltaEvent(:final toolCallId, :final argsDelta):
+            (toolArgBuffers[toolCallId] ??= StringBuffer()).write(argsDelta);
+            if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
+              for (final entry in toolArgBuffers.entries) {
+                final buffered = entry.value.toString();
+                if (buffered.isNotEmpty) {
+                  _appendToolCallArgs(messageId, entry.key, buffered);
+                  entry.value.clear();
+                }
+              }
+              lastUpdate = throttleWatch.elapsedMilliseconds;
+            }
+
+          case ToolCallEvent(:final toolCallId, :final toolName, :final args):
+            // Flush any remaining buffered deltas for this tool call.
+            final remaining = toolArgBuffers.remove(toolCallId);
+            if (remaining != null && remaining.isNotEmpty) {
+              _appendToolCallArgs(messageId, toolCallId, remaining.toString());
+            }
+            // Intercept client-executed tools and run the native action
+            // without blocking the SSE stream.  See [_isClientExecutedTool].
+            if (_isClientExecutedTool(toolName)) {
+              _handleClientTool(toolName, args);
+            }
+            // If the tool call was already created via ToolCallStartEvent,
+            // update it with the final complete args; otherwise add a new one.
+            final existingMsg = state.messages.lastWhere(
+              (m) => m.id == messageId,
+              orElse: () => state.messages.last,
+            );
+            final alreadyExists = existingMsg.toolCalls.any(
+              (tc) => tc.toolCallId == toolCallId,
+            );
+            if (alreadyExists) {
+              // Args already accumulated via deltas — no update needed.
+            } else {
+              _addToolCall(
+                messageId,
+                ToolCallItem(
+                  toolCallId: toolCallId,
+                  toolName: toolName,
+                  args: args,
+                  textOffset: accumulated.length,
+                ),
+              );
+            }
 
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(messageId, toolCallId, result);
@@ -992,6 +1055,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
           case ErrorEvent(:final message):
             debugPrint('[ChatNotifier] SSE error event: $message');
+            _markPlanInterrupted(messageId);
             _updateAssistantMessage(messageId, accumulated, isStreaming: false);
             state = state.copyWith(error: message);
             return;
@@ -1037,6 +1101,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         }
       }
       debugPrint('[ChatNotifier] Stream completed, len=${accumulated.length}');
+      if (thinkingAccumulated.isNotEmpty) {
+        _updateAssistantThinking(messageId, thinkingAccumulated);
+      }
       _updateAssistantMessage(
         messageId,
         accumulated,
@@ -1059,6 +1126,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         debugPrint('[ChatNotifier] Stream error: $e');
         state = state.copyWith(error: e.message ?? 'Network error');
       }
+      if (thinkingAccumulated.isNotEmpty) {
+        _updateAssistantThinking(messageId, thinkingAccumulated);
+      }
       _updateAssistantMessage(messageId, accumulated, isStreaming: false);
       await _persistCurrentConversation();
     } catch (e) {
@@ -1070,6 +1140,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       } else {
         debugPrint('[ChatNotifier] Stream error: $e');
         state = state.copyWith(error: e.toString());
+      }
+      if (thinkingAccumulated.isNotEmpty) {
+        _updateAssistantThinking(messageId, thinkingAccumulated);
       }
       _updateAssistantMessage(messageId, accumulated, isStreaming: false);
       await _persistCurrentConversation();
@@ -1116,6 +1189,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       // When hasPendingInterrupt: overlay is showing auth panel; its lifecycle
       // is managed by the auth flow in respondToInterrupt.
 
+      // Release screen wake lock — allow screen to dim again.
+      unawaited(WakelockPlus.disable());
+
       state = state.copyWith(isSending: false);
     }
   }
@@ -1148,6 +1224,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     // Resume from where the previous stream left off.
     String accumulated = existingMsg.content;
+    String thinkingAccumulated = existingMsg.thinkingContent ?? '';
     _updateAssistantMessage(assistantId, accumulated, isStreaming: true);
     UsageInfo? pendingUsage;
 
@@ -1164,18 +1241,35 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     int lastUpdate = 0;
 
     try {
+      unawaited(WakelockPlus.enable());
       final stream = _repo.resumeChat(
         threadId: interrupt.threadId,
         response: response,
         cancelToken: cancelToken,
       );
 
+      final toolArgBuffers = <String, StringBuffer>{};
+
       await for (final event in stream) {
         switch (event) {
+          case ThinkingDeltaEvent(:final content):
+            thinkingAccumulated += content;
+            if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
+              _updateAssistantThinking(assistantId, thinkingAccumulated);
+              lastUpdate = throttleWatch.elapsedMilliseconds;
+            }
+
           case TextDeltaEvent(:final content):
             accumulated += content;
             FloatingOverlayService.updateOutput(content);
             if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
+              for (final entry in toolArgBuffers.entries) {
+                final buffered = entry.value.toString();
+                if (buffered.isNotEmpty) {
+                  _appendToolCallArgs(assistantId, entry.key, buffered);
+                  entry.value.clear();
+                }
+              }
               _updateAssistantMessage(
                 assistantId,
                 accumulated,
@@ -1184,19 +1278,58 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
               lastUpdate = throttleWatch.elapsedMilliseconds;
             }
 
-          case ToolCallEvent(:final toolCallId, :final toolName, :final args):
-            if (_isClientExecutedTool(toolName)) {
-              _handleClientTool(toolName, args);
-            }
+          case ToolCallStartEvent(:final toolCallId, :final toolName):
             _addToolCall(
               assistantId,
               ToolCallItem(
                 toolCallId: toolCallId,
                 toolName: toolName,
-                args: args,
+                args: '',
                 textOffset: accumulated.length,
               ),
             );
+
+          case ToolCallDeltaEvent(:final toolCallId, :final argsDelta):
+            (toolArgBuffers[toolCallId] ??= StringBuffer()).write(argsDelta);
+            if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
+              for (final entry in toolArgBuffers.entries) {
+                final buffered = entry.value.toString();
+                if (buffered.isNotEmpty) {
+                  _appendToolCallArgs(assistantId, entry.key, buffered);
+                  entry.value.clear();
+                }
+              }
+              lastUpdate = throttleWatch.elapsedMilliseconds;
+            }
+
+          case ToolCallEvent(:final toolCallId, :final toolName, :final args):
+            final remaining = toolArgBuffers.remove(toolCallId);
+            if (remaining != null && remaining.isNotEmpty) {
+              _appendToolCallArgs(assistantId, toolCallId, remaining.toString());
+            }
+            if (_isClientExecutedTool(toolName)) {
+              _handleClientTool(toolName, args);
+            }
+            final existingMsg = state.messages.lastWhere(
+              (m) => m.id == assistantId,
+              orElse: () => state.messages.last,
+            );
+            final alreadyExists = existingMsg.toolCalls.any(
+              (tc) => tc.toolCallId == toolCallId,
+            );
+            if (alreadyExists) {
+              // Args already accumulated via deltas — no update needed.
+            } else {
+              _addToolCall(
+                assistantId,
+                ToolCallItem(
+                  toolCallId: toolCallId,
+                  toolName: toolName,
+                  args: args,
+                  textOffset: accumulated.length,
+                ),
+              );
+            }
 
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(assistantId, toolCallId, result);
@@ -1232,6 +1365,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             state = state.copyWith(warning: message);
 
           case ErrorEvent(:final message):
+            _markPlanInterrupted(assistantId);
             _updateAssistantMessage(
               assistantId,
               accumulated,
@@ -1277,6 +1411,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             return;
         }
       }
+      if (thinkingAccumulated.isNotEmpty) {
+        _updateAssistantThinking(assistantId, thinkingAccumulated);
+      }
       _updateAssistantMessage(
         assistantId,
         accumulated,
@@ -1295,9 +1432,15 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       } else {
         state = state.copyWith(error: e.message ?? 'Network error');
       }
+      if (thinkingAccumulated.isNotEmpty) {
+        _updateAssistantThinking(assistantId, thinkingAccumulated);
+      }
       _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
       await _persistCurrentConversation();
     } catch (e) {
+      if (thinkingAccumulated.isNotEmpty) {
+        _updateAssistantThinking(assistantId, thinkingAccumulated);
+      }
       _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
       if (!_cancelledByBackground && !_suppressBackgroundCancel) {
         state = state.copyWith(error: e.toString());
@@ -1330,6 +1473,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       } else if (!overlayWasActive && !hasPendingInterrupt) {
         FloatingOverlayService.hideOverlay();
       }
+      unawaited(WakelockPlus.disable());
       state = state.copyWith(isResuming: false);
     }
   }
@@ -1414,6 +1558,18 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     state = state.copyWith(messages: updated);
   }
 
+  /// Updates the accumulated thinking/reasoning content on the assistant message.
+  /// Called on each ThinkingDeltaEvent (throttled) and once on stream completion.
+  void _updateAssistantThinking(String messageId, String thinkingContent) {
+    if (thinkingContent.isEmpty) return;
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = messages[index].copyWith(thinkingContent: thinkingContent);
+    state = state.copyWith(messages: updated);
+  }
+
   void _addToolCall(String messageId, ToolCallItem toolCall) {
     final messages = state.messages;
     final index = messages.lastIndexWhere((m) => m.id == messageId);
@@ -1439,6 +1595,26 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     if (tcIndex == -1) return;
     final updatedCalls = List<ToolCallItem>.of(msg.toolCalls);
     updatedCalls[tcIndex] = msg.toolCalls[tcIndex].withResult(result);
+    final updated = List<ChatMessage>.of(messages);
+    updated[msgIndex] = msg.copyWith(toolCalls: updatedCalls);
+    state = state.copyWith(messages: updated);
+  }
+
+  void _appendToolCallArgs(
+    String messageId,
+    String toolCallId,
+    String argsDelta,
+  ) {
+    final messages = state.messages;
+    final msgIndex = messages.lastIndexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = messages[msgIndex];
+    final tcIndex = msg.toolCalls.indexWhere(
+      (tc) => tc.toolCallId == toolCallId,
+    );
+    if (tcIndex == -1) return;
+    final updatedCalls = List<ToolCallItem>.of(msg.toolCalls);
+    updatedCalls[tcIndex] = msg.toolCalls[tcIndex].appendArgs(argsDelta);
     final updated = List<ChatMessage>.of(messages);
     updated[msgIndex] = msg.copyWith(toolCalls: updatedCalls);
     state = state.copyWith(messages: updated);
