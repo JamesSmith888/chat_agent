@@ -61,6 +61,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   String? _dismissedPlanMessageId;
   String? _lastSeenConversationId;
 
+  /// Retry counter for transient active-config fetch failures (e.g., server
+  /// not yet ready immediately after `flutter run --profile`).
+  int _activeConfigRetries = 0;
+
   // ---------- Voice input ----------
   SpeechToText? _speech;
   bool _isListening = false;
@@ -390,6 +394,25 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final activeConfig = ref.watch(_activeApiConfigProvider);
     final allConfigs = ref.watch(_allApiConfigsProvider);
 
+    // Auto-retry active-config fetch on transient errors (e.g., Java server
+    // not yet ready immediately after a cold `flutter run --profile` launch).
+    // Exponential back-off: 2 s → 4 s → 6 s; stops after 3 attempts.
+    ref.listen<AsyncValue<UserApiConfig?>>(_activeApiConfigProvider, (
+      prev,
+      next,
+    ) {
+      if (next.hasError && isLoggedIn && _activeConfigRetries < 3) {
+        _activeConfigRetries++;
+        Future.delayed(Duration(seconds: _activeConfigRetries * 2), () {
+          if (!mounted) return;
+          ref.invalidate(_activeApiConfigProvider);
+          ref.invalidate(_allApiConfigsProvider);
+        });
+      } else if (next.hasValue) {
+        _activeConfigRetries = 0;
+      }
+    });
+
     // Resolve the effective config: use the per-conversation override if set,
     // otherwise fall back to the globally active config.
     final selectedConfigId = chatState.selectedConfigId;
@@ -669,6 +692,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         Expanded(
                           child: _ModelSelectorBadge(
                             activeConfig: effectiveConfig,
+                            isConfigLoaded: activeConfig.hasValue,
                             allConfigs: allConfigs.valueOrNull ?? const [],
                             isLoggedIn: isLoggedIn,
                             l10n: l10n,
@@ -722,9 +746,12 @@ final _hasTokenProvider = authHasTokenProvider;
 
 /// Lightweight provider that fetches the user's active API config.
 /// Returns null if not logged in or no active config is set.
-final _activeApiConfigProvider = FutureProvider.autoDispose<UserApiConfig?>((
-  ref,
-) async {
+///
+/// Intentionally **not** autoDispose: Riverpod preserves the previous
+/// [AsyncData] value as stale data during a re-fetch, so [_ModelSelectorBadge]
+/// never flashes back to "official mode" while a settings-return reload is
+/// in progress.
+final _activeApiConfigProvider = FutureProvider<UserApiConfig?>((ref) async {
   final hasToken = await ref.watch(authHasTokenProvider.future);
   if (!hasToken) return null;
   return ref.watch(apiConfigRepositoryProvider).getActive();
@@ -733,9 +760,10 @@ final _activeApiConfigProvider = FutureProvider.autoDispose<UserApiConfig?>((
 /// Loads ALL API configs for the current user.
 /// Used by [_ModelSelectorBadge] to show the config-switcher when more than
 /// one config exists.
-final _allApiConfigsProvider = FutureProvider.autoDispose<List<UserApiConfig>>((
-  ref,
-) async {
+///
+/// Intentionally **not** autoDispose — same stale-value rationale as
+/// [_activeApiConfigProvider].
+final _allApiConfigsProvider = FutureProvider<List<UserApiConfig>>((ref) async {
   final hasToken = await ref.watch(authHasTokenProvider.future);
   if (!hasToken) return const [];
   return ref.watch(apiConfigRepositoryProvider).list();
@@ -873,12 +901,23 @@ class _PipCompactView extends StatelessWidget {
 class _ModelSelectorBadge extends ConsumerStatefulWidget {
   const _ModelSelectorBadge({
     required this.activeConfig,
+    required this.isConfigLoaded,
     required this.allConfigs,
     required this.isLoggedIn,
     required this.l10n,
   });
 
   final UserApiConfig? activeConfig;
+
+  /// True when [_activeApiConfigProvider] has settled to [AsyncData] — i.e.
+  /// the HTTP fetch has completed (the value itself may still be null when the
+  /// user has no active config).  False while the provider is in
+  /// [AsyncLoading] or [AsyncError] state.
+  ///
+  /// Prevents the badge from prematurely entering "official mode" during the
+  /// window where [authHasTokenProvider] has resolved but the config request
+  /// is still in-flight.
+  final bool isConfigLoaded;
 
   /// All API configs owned by the user. Used to show the key switcher when
   /// more than one config exists.
@@ -902,7 +941,12 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
   @override
   void initState() {
     super.initState();
-    if (!widget.isLoggedIn) return;
+    // Guard: wait for BOTH login confirmation AND the config HTTP response
+    // before loading any model list.  Without the isConfigLoaded guard, when
+    // authHasTokenProvider resolves first (fast: secure-storage read) but the
+    // config request is still in-flight, activeConfig==null and the badge
+    // would incorrectly enter "official mode" for users with a custom API key.
+    if (!widget.isLoggedIn || !widget.isConfigLoaded) return;
     if (_isOfficialMode) {
       _loadPlatformModels();
     } else {
@@ -922,9 +966,26 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     final config = widget.activeConfig;
     final oldConfig = old.activeConfig;
 
-    // Login state just became true (was false/loading before).  The initState
-    // guard skipped loading because isLoggedIn was false at construction time,
-    // so we run the same initial-load logic here.
+    // ── Priority 1: Config just became loaded (initial fetch settled, or
+    //   error-recovery completed).  Trigger model loading now that we know
+    //   whether the user has a custom config.
+    if (widget.isConfigLoaded && !old.isConfigLoaded) {
+      _models = [];
+      _localModel = null;
+      if (config == null) {
+        _loadPlatformModels();
+      } else {
+        _loadModels(config.provider, config.baseUrl, config.id);
+      }
+      return;
+    }
+
+    // ── Guard: config not yet determined — defer all decisions until the
+    //   provider settles.  This covers the isLoggedIn-true-but-config-loading
+    //   window that previously caused the premature "official mode" flash.
+    if (!widget.isConfigLoaded) return;
+
+    // ── Priority 2: Login state just became true (config already loaded).
     if (!old.isLoggedIn) {
       _models = [];
       _localModel = null;
@@ -936,7 +997,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
       return;
     }
 
-    // Switched between official and own-key mode
+    // ── Priority 3: Switched between official and own-key mode.
     if ((config == null) != (oldConfig == null)) {
       _models = [];
       _localModel = null;
@@ -947,7 +1008,8 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
       }
       return;
     }
-    // Own-key mode: provider or baseUrl changed
+
+    // ── Priority 4: Own-key mode — provider or baseUrl changed.
     if (config != null &&
         (oldConfig == null ||
             oldConfig.provider != config.provider ||
