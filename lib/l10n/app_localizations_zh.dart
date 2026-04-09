@@ -1359,4 +1359,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get thinkingExpand => '展开';
+
+  @override
+  String get skillDetailSubtitle => 'Agent 技能';
+
+  @override
+  String get skillDetailInstructionsLabel => '技能指令';
+
+  @override
+  String get skillDetailBuiltinNote => 'Agent 内置技能，无需额外配置即可使用。';
 }

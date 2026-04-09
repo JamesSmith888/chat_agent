@@ -1406,4 +1406,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get thinkingExpand => 'Expand';
+
+  @override
+  String get skillDetailSubtitle => 'Agent Skill';
+
+  @override
+  String get skillDetailInstructionsLabel => 'Instructions';
+
+  @override
+  String get skillDetailBuiltinNote =>
+      'Built-in Agent skill, ready to use without extra configuration.';
 }

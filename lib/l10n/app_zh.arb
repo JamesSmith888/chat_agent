@@ -602,5 +602,9 @@
 
   "thinkingLabel": "思考过程",
   "thinkingCollapse": "收起",
-  "thinkingExpand": "展开"
+  "thinkingExpand": "展开",
+
+  "skillDetailSubtitle": "Agent 技能",
+  "skillDetailInstructionsLabel": "技能指令",
+  "skillDetailBuiltinNote": "Agent 内置技能，无需额外配置即可使用。"
 }

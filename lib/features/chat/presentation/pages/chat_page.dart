@@ -23,6 +23,8 @@ import '../../../apiconfig/presentation/apiconfig_notifier.dart';
 import '../../data/conversation_repository.dart';
 import '../../domain/chat_message.dart';
 import '../chat_notifier.dart';
+import '../../../skills/domain/user_skill.dart';
+import '../../../skills/presentation/skill_notifier.dart';
 import '../widgets/clarification_form.dart';
 import '../widgets/suggestion_chips_bar.dart';
 import '../widgets/tool_auth_card.dart';
@@ -2809,13 +2811,13 @@ class _PlanStepRow extends StatelessWidget {
 /// Each chip shows the skill name, confirming to the user that specialised
 /// instructions guided the response.  Hidden during streaming and when no
 /// skills were activated.
-class _ActivatedSkillsRow extends StatelessWidget {
+class _ActivatedSkillsRow extends ConsumerWidget {
   const _ActivatedSkillsRow({required this.skills});
 
   final List<String> skills;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 6, left: 4),
@@ -2823,7 +2825,7 @@ class _ActivatedSkillsRow extends StatelessWidget {
         spacing: 4,
         runSpacing: 4,
         children: skills.map((name) {
-          return Chip(
+          return ActionChip(
             avatar: Icon(
               Icons.auto_awesome_rounded,
               size: 12,
@@ -2841,9 +2843,245 @@ class _ActivatedSkillsRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
             visualDensity: VisualDensity.compact,
             side: BorderSide.none,
+            onPressed: () => _showSkillDetail(context, name),
           );
         }).toList(),
       ),
+    );
+  }
+
+  void _showSkillDetail(BuildContext context, String skillName) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _SkillDetailSheet(skillName: skillName),
+    );
+  }
+}
+
+class _SkillDetailSheet extends ConsumerWidget {
+  const _SkillDetailSheet({required this.skillName});
+
+  final String skillName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(skillNotifierProvider);
+    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
+
+    UserSkill? skill;
+    if (state is SkillLoaded) {
+      final matches = state.skills.where((s) => s.name == skillName);
+      skill = matches.isEmpty ? null : matches.first;
+    }
+
+    final hasBody = skill != null && skill.body.isNotEmpty;
+
+    return DraggableScrollableSheet(
+      initialChildSize: hasBody ? 0.62 : 0.35,
+      minChildSize: 0.25,
+      maxChildSize: 0.92,
+      expand: false,
+      builder: (ctx, scrollController) {
+        return Column(
+          children: [
+            // Drag handle
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Container(
+                  width: 32,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colorScheme.onSurfaceVariant.withOpacity(0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: colorScheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 20,
+                      color: colorScheme.onSecondaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          skillName,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          l10n.skillDetailSubtitle,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            // Content
+            Expanded(
+              child: _buildSheetContent(
+                ctx, state, skill, scrollController, colorScheme, theme, l10n,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSheetContent(
+    BuildContext context,
+    SkillState state,
+    UserSkill? skill,
+    ScrollController scrollController,
+    ColorScheme colorScheme,
+    ThemeData theme,
+    AppLocalizations l10n,
+  ) {
+    if (state is SkillLoading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    if (skill == null) {
+      return SingleChildScrollView(
+        controller: scrollController,
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.info_outline_rounded,
+              size: 16,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                l10n.skillDetailBuiltinNote,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  height: 1.5,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView(
+      controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      children: [
+        if (skill.description.isNotEmpty)
+          Text(
+            skill.description,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              height: 1.6,
+            ),
+          ),
+        if (skill.body.isNotEmpty) ...[
+          if (skill.description.isNotEmpty) const SizedBox(height: 20),
+          Row(
+            children: [
+              Icon(
+                Icons.description_outlined,
+                size: 13,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                l10n.skillDetailInstructionsLabel,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.4,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: colorScheme.outlineVariant.withOpacity(0.5),
+              ),
+            ),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: MarkdownBody(
+              data: skill.body,
+              selectable: true,
+              onTapLink: _onMarkdownLinkTap,
+              styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+                p: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurface,
+                  height: 1.5,
+                ),
+                code: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                  color: colorScheme.primary,
+                  backgroundColor: Colors.transparent,
+                ),
+                codeblockDecoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                codeblockPadding: const EdgeInsets.all(8),
+                h1: theme.textTheme.titleSmall?.copyWith(
+                  color: colorScheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+                h2: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+                h3: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -2867,6 +3105,16 @@ class _UserMessageSurface extends StatefulWidget {
 
 class _UserMessageSurfaceState extends State<_UserMessageSurface> {
   bool _copied = false;
+
+  /// Whether a long message is currently expanded.
+  bool _expanded = false;
+
+  /// Messages whose content exceeds this character count are condensed to
+  /// [_kCollapseMaxLines] lines by default to keep the chat list scannable.
+  static const int _kCollapseThreshold = 150;
+  static const int _kCollapseMaxLines = 5;
+
+  bool get _isLong => widget.message.content.length > _kCollapseThreshold;
 
   Future<void> _showMenu(BuildContext context) async {
     final itemBox = context.findRenderObject() as RenderBox?;
@@ -2909,16 +3157,24 @@ class _UserMessageSurfaceState extends State<_UserMessageSurface> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final cs = widget.colorScheme;
+
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxWidth: MediaQuery.of(context).size.width * 0.75,
       ),
       child: Material(
-        color: widget.colorScheme.primary,
+        color: cs.primary,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => _showMenu(context),
+          // Short messages: tap opens the copy/edit menu (existing behaviour).
+          // Long messages: tap toggles expand/collapse; long-press opens menu.
+          onTap: _isLong
+              ? () => setState(() => _expanded = !_expanded)
+              : () => _showMenu(context),
+          onLongPress: () => _showMenu(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Column(
@@ -2934,16 +3190,49 @@ class _UserMessageSurfaceState extends State<_UserMessageSurface> {
                     const SizedBox(height: 8),
                 ],
                 if (widget.message.content.isNotEmpty)
-                  Text(widget.message.content, style: widget.textStyle),
+                  Text(
+                    widget.message.content,
+                    style: widget.textStyle,
+                    maxLines:
+                        (_isLong && !_expanded) ? _kCollapseMaxLines : null,
+                    overflow: (_isLong && !_expanded)
+                        ? TextOverflow.ellipsis
+                        : TextOverflow.clip,
+                  ),
+                // Expand / collapse indicator — only for long messages.
+                if (_isLong)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _expanded
+                              ? l10n.thinkingCollapse
+                              : l10n.thinkingExpand,
+                          style: widget.textStyle?.copyWith(
+                            fontSize: 12,
+                            color: cs.onPrimary.withValues(alpha: 0.65),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          _expanded
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          size: 14,
+                          color: cs.onPrimary.withValues(alpha: 0.65),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (_copied)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Icon(
                       Icons.check_rounded,
                       size: 14,
-                      color: widget.colorScheme.onPrimary.withValues(
-                        alpha: 0.8,
-                      ),
+                      color: cs.onPrimary.withValues(alpha: 0.8),
                     ),
                   ),
               ],

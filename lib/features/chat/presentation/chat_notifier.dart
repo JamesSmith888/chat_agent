@@ -249,6 +249,16 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// Reset to false at the start of every new stream call.
   bool _overlayActivatedThisTurn = false;
 
+  /// Tracks whether the app is currently in the foreground.
+  /// Starts as true (app launches in foreground). Updated by
+  /// [didChangeAppLifecycleState]: false on [AppLifecycleState.paused],
+  /// true on [AppLifecycleState.resumed].
+  ///
+  /// Used to gate [FloatingOverlayService.showOverlay] — the overlay window
+  /// must only be shown when the user is in another app, not on top of our own
+  /// chat UI.
+  bool _isAppInForeground = true;
+
   /// Set to true when app is backgrounded during an active stream.
   /// Used to suppress spurious network errors caused by Android killing the
   /// connection when the app goes to background.
@@ -455,8 +465,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState appState) {
     if (appState == AppLifecycleState.paused) {
+      _isAppInForeground = false;
       _onAppBackgrounded();
     } else if (appState == AppLifecycleState.resumed) {
+      _isAppInForeground = true;
       _cancelledByBackground = false;
       _suppressBackgroundCancel = false;
       // The user may have just enabled the service in system settings;
@@ -1898,18 +1910,28 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final command = toolName.replaceFirst('android__', '');
 
     // Show the floating overlay so the user can follow what the agent is doing
-    // while another app is in the foreground.  Await the overlay BEFORE
-    // executing the command — otherwise launch_app will switch away from our
-    // app before the overlay has a chance to appear.
+    // while another app is in the foreground.  Two conditions must both be met:
+    //   1. Overlay permission is granted.
+    //   2. The app is already in the background (!_isAppInForeground), OR the
+    //      command is 'launch_app' which is about to take the app to the
+    //      background — we must show the overlay BEFORE calling executeCommand
+    //      so it is visible the instant the other app appears.
+    //
+    // When the user is actively looking at our chat UI (_isAppInForeground ==
+    // true) and the agent runs any other android__ tool (e.g. get_screen_text,
+    // screenshot), the overlay must NOT appear — it would float on top of the
+    // chat page, which is jarring and confusing.
     final overlayLabel = _commandLabel(command);
     final overlaySupported = await FloatingOverlayService.isOverlaySupported();
-    if (overlaySupported) {
+    final shouldShowOverlay =
+        overlaySupported && (!_isAppInForeground || command == 'launch_app');
+    if (shouldShowOverlay) {
       await FloatingOverlayService.showOverlay();
       FloatingOverlayService.updateStatus(overlayLabel);
       // Mark that the overlay is active this turn so that the finally block
       // and any subsequent InterruptEvent handlers can show overlay UI.
       _overlayActivatedThisTurn = true;
-    } else if (command == 'launch_app') {
+    } else if (command == 'launch_app' && !overlaySupported) {
       // PiP fallback only for launch_app (other commands stay in our app).
       PipService.enterPipMode();
     }

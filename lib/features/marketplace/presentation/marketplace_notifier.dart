@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/marketplace_repository.dart';
 import '../domain/marketplace_item.dart';
+import '../../skills/data/skill_repository.dart';
 
 // ── State ─────────────────────────────────────────────────────────────────
 
@@ -88,9 +89,10 @@ class MarketplaceError extends MarketplaceState {
 // ── Notifier ──────────────────────────────────────────────────────────────
 
 class MarketplaceNotifier extends StateNotifier<MarketplaceState> {
-  MarketplaceNotifier(this._repo) : super(MarketplaceLoading());
+  MarketplaceNotifier(this._repo, this._skillRepo) : super(MarketplaceLoading());
 
   final MarketplaceRepository _repo;
+  final SkillRepository _skillRepo;
 
   static const int _pageSize = 20;
 
@@ -207,6 +209,9 @@ class MarketplaceNotifier extends StateNotifier<MarketplaceState> {
           installedItemIds: {...current.installedItemIds, itemId},
         );
       }
+      // Notify the Python agent to evict the user's skill cache so the
+      // newly installed skill appears in the next chat turn immediately.
+      _skillRepo.invalidateAgentCache();
       return null;
     } catch (e) {
       return e.toString();
@@ -225,10 +230,45 @@ class MarketplaceNotifier extends StateNotifier<MarketplaceState> {
               .toSet(),
         );
       }
+      // Notify the Python agent to evict the user's skill cache so the
+      // uninstalled skill is removed from the next chat turn immediately.
+      _skillRepo.invalidateAgentCache();
       return null;
     } catch (e) {
       return e.toString();
     }
+  }
+
+  /// Sync local installed state after an install performed by the detail page.
+  ///
+  /// The detail page calls its own `install()` against the API; calling
+  /// [install] here would make a duplicate API request that would fail with
+  /// "already installed".  Use this method to update [installedItemIds] and
+  /// bust the Python agent skills cache without touching the server.
+  void syncInstalled(String itemId) {
+    final current = state;
+    if (current is MarketplaceLoaded) {
+      state = current.copyWith(
+        installedItemIds: {...current.installedItemIds, itemId},
+      );
+    }
+    _skillRepo.invalidateAgentCache();
+  }
+
+  /// Sync local uninstalled state after an uninstall performed by the detail page.
+  ///
+  /// Counterpart of [syncInstalled] — updates [installedItemIds] and busts
+  /// the Python agent skills cache without a duplicate API call.
+  void syncUninstalled(String itemId) {
+    final current = state;
+    if (current is MarketplaceLoaded) {
+      state = current.copyWith(
+        installedItemIds: current.installedItemIds
+            .where((id) => id != itemId)
+            .toSet(),
+      );
+    }
+    _skillRepo.invalidateAgentCache();
   }
 
   Future<String?> rate(String itemId, int rating) async {
@@ -362,7 +402,10 @@ class MarketplaceDetailNotifier extends StateNotifier<MarketplaceDetailState> {
 
 final marketplaceNotifierProvider =
     StateNotifierProvider<MarketplaceNotifier, MarketplaceState>((ref) {
-      return MarketplaceNotifier(ref.watch(marketplaceRepositoryProvider));
+      return MarketplaceNotifier(
+        ref.watch(marketplaceRepositoryProvider),
+        ref.watch(skillRepositoryProvider),
+      );
     });
 
 final marketplaceDetailProvider =

@@ -2677,6 +2677,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'展开'**
   String get thinkingExpand;
+
+  /// No description provided for @skillDetailSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 技能'**
+  String get skillDetailSubtitle;
+
+  /// No description provided for @skillDetailInstructionsLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'技能指令'**
+  String get skillDetailInstructionsLabel;
+
+  /// No description provided for @skillDetailBuiltinNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 内置技能，无需额外配置即可使用。'**
+  String get skillDetailBuiltinNote;
 }
 
 class _AppLocalizationsDelegate

@@ -295,8 +295,8 @@ class ChatRepository {
       final buffer = StringBuffer();
       var eventCount = 0;
 
-      await for (final chunk in stream) {
-        buffer.write(utf8.decode(chunk));
+      await for (final strChunk in stream.cast<List<int>>().transform(utf8.decoder)) {
+        buffer.write(strChunk);
         final raw = buffer.toString();
 
         // SSE events are separated by \n\n
@@ -554,8 +554,8 @@ class ChatRepository {
       final stream = resp.data!.stream;
       final buffer = StringBuffer();
 
-      await for (final chunk in stream) {
-        buffer.write(utf8.decode(chunk));
+      await for (final strChunk in stream.cast<List<int>>().transform(utf8.decoder)) {
+        buffer.write(strChunk);
         final raw = buffer.toString();
         final events = raw.split('\n\n');
         buffer

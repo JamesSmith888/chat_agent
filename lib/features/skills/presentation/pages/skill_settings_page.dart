@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../marketplace/presentation/marketplace_notifier.dart';
 import '../../../skills/domain/skill_file_info.dart';
 import '../../../skills/domain/user_skill.dart';
 import '../../data/skill_repository.dart';
@@ -1126,6 +1127,9 @@ class _SkillCard extends ConsumerWidget {
     );
     if (confirmed == true && context.mounted) {
       await ref.read(skillNotifierProvider.notifier).delete(skill.id);
+      // Invalidate the marketplace state so the next visit refetches
+      // installed IDs from the server — the item reverts to "not installed".
+      ref.invalidate(marketplaceNotifierProvider);
     }
   }
 }

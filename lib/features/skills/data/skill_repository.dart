@@ -38,7 +38,7 @@ class SkillRepository {
     );
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
-    _invalidateAgentCache();
+    invalidateAgentCache();
     return UserSkill.fromJson(data);
   }
 
@@ -77,7 +77,7 @@ class SkillRepository {
     );
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
-    _invalidateAgentCache();
+    invalidateAgentCache();
     return UserSkill.fromJson(data);
   }
 
@@ -86,7 +86,7 @@ class SkillRepository {
       '${AppConstants.apiPrefix}/skills/delete',
       data: {'id': id},
     );
-    _invalidateAgentCache();
+    invalidateAgentCache();
   }
 
   Future<UserSkill> toggle({required String id, required bool enabled}) async {
@@ -96,7 +96,7 @@ class SkillRepository {
     );
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
-    _invalidateAgentCache();
+    invalidateAgentCache();
     return UserSkill.fromJson(data);
   }
 
@@ -117,7 +117,8 @@ class SkillRepository {
   /// Fire-and-forget: notify the Python agent to evict this user's skill cache.
   /// Uses the same [_dio] instance so [AuthInterceptor] injects the JWT.
   /// Errors are silently swallowed — a stale cache is better than a crash.
-  void _invalidateAgentCache() {
+  /// Public so marketplace install/uninstall can also trigger invalidation.
+  void invalidateAgentCache() {
     _dio.post(_invalidateCacheUrl).ignore();
   }
 }

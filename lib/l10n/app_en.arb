@@ -604,5 +604,9 @@
 
   "thinkingLabel": "Thinking",
   "thinkingCollapse": "Collapse",
-  "thinkingExpand": "Expand"
+  "thinkingExpand": "Expand",
+
+  "skillDetailSubtitle": "Agent Skill",
+  "skillDetailInstructionsLabel": "Instructions",
+  "skillDetailBuiltinNote": "Built-in Agent skill, ready to use without extra configuration."
 }

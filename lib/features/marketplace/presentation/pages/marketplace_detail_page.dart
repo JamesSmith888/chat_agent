@@ -83,12 +83,14 @@ class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
     if (!mounted) return;
     setState(() => _isWorking = false);
 
-    // Sync install status back to list notifier (optimistic).
+    // Sync install status back to list notifier (local state + cache bust only;
+    // the API was already called by the detail notifier above — a second call
+    // would fail with "already installed").
     if (err == null) {
       final listNotif = ref.read(marketplaceNotifierProvider.notifier);
       final current = ref.read(marketplaceNotifierProvider);
       if (current is MarketplaceLoaded) {
-        listNotif.install(detail.id);
+        listNotif.syncInstalled(detail.id);
       }
       // For SKILL installs, invalidate the skills provider so the skills
       // management page reflects the new skill immediately on next visit.
@@ -133,7 +135,12 @@ class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
       final listNotif = ref.read(marketplaceNotifierProvider.notifier);
       final current = ref.read(marketplaceNotifierProvider);
       if (current is MarketplaceLoaded) {
-        listNotif.uninstall(detail.id);
+        listNotif.syncUninstalled(detail.id);
+      }
+      // For SKILL uninstalls, invalidate the skills provider so the skills
+      // management page reflects the removal immediately on next visit.
+      if (detail.itemType == 'SKILL') {
+        ref.invalidate(skillNotifierProvider);
       }
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.marketplaceUninstallSuccess)),
