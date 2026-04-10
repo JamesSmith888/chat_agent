@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/services/android_accessibility_service.dart';
 import '../../../../core/services/floating_overlay_service.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 class SettingsAndroidAgentPage extends StatelessWidget {
   const SettingsAndroidAgentPage({super.key});
@@ -16,7 +17,8 @@ class SettingsAndroidAgentPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.androidAgentControlTitle)),
-      body: ListView(
+      body: ResponsiveCenter(
+        child: ListView(
         children: [
           const SizedBox(height: 8),
           if (Platform.isAndroid) ...[
@@ -37,6 +39,7 @@ class SettingsAndroidAgentPage extends StatelessWidget {
               ),
             ),
         ],
+      ),
       ),
     );
   }

@@ -54,6 +54,22 @@ class PlanStep {
     'status': status.name,
     if (result != null) 'result': result,
   };
+
+  PlanStep copyWith({
+    String? id,
+    String? title,
+    String? description,
+    PlanStepStatus? status,
+    String? result,
+  }) {
+    return PlanStep(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      status: status ?? this.status,
+      result: result ?? this.result,
+    );
+  }
 }
 
 class ToolCallItem {

@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/locale/locale_provider.dart';
+import '../../../../core/responsive/breakpoints.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../apiconfig/data/apiconfig_repository.dart';
 import '../../../apiconfig/data/model_list_repository.dart';
@@ -528,215 +531,240 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       }
     }
 
-    return Scaffold(
-      key: _scaffoldKey,
-      drawer: _HistoryDrawer(
-        conversations: chatState.conversations,
-        activeId: chatState.activeConversationId,
-        l10n: l10n,
-        onNewConversation: () {
+    // ── Responsive layout ─────────────────────────────────────────────────
+    // On expanded screens (≥1200 dp) the conversation history panel is shown
+    // as a permanent sidebar rather than a modal drawer.
+    final isWide = isDesktop(context);
+
+    // Build the history panel once; used as sidebar on desktop, drawer on mobile.
+    final historyPanel = _HistoryDrawer(
+      isPanel: isWide,
+      conversations: chatState.conversations,
+      activeId: chatState.activeConversationId,
+      l10n: l10n,
+      onNewConversation: () {
+        _cancelEditingMessage();
+        ref.read(chatProvider.notifier).newConversation();
+        if (!isWide) _scaffoldKey.currentState?.closeDrawer();
+      },
+      onSelect: (conv) {
+        _cancelEditingMessage();
+        ref.read(chatProvider.notifier).loadConversation(conv);
+        if (!isWide) _scaffoldKey.currentState?.closeDrawer();
+      },
+      onDelete: (id) {
+        if (id == chatState.activeConversationId) {
           _cancelEditingMessage();
-          ref.read(chatProvider.notifier).newConversation();
-          _scaffoldKey.currentState?.closeDrawer();
-        },
-        onSelect: (conv) {
-          _cancelEditingMessage();
-          ref.read(chatProvider.notifier).loadConversation(conv);
-          _scaffoldKey.currentState?.closeDrawer();
-        },
-        onDelete: (id) {
-          if (id == chatState.activeConversationId) {
-            _cancelEditingMessage();
-          }
-          ref.read(chatProvider.notifier).deleteConversation(id);
-        },
-        onSettingsTap: () {
-          _scaffoldKey.currentState?.closeDrawer();
-          context.push(AppConstants.settingsPath).then((_) {
-            ref.invalidate(_activeApiConfigProvider);
-            ref.invalidate(_allApiConfigsProvider);
-          });
-        },
-      ),
-      body: Stack(
-        children: [
-          SafeArea(
-            bottom:
-                false, // ListView automatically adds bottom padding for SafeArea
-            child: Column(
-              children: [
-                Expanded(
-                  child: NotificationListener<UserScrollNotification>(
-                    onNotification: (n) {
-                      if (n.direction == ScrollDirection.reverse) {
-                        setState(() => _autoScroll = false);
-                      }
-                      return false;
-                    },
-                    child: chatState.messages.isEmpty
-                        ? _WelcomeView(l10n: l10n, hasToken: hasToken)
-                        : _MessageList(
-                            messages: chatState.messages,
-                            scrollController: _scrollController,
-                            onUserAction: _handleUserMessageAction,
-                            onAssistantAction: _handleAssistantMessageAction,
-                            lastUsageTotalTokens:
-                                chatState.lastUsageTotalTokens,
-                            pendingInterrupt: chatState.pendingInterrupt,
-                            isResuming: chatState.isResuming,
-                          ),
+        }
+        ref.read(chatProvider.notifier).deleteConversation(id);
+      },
+      onSettingsTap: () {
+        if (!isWide) _scaffoldKey.currentState?.closeDrawer();
+        context.push(AppConstants.settingsPath).then((_) {
+          ref.invalidate(_activeApiConfigProvider);
+          ref.invalidate(_allApiConfigsProvider);
+        });
+      },
+    );
+
+    // Main chat content (scroll list + input bar, stacked with floating overlays).
+    final chatStack = Stack(
+      children: [
+        SafeArea(
+          bottom: false, // ListView adds bottom padding via SafeArea internally
+          child: Column(
+            children: [
+              Expanded(
+                child: NotificationListener<UserScrollNotification>(
+                  onNotification: (n) {
+                    if (n.direction == ScrollDirection.reverse) {
+                      setState(() => _autoScroll = false);
+                    }
+                    return false;
+                  },
+                  child: chatState.messages.isEmpty
+                      ? _WelcomeView(l10n: l10n, hasToken: hasToken)
+                      : _MessageList(
+                          messages: chatState.messages,
+                          scrollController: _scrollController,
+                          onUserAction: _handleUserMessageAction,
+                          onAssistantAction: _handleAssistantMessageAction,
+                          lastUsageTotalTokens: chatState.lastUsageTotalTokens,
+                          pendingInterrupt: chatState.pendingInterrupt,
+                          isResuming: chatState.isResuming,
+                        ),
+                ),
+              ),
+              // Sticky plan bar — centered, max 900 dp wide, aligned with input.
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 900),
+                  child: AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    child: activePlanSteps != null
+                        ? _StickyPlanBar(
+                            l10n: l10n,
+                            steps: activePlanSteps,
+                            showResumeAction: canResumePlan,
+                            onResume: () => ref
+                                .read(chatProvider.notifier)
+                                .resumePendingPlan(),
+                            onDismiss: () => setState(
+                              () =>
+                                  _dismissedPlanMessageId = activePlanMessageId,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
                   ),
                 ),
-                // Sticky plan execution bar — floats just above the input.
-                // Visible regardless of scroll position; persists until the
-                // user taps × to dismiss it.
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOut,
-                  child: activePlanSteps != null
-                      ? _StickyPlanBar(
-                          l10n: l10n,
-                          steps: activePlanSteps,
-                          showResumeAction: canResumePlan,
-                          onResume: () => ref
-                              .read(chatProvider.notifier)
-                              .resumePendingPlan(),
-                          onDismiss: () => setState(
-                            () => _dismissedPlanMessageId = activePlanMessageId,
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                // Suggestion chips — shown only when conversation is empty
-                // and idle (not sending, not in an interrupt).
-                if (chatState.messages.isEmpty &&
-                    !chatState.isInputBlocked &&
-                    chatState.aiSuggestionsEnabled &&
-                    chatState.suggestions.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: SuggestionChipsBar(
-                      suggestions: chatState.suggestions,
-                      onSelected: (text) {
-                        _inputController.text = text;
-                        _sendMessage();
-                      },
+              ),
+              // Suggestion chips — shown only when conversation is empty
+              // and idle (not sending, not in an interrupt).
+              if (chatState.messages.isEmpty &&
+                  !chatState.isInputBlocked &&
+                  chatState.aiSuggestionsEnabled &&
+                  chatState.suggestions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 900),
+                      child: SuggestionChipsBar(
+                        suggestions: chatState.suggestions,
+                        onSelected: (text) {
+                          _inputController.text = text;
+                          _sendMessage();
+                        },
+                      ),
                     ),
                   ),
-                _InputBar(
-                  controller: _inputController,
-                  focusNode: _focusNode,
-                  isSending: chatState.isSending || chatState.isResuming,
-                  isDisabled: isInputBlocked,
-                  onSend: _sendMessage,
-                  onStop: () =>
-                      ref.read(chatProvider.notifier).cancelGeneration(),
-                  isEditing: _editingMessageId != null,
-                  onCancelEdit: _cancelEditingMessage,
-                  l10n: l10n,
-                  canAttach: canAttach,
-                  pendingAttachments: _pendingAttachments,
-                  onPickAttachments: () => _showAttachmentPicker(context),
-                  onRemoveAttachment: _removeAttachment,
-                  isListening: _isListening,
-                  onVoiceToggle: _toggleVoiceInput,
                 ),
-              ],
+              _InputBar(
+                controller: _inputController,
+                focusNode: _focusNode,
+                isSending: chatState.isSending || chatState.isResuming,
+                isDisabled: isInputBlocked,
+                onSend: _sendMessage,
+                onStop: () =>
+                    ref.read(chatProvider.notifier).cancelGeneration(),
+                isEditing: _editingMessageId != null,
+                onCancelEdit: _cancelEditingMessage,
+                l10n: l10n,
+                canAttach: canAttach,
+                pendingAttachments: _pendingAttachments,
+                onPickAttachments: () => _showAttachmentPicker(context),
+                onRemoveAttachment: _removeAttachment,
+                isListening: _isListening,
+                onVoiceToggle: _toggleVoiceInput,
+              ),
+            ],
+          ),
+        ),
+        // Scroll-to-bottom FAB — visible while the user has scrolled up.
+        if (!_autoScroll && chatState.messages.isNotEmpty)
+          Positioned(
+            right: 16,
+            bottom: 80,
+            child: FloatingActionButton.small(
+              heroTag: 'scrollToBottom',
+              onPressed: () {
+                setState(() => _autoScroll = true);
+                _scrollToBottom(force: true);
+              },
+              tooltip: l10n.chatScrollToBottom,
+              child: const Icon(Icons.keyboard_arrow_down_rounded),
             ),
           ),
-          // Scroll-to-bottom FAB — visible while the user has scrolled up.
-          if (!_autoScroll && chatState.messages.isNotEmpty)
-            Positioned(
-              right: 16,
-              bottom: 80,
-              child: FloatingActionButton.small(
-                heroTag: 'scrollToBottom',
-                onPressed: () {
-                  setState(() => _autoScroll = true);
-                  _scrollToBottom(force: true);
-                },
-                tooltip: l10n.chatScrollToBottom,
-                child: const Icon(Icons.keyboard_arrow_down_rounded),
-              ),
-            ),
-          // Floating top buttons and banner
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8.0,
-                      vertical: 4.0,
-                    ),
-                    child: Row(
-                      children: [
+        // Floating top buttons and banner.
+        // On desktop the hamburger is hidden; the sidebar is always visible.
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8.0,
+                    vertical: 4.0,
+                  ),
+                  child: Row(
+                    children: [
+                      if (!isWide) ...[
                         IconButton.filledTonal(
                           icon: const Icon(Icons.menu_rounded),
                           onPressed: () =>
                               _scaffoldKey.currentState?.openDrawer(),
                           tooltip: l10n.chatHistory,
                           style: IconButton.styleFrom(
-                            backgroundColor: Theme.of(
-                              context,
-                            ).colorScheme.surface.withValues(alpha: 0.8),
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .surface
+                                .withValues(alpha: 0.8),
                             elevation: 0,
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Expanded(
-                          child: _ModelSelectorBadge(
-                            activeConfig: effectiveConfig,
-                            isConfigLoaded: activeConfig.hasValue,
-                            allConfigs: allConfigs.valueOrNull ?? const [],
-                            isLoggedIn: isLoggedIn,
-                            l10n: l10n,
-                          ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton.filledTonal(
-                              icon: const Icon(Icons.add_rounded),
-                              onPressed: () {
-                                _cancelEditingMessage();
-                                ref
-                                    .read(chatProvider.notifier)
-                                    .newConversation();
-                              },
-                              tooltip: l10n.chatNewConversation,
-                              style: IconButton.styleFrom(
-                                backgroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.surface.withValues(alpha: 0.8),
-                                elevation: 0,
-                              ),
-                            ),
-                          ],
-                        ),
                       ],
-                    ),
+                      Expanded(
+                        child: _ModelSelectorBadge(
+                          activeConfig: effectiveConfig,
+                          isConfigLoaded: activeConfig.hasValue,
+                          allConfigs: allConfigs.valueOrNull ?? const [],
+                          isLoggedIn: isLoggedIn,
+                          l10n: l10n,
+                        ),
+                      ),
+                      IconButton.filledTonal(
+                        icon: const Icon(Icons.add_rounded),
+                        onPressed: () {
+                          _cancelEditingMessage();
+                          ref.read(chatProvider.notifier).newConversation();
+                        },
+                        tooltip: l10n.chatNewConversation,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Theme.of(context)
+                              .colorScheme
+                              .surface
+                              .withValues(alpha: 0.8),
+                          elevation: 0,
+                        ),
+                      ),
+                    ],
                   ),
-                  // Anonymous quota banner (only when not logged in and has remaining)
-                  if (!isLoggedIn &&
-                      !chatState.isAnonymousLimitReached &&
-                      !_bannerDismissed)
-                    _AnonymousBanner(
-                      remaining: chatState.anonymousRemaining,
-                      l10n: l10n,
-                      onDismiss: () => setState(() => _bannerDismissed = true),
-                    ),
-                ],
-              ),
+                ),
+                // Anonymous quota banner (only when not logged in and has remaining)
+                if (!isLoggedIn &&
+                    !chatState.isAnonymousLimitReached &&
+                    !_bannerDismissed)
+                  _AnonymousBanner(
+                    remaining: chatState.anonymousRemaining,
+                    l10n: l10n,
+                    onDismiss: () => setState(() => _bannerDismissed = true),
+                  ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+
+    return Scaffold(
+      key: _scaffoldKey,
+      drawer: isWide ? null : historyPanel,
+      body: isWide
+          ? Row(
+              children: [
+                historyPanel,
+                const VerticalDivider(width: 1, thickness: 1),
+                Expanded(child: chatStack),
+              ],
+            )
+          : chatStack,
     );
   }
 }
@@ -1696,6 +1724,7 @@ class _HistoryDrawer extends ConsumerWidget {
     required this.onSelect,
     required this.onDelete,
     required this.onSettingsTap,
+    this.isPanel = false,
   });
 
   final List<Conversation> conversations;
@@ -1706,25 +1735,32 @@ class _HistoryDrawer extends ConsumerWidget {
   final ValueChanged<String> onDelete;
   final VoidCallback onSettingsTap;
 
+  /// When [isPanel] is true the widget renders as a permanent side panel
+  /// (desktop layout) rather than a modal [Drawer].
+  final bool isPanel;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
     final unreadCount = ref.watch(inboxUnreadCountProvider);
 
-    return Drawer(
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.chatHistory,
-                      style: theme.textTheme.titleMedium?.copyWith(
+    final content = SafeArea(
+      // In panel mode, top safe-area is handled by the parent Scaffold.
+      // In drawer mode, SafeArea normally handles the notch.
+      right: false,
+      bottom: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.chatHistory,
+                    style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1737,7 +1773,7 @@ class _HistoryDrawer extends ConsumerWidget {
                       icon: const Icon(Icons.notifications_outlined),
                       tooltip: l10n.inboxTitle,
                       onPressed: () {
-                        Navigator.of(context).pop(); // close drawer
+                        if (!isPanel) Navigator.of(context).pop();
                         context.push(AppConstants.notificationInboxPath);
                       },
                     ),
@@ -1822,8 +1858,21 @@ class _HistoryDrawer extends ConsumerWidget {
             ),
           ],
         ),
-      ),
     );
+
+    // Desktop: permanent side panel with surface-colored background.
+    if (isPanel) {
+      return SizedBox(
+        width: 280,
+        child: Material(
+          color: colorScheme.surface,
+          child: content,
+        ),
+      );
+    }
+
+    // Mobile: standard modal Drawer.
+    return Drawer(child: content);
   }
 
   Future<bool?> _confirmDelete(BuildContext context) {
@@ -1981,12 +2030,15 @@ class _MessageList extends StatelessWidget {
     final extraCount = (interruptCard != null ? 1 : 0) + (isResuming ? 1 : 0);
     final totalCount = messages.length + extraCount;
 
-    return ListView.builder(
-      controller: scrollController,
-      padding: const EdgeInsets.fromLTRB(16, 60, 16, 12),
-      cacheExtent: 1200,
-      itemCount: totalCount,
-      itemBuilder: (context, index) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: ListView.builder(
+          controller: scrollController,
+          padding: const EdgeInsets.fromLTRB(16, 60, 16, 12),
+          cacheExtent: 1200,
+          itemCount: totalCount,
+          itemBuilder: (context, index) {
         if (index < messages.length) {
           final message = messages[index];
           final isLastAssistant =
@@ -2071,6 +2123,8 @@ class _MessageList extends StatelessWidget {
           ),
         );
       },
+        ),
+      ),
     );
   }
 }
@@ -3224,7 +3278,8 @@ class _UserMessageSurfaceState extends State<_UserMessageSurface> {
 
     return ConstrainedBox(
       constraints: BoxConstraints(
-        maxWidth: MediaQuery.of(context).size.width * 0.75,
+        // Cap at 600 dp on wide screens; stay at 75 % on narrow ones.
+        maxWidth: min(MediaQuery.sizeOf(context).width * 0.75, 600.0),
       ),
       child: Material(
         color: cs.primary,
@@ -4263,6 +4318,25 @@ class _InputBarState extends State<_InputBar>
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.2).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+    // Desktop: Enter sends the message; Shift+Enter inserts a newline.
+    // kIsWeb short-circuits before Platform.is* to avoid errors on web.
+    final isDesktopPlatform =
+        kIsWeb || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+    if (isDesktopPlatform) {
+      widget.focusNode.onKeyEvent = _handleKeyEvent;
+    }
+  }
+
+  /// Desktop keyboard shortcut: Enter sends, Shift+Enter inserts newline.
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.enter) {
+      return KeyEventResult.ignored;
+    }
+    if (HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
+    if (widget.isSending || widget.isDisabled) return KeyEventResult.ignored;
+    widget.onSend();
+    return KeyEventResult.handled;
   }
 
   void _onTextScroll() {
@@ -4316,8 +4390,11 @@ class _InputBarState extends State<_InputBar>
 
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 900),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -4378,54 +4455,12 @@ class _InputBarState extends State<_InputBar>
               child: Stack(
                 alignment: Alignment.bottomCenter,
                 children: [
-                  // TextField natively takes the full width and handles scrolling
-                  ShaderMask(
-                    shaderCallback: (bounds) => LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        _showTopFade ? Colors.transparent : Colors.black,
-                        Colors.black,
-                        Colors.black,
-                        _showBottomFade ? Colors.transparent : Colors.black,
-                      ],
-                      stops: const [0.0, 0.12, 0.88, 1.0],
-                    ).createShader(bounds),
-                    blendMode: BlendMode.dstIn,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        minHeight: 44,
-                        maxHeight: 120,
-                      ),
-                      child: TextField(
-                        controller: widget.controller,
-                        focusNode: widget.focusNode,
-                        scrollController: _textScrollCtrl,
-                        maxLines: null,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: TextInputAction.newline,
-                        enabled: !widget.isDisabled,
-                        decoration: InputDecoration(
-                          hintText: widget.isListening
-                              ? widget.l10n.voiceInputListening
-                              : widget.l10n.chatInputHint,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.only(
-                            left: widget.canAttach ? 48 : 16,
-                            right: 48,
-                            top: 12,
-                            bottom: 12,
-                          ),
-                          isDense: true,
-                        ),
-                        onSubmitted: widget.isSending || widget.isDisabled
-                            ? null
-                            : (_) => widget.onSend(),
-                      ),
-                    ),
-                  ),
+                  // TextField natively takes the full width and handles scrolling.
+                  // ShaderMask with BlendMode.dstIn is skipped on macOS/desktop:
+                  // Impeller/Metal renders transparent padding areas as dark pixels
+                  // instead of compositing them correctly, producing a dark stripe.
+                  // The scroll-fade effect is not needed on desktop anyway.
+                  _buildTextField(),
                   // Floating left button inside the pill
                   if (widget.canAttach)
                     Positioned(
@@ -4459,7 +4494,70 @@ class _InputBarState extends State<_InputBar>
             ),
           ],
         ),
+          ),
+        ),
       ),
+    );
+  }
+
+  /// Builds the text field, wrapped in a ShaderMask fade on mobile.
+  /// On macOS/desktop the ShaderMask is omitted because BlendMode.dstIn
+  /// renders transparent padding areas as dark pixels on Metal/Impeller.
+  Widget _buildTextField() {
+    final isDesktop =
+        !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+
+    final textField = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: 44,
+        maxHeight: 120,
+      ),
+      child: TextField(
+        controller: widget.controller,
+        focusNode: widget.focusNode,
+        scrollController: _textScrollCtrl,
+        maxLines: null,
+        keyboardType: TextInputType.multiline,
+        textInputAction: TextInputAction.newline,
+        enabled: !widget.isDisabled,
+        decoration: InputDecoration(
+          hintText: widget.isListening
+              ? widget.l10n.voiceInputListening
+              : widget.l10n.chatInputHint,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          contentPadding: EdgeInsets.only(
+            left: widget.canAttach ? 48 : 16,
+            right: 48,
+            top: 12,
+            bottom: 12,
+          ),
+          isDense: true,
+        ),
+        onSubmitted: widget.isSending || widget.isDisabled
+            ? null
+            : (_) => widget.onSend(),
+      ),
+    );
+
+    if (isDesktop) return textField;
+
+    return ShaderMask(
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          _showTopFade ? Colors.transparent : Colors.black,
+          Colors.black,
+          Colors.black,
+          _showBottomFade ? Colors.transparent : Colors.black,
+        ],
+        stops: const [0.0, 0.12, 0.88, 1.0],
+      ).createShader(bounds),
+      blendMode: BlendMode.dstIn,
+      child: textField,
     );
   }
 

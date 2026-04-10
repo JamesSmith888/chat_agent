@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../chat/data/conversation_repository.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 /// Provider that reads the current custom system prompt from SharedPreferences.
 final systemPromptProvider = Provider<String>((ref) {
@@ -99,7 +100,8 @@ class _SystemPromptPageState extends ConsumerState<SystemPromptPage> {
           const SizedBox(width: 8),
         ],
       ),
-      body: Column(
+      body: ResponsiveCenter(
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Description banner
@@ -165,6 +167,7 @@ class _SystemPromptPageState extends ConsumerState<SystemPromptPage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

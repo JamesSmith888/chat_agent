@@ -8,6 +8,7 @@ import '../../../skills/domain/skill_file_info.dart';
 import '../../../skills/domain/user_skill.dart';
 import '../../data/skill_repository.dart';
 import '../skill_notifier.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 class SkillSettingsPage extends ConsumerStatefulWidget {
   const SkillSettingsPage({super.key});
@@ -48,7 +49,8 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
           ),
         ],
       ),
-      body: switch (state) {
+      body: ResponsiveCenter(
+        child: switch (state) {
         SkillLoading() => const Center(child: CircularProgressIndicator()),
         SkillError(:final message) => _ErrorView(
           message: message,
@@ -59,6 +61,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
               ? _EmptyView(onAdd: () => _showCreateDialog(context))
               : _SkillList(skills: skills),
       },
+      ),
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../memory_notifier.dart';
 import '../../domain/user_memory.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 class MemoryPage extends ConsumerStatefulWidget {
   const MemoryPage({super.key});
@@ -43,7 +44,8 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
           ),
         ],
       ),
-      body: Column(
+      body: ResponsiveCenter(
+        child: Column(
         children: [
           // ── Type filter chips ───────────────────────────────────────────
           SingleChildScrollView(
@@ -91,6 +93,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
             },
           ),
         ],
+      ),
       ),
     );
   }

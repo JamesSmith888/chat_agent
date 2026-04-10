@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/user_search_config.dart';
 import '../websearch_notifier.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 class WebSearchSettingsPage extends ConsumerWidget {
   const WebSearchSettingsPage({super.key});
@@ -30,7 +31,8 @@ class WebSearchSettingsPage extends ConsumerWidget {
           ),
         ],
       ),
-      body: switch (state) {
+      body: ResponsiveCenter(
+        child: switch (state) {
         WebSearchLoading() => const Center(child: CircularProgressIndicator()),
         WebSearchError(:final message) => _ErrorView(
           message: message,
@@ -43,6 +45,7 @@ class WebSearchSettingsPage extends ConsumerWidget {
           configs,
         ),
       },
+      ),
     );
   }
 

@@ -181,6 +181,7 @@ class ChatRepository {
     CancelToken? cancelToken,
     String? configId,
     bool accessibilityConnected = false,
+    bool desktopConnected = false,
   }) {
     final controller = StreamController<ChatStreamEvent>();
 
@@ -195,6 +196,7 @@ class ChatRepository {
       cancelToken: cancelToken,
       configId: configId,
       accessibilityConnected: accessibilityConnected,
+      desktopConnected: desktopConnected,
     );
 
     return controller.stream;
@@ -236,6 +238,7 @@ class ChatRepository {
     bool retried = false,
     String? configId,
     bool accessibilityConnected = false,
+    bool desktopConnected = false,
   }) async {
     var shouldCloseOnFinally = true;
     debugPrint(
@@ -286,6 +289,7 @@ class ChatRepository {
             'system_prompt': systemPrompt,
           if (configId != null && configId.isNotEmpty) 'config_id': configId,
           'accessibility_connected': accessibilityConnected,
+          'desktop_connected': desktopConnected,
         },
         cancelToken: cancelToken,
       );
@@ -486,6 +490,7 @@ class ChatRepository {
             retried: true,
             configId: configId,
             accessibilityConnected: accessibilityConnected,
+            desktopConnected: desktopConnected,
           );
           return;
         }
@@ -505,7 +510,11 @@ class ChatRepository {
       // Always close the Dio instance to release the underlying HttpClient,
       // connection pool, and TLS session state.  Without this, each SSE call
       // leaks file descriptors and socket memory.
-      dio.close(force: true);
+      // Wrapped in try-catch: Dio.close() can throw on a corrupted connection
+      // state; an exception here must not prevent controller.close() below.
+      try {
+        dio.close(force: true);
+      } catch (_) {}
       if (shouldCloseOnFinally && !controller.isClosed) {
         await controller.close();
       }
@@ -701,7 +710,11 @@ class ChatRepository {
       controller.addError(e.toString());
     } finally {
       // Always close the Dio instance to release socket resources.
-      dio.close(force: true);
+      // Wrapped in try-catch: Dio.close() can throw on corrupted connection
+      // states; the exception must not prevent controller.close() below.
+      try {
+        dio.close(force: true);
+      } catch (_) {}
       if (!controller.isClosed) await controller.close();
     }
   }

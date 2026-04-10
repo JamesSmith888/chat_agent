@@ -13,6 +13,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
 import '../../../core/services/android_accessibility_service.dart';
+import '../../../core/services/desktop_tool_executor.dart';
 import '../../../core/services/floating_overlay_service.dart';
 import '../../../core/services/pip_service.dart';
 import '../data/chat_repository.dart';
@@ -21,6 +22,25 @@ import '../data/conversation_repository.dart';
 import '../data/quota_repository.dart';
 import '../domain/chat_message.dart';
 import '../../settings/presentation/pages/system_prompt_page.dart';
+
+/// URL schemes permitted by [ChatNotifier._handleLaunchUrl].
+///
+/// The LLM constructs `client__launch_url` arguments; restricting to this
+/// allowlist prevents a malicious or mistaken model output from triggering
+/// dangerous device actions via `javascript:`, `data:`, `file:`, or
+/// `content:` URIs.  Legitimate app deep-links (tel, sms, mailto, geo,
+/// market, itms-apps) are explicitly included so that phone, map, and
+/// app-store actions continue to work.
+const _allowedLaunchSchemes = {
+  'https',
+  'http',
+  'tel',
+  'sms',
+  'mailto',
+  'geo',
+  'market',       // Android Play Store deep-links
+  'itms-apps',    // iOS App Store deep-links
+};
 
 /// Holds the data for an active agent interrupt (tool auth or clarification).
 class InterruptData {
@@ -269,6 +289,29 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// [_onAppBackgrounded] from killing the still-running SSE stream while the
   /// user is temporarily away.  Cleared on [AppLifecycleState.resumed].
   bool _suppressBackgroundCancel = false;
+
+  /// Serial execution queue for `android__` tool commands.
+  ///
+  /// The Python agent blocks on `wait_for_client_result` between tool calls,
+  /// so android commands are inherently sequential at the protocol level.
+  /// This queue codifies that constraint explicitly in the Flutter layer so
+  /// that any unexpected concurrent SSE delivery (e.g. from overlapping
+  /// keep-alive reconnects) cannot trigger simultaneous accessibility
+  /// commands that would race against each other.
+  ///
+  /// Each new android tool invocation is chained onto the previous one:
+  ///   `_androidToolQueue = prev.then((_) => _handleAndroidTool(...))`
+  /// Errors in one step are absorbed so the queue never permanently stalls.
+  Future<void> _androidToolQueue = Future<void>.value();
+
+  /// Serial execution queue for desktop tool calls (mirrors android queue).
+  ///
+  /// Desktop tools (file system / terminal) are dispatched by the cloud agent
+  /// via SSE `tool_call` events.  The agent suspends on an `asyncio.Future`
+  /// until the client POSTs the result back.  Serialising locally prevents
+  /// file-system race conditions (e.g. write then immediate read) and ensures
+  /// terminal commands execute in the order the agent requested.
+  Future<void> _desktopToolQueue = Future<void>.value();
 
   static const _uuid = Uuid();
 
@@ -922,6 +965,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final accessibilityConnected =
         await AndroidAccessibilityService.isEnabled();
 
+    // Query desktop executor availability so the agent can filter desktop__
+    // tools when the platform does not support them.
+    final desktopConnected = DesktopToolExecutor.isSupported;
+
     try {
       // Keep screen on during potentially long-running agent operations.
       unawaited(WakelockPlus.enable());
@@ -936,6 +983,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         cancelToken: cancelToken,
         configId: configId,
         accessibilityConnected: accessibilityConnected,
+        desktopConnected: desktopConnected,
       );
       // Buffer for tool-call argument deltas — flushed on the same throttle
       // cadence as text deltas to avoid excessive state rebuilds.
@@ -1159,52 +1207,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       _updateAssistantMessage(messageId, accumulated, isStreaming: false);
       await _persistCurrentConversation();
     } finally {
-      // Only clear _cancelToken if it still holds the token we created for this
-      // call — a concurrent stream start could have already replaced it.
-      if (identical(_cancelToken, cancelToken)) _cancelToken = null;
-      // Capture before reset so the overlay completion logic below can use it.
-      final wasCancelled = _cancelledByBackground;
-      _cancelledByBackground = false;
-      // A pending interrupt means the turn is PAUSED, not done — respondToInterrupt
-      // will continue it.  Preserve the overlay tracking flag across that boundary
-      // so that respondToInterrupt's finally block can show the completion status.
-      final hasPendingInterrupt = state.pendingInterrupt != null;
-      final overlayWasActive = _overlayActivatedThisTurn;
-      if (!hasPendingInterrupt) _overlayActivatedThisTurn = false;
-      _suppressBackgroundCancel = false;
-
-      // Only finalize pending tool calls when the turn is truly done — a pending
-      // interrupt means the tool result will arrive after auth resolves.
-      if (!hasPendingInterrupt) {
-        _finalizePendingToolCalls(messageId);
-      }
-
-      // If the overlay was active and an interrupt is pending, [showAuthRequest]
-      // was already called inside the InterruptEvent case; leave it showing.
-      // For all other turn endings (success / error / network cancel), show the
-      // completion panel so the user sees the outcome while in another app.
-      if (overlayWasActive && !hasPendingInterrupt) {
-        final isError = state.error != null;
-        final (status, summary) = isError
-            ? ('error', '执行出错，请返回App查看')
-            : wasCancelled
-            ? ('interrupted', '任务已中断')
-            : ('completed', '任务执行完成');
-        await FloatingOverlayService.showCompletion(
-          status: status,
-          summary: summary,
-        );
-      } else if (!overlayWasActive && !hasPendingInterrupt) {
-        // Overlay was never shown this turn — ensure service is stopped.
-        FloatingOverlayService.hideOverlay();
-      }
-      // When hasPendingInterrupt: overlay is showing auth panel; its lifecycle
-      // is managed by the auth flow in respondToInterrupt.
-
-      // Release screen wake lock — allow screen to dim again.
-      unawaited(WakelockPlus.disable());
-
-      state = state.copyWith(isSending: false);
+      await _tearDownStreamTurn(
+        cancelToken,
+        messageId,
+        clearStateFlag: () => state = state.copyWith(isSending: false),
+      );
     }
   }
 
@@ -1461,32 +1468,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       }
       await _persistCurrentConversation();
     } finally {
-      if (identical(_cancelToken, cancelToken)) _cancelToken = null;
-      final wasCancelled = _cancelledByBackground;
-      _cancelledByBackground = false;
-      final hasPendingInterrupt = state.pendingInterrupt != null;
-      final overlayWasActive = _overlayActivatedThisTurn;
-      if (!hasPendingInterrupt) _overlayActivatedThisTurn = false;
-      _suppressBackgroundCancel = false;
-      if (!hasPendingInterrupt) {
-        _finalizePendingToolCalls(assistantId);
-      }
-      if (overlayWasActive && !hasPendingInterrupt) {
-        final isError = state.error != null;
-        final (status, summary) = isError
-            ? ('error', '执行出错，请返回App查看')
-            : wasCancelled
-            ? ('interrupted', '任务已中断')
-            : ('completed', '任务执行完成');
-        await FloatingOverlayService.showCompletion(
-          status: status,
-          summary: summary,
-        );
-      } else if (!overlayWasActive && !hasPendingInterrupt) {
-        FloatingOverlayService.hideOverlay();
-      }
-      unawaited(WakelockPlus.disable());
-      state = state.copyWith(isResuming: false);
+      await _tearDownStreamTurn(
+        cancelToken,
+        assistantId,
+        clearStateFlag: () => state = state.copyWith(isResuming: false),
+      );
     }
   }
 
@@ -1505,6 +1491,80 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     state = state.copyWith(messages: updated);
     _persistCurrentConversation();
   }
+
+  // ---------------------------------------------------------------------------
+  // Shared stream turn teardown
+  // ---------------------------------------------------------------------------
+
+  /// Common cleanup executed in the `finally` block of both [sendMessage] and
+  /// [respondToInterrupt].  Both methods perform identical teardown; the only
+  /// difference is which state flag they clear at the end, which is delegated
+  /// to [clearStateFlag].
+  ///
+  /// Responsibilities (in order):
+  /// 1. Release the cancel token if it still belongs to this call.
+  /// 2. Capture and reset the "cancelled by background" sentinel.
+  /// 3. Determine whether a pending interrupt means the turn is PAUSED.
+  /// 4. Finalize any pending tool-call bubbles (only when truly done).
+  /// 5. Show the overlay completion panel or hide the overlay service.
+  /// 6. Release the screen wake lock.
+  /// 7. Invoke [clearStateFlag] to flip `isSending`/`isResuming` to `false`.
+  Future<void> _tearDownStreamTurn(
+    CancelToken cancelToken,
+    String messageId, {
+    required void Function() clearStateFlag,
+  }) async {
+    // Only clear _cancelToken if it still holds the token we created for this
+    // call — a concurrent stream start could have already replaced it.
+    if (identical(_cancelToken, cancelToken)) _cancelToken = null;
+    // Capture before reset so the overlay completion logic below can use it.
+    final wasCancelled = _cancelledByBackground;
+    _cancelledByBackground = false;
+    // A pending interrupt means the turn is PAUSED, not done — respondToInterrupt
+    // will continue it.  Preserve the overlay tracking flag across that boundary
+    // so that respondToInterrupt's finally block can show the completion status.
+    final hasPendingInterrupt = state.pendingInterrupt != null;
+    final overlayWasActive = _overlayActivatedThisTurn;
+    if (!hasPendingInterrupt) _overlayActivatedThisTurn = false;
+    _suppressBackgroundCancel = false;
+
+    // Only finalize pending tool calls when the turn is truly done — a pending
+    // interrupt means the tool result will arrive after auth resolves.
+    if (!hasPendingInterrupt) {
+      _finalizePendingToolCalls(messageId);
+    }
+
+    // If the overlay was active and an interrupt is pending, [showAuthRequest]
+    // was already called inside the InterruptEvent case; leave it showing.
+    // For all other turn endings (success / error / network cancel), show the
+    // completion panel so the user sees the outcome while in another app.
+    if (overlayWasActive && !hasPendingInterrupt) {
+      final isError = state.error != null;
+      final (status, summary) = isError
+          ? ('error', '执行出错，请返回App查看')
+          : wasCancelled
+          ? ('interrupted', '任务已中断')
+          : ('completed', '任务执行完成');
+      await FloatingOverlayService.showCompletion(
+        status: status,
+        summary: summary,
+      );
+    } else if (!overlayWasActive && !hasPendingInterrupt) {
+      // Overlay was never shown this turn — ensure service is stopped.
+      FloatingOverlayService.hideOverlay();
+    }
+    // When hasPendingInterrupt: overlay is showing auth panel; its lifecycle
+    // is managed by the auth flow in respondToInterrupt.
+
+    // Release screen wake lock — allow screen to dim again.
+    unawaited(WakelockPlus.disable());
+
+    clearStateFlag();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Conversation persistence
+  // ---------------------------------------------------------------------------
 
   /// Save current messages to local storage.
   Future<void> _persistCurrentConversation() async {
@@ -1848,7 +1908,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// need to know about individual namespaces — only this method does.  Adding
   /// a future platform (e.g. `ios__`) requires a single line change here.
   static bool _isClientExecutedTool(String toolName) =>
-      toolName.startsWith('client__') || toolName.startsWith('android__');
+      toolName.startsWith('client__') ||
+      toolName.startsWith('android__') ||
+      toolName.startsWith('desktop__');
 
   /// Routes a client-executed tool to its native handler.
   /// Called fire-and-forget from the SSE stream loop; errors are logged.
@@ -1873,9 +1935,22 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           PipService.enterPipMode();
         }
       } else if (toolName.startsWith('android__')) {
-        // Bidirectional: execute native command and POST result back to agent.
-        // Unlike client__ tools, these are async and report results.
-        _handleAndroidTool(toolName, decoded);
+        // Serial queue: capture current tail before advancing it so the new
+        // closure waits for exactly the call that preceded it.
+        final prev = _androidToolQueue;
+        _androidToolQueue = Future(() async {
+          try { await prev; } catch (_) {} // absorb previous error; queue must continue
+          await _handleAndroidTool(toolName, decoded);
+        });
+      } else if (toolName.startsWith('desktop__')) {
+        // Desktop tools follow the same serial-queue pattern as Android tools:
+        // the cloud agent suspends (asyncio.Future) until the client POSTs the
+        // result back to /api/v1/chat/client-tool-result.
+        final prev = _desktopToolQueue;
+        _desktopToolQueue = Future(() async {
+          try { await prev; } catch (_) {}
+          await _handleDesktopTool(toolName, decoded);
+        });
       }
     } catch (e) {
       debugPrint('[ClientTool] Failed to handle $toolName: $e');
@@ -1977,6 +2052,67 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     };
   }
 
+  // ── Desktop tool dispatch ──────────────────────────────────────────────
+
+  /// Executes a ``desktop__`` tool locally and POSTs the result back to the
+  /// cloud agent, which is blocking on an ``asyncio.Future`` keyed by
+  /// ``thread_id``.
+  ///
+  /// The flow mirrors [_handleAndroidTool] exactly:
+  ///   1. Extract the sub-command from the SSE tool name
+  ///      (``desktop__read_file`` → ``read_file``).
+  ///   2. Delegate to [DesktopToolExecutor.executeCommand] which performs the
+  ///      operation using ``dart:io`` and returns a result map.
+  ///   3. POST the result to ``/api/v1/chat/client-tool-result`` so the
+  ///      Python ``asyncio.Future`` resolves and the LLM receives the output.
+  Future<void> _handleDesktopTool(
+    String toolName,
+    Map<String, dynamic> args,
+  ) async {
+    final threadId = state.activeConversationId;
+    if (threadId == null) {
+      debugPrint('[DesktopTool] No active thread_id — cannot post result');
+      return;
+    }
+
+    final command = toolName.replaceFirst('desktop__', '');
+    debugPrint('[DesktopTool] Dispatching: $command');
+
+    Map<String, dynamic> result;
+    try {
+      result = await DesktopToolExecutor.executeCommand(command, args);
+    } catch (e) {
+      result = {'ok': false, 'data': null, 'error': e.toString()};
+      debugPrint('[DesktopTool] executeCommand($command) threw: $e');
+    }
+
+    // POST the result back to the Python agent.
+    try {
+      final repo = ref.read(clientResultRepositoryProvider);
+      await repo.submitClientToolResult(threadId: threadId, result: result);
+      debugPrint('[DesktopTool] $command → ok=${result['ok']} posted to agent');
+    } catch (e) {
+      debugPrint('[DesktopTool] Failed to post result for $command: $e');
+    }
+  }
+
+  /// Returns a human-readable Chinese label for a desktop__ command name.
+  static String _commandLabelDesktop(String command) {
+    return switch (command) {
+      'read_file' => '正在读取文件…',
+      'write_file' => '正在写入文件…',
+      'list_files' => '正在列出文件…',
+      'search_files' => '正在搜索文件…',
+      'create_directory' => '正在创建目录…',
+      'move_file' => '正在移动文件…',
+      'delete_file' => '正在删除文件…',
+      'file_info' => '正在获取文件信息…',
+      'run_command' => '正在执行命令…',
+      'run_script' => '正在执行脚本…',
+      _ => '桌面操作：$command',
+    };
+  }
+
   /// Launches a URL or deep link on the device.
   ///
   /// The Python backend constructs the platform-specific URL; Flutter simply
@@ -1990,6 +2126,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   ///   android_url  – URL to use on Android (falls back to ios_url if absent)
   ///   fallback_url – Used when the primary URL cannot be launched (optional)
   ///   label        – Human-readable description used in debug logs (optional)
+  ///
+  /// Only URLs whose scheme is in [_allowedLaunchSchemes] are launched.
+  /// Any other scheme (e.g. `javascript:`, `data:`, `file:`) is silently
+  /// rejected to prevent a malicious LLM response from triggering dangerous
+  /// device actions via URL-scheme exploitation.
   Future<void> _handleLaunchUrl(Map<String, dynamic> args) async {
     final iosUrl = (args['ios_url'] as String?) ?? '';
     final androidUrl = (args['android_url'] as String?) ?? iosUrl;
@@ -2005,6 +2146,13 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     Future<bool> tryLaunch(String raw) async {
       final uri = Uri.tryParse(raw);
       if (uri == null) return false;
+      // Allowlist check: reject schemes that are not on the safe list.
+      // This prevents prompt-injected `javascript:`, `data:`, or `file:` URLs
+      // from executing on the device.
+      if (!_allowedLaunchSchemes.contains(uri.scheme.toLowerCase())) {
+        debugPrint('[ClientTool] launch_url: rejected scheme "${uri.scheme}" for $raw');
+        return false;
+      }
       try {
         if (await canLaunchUrl(uri)) {
           await launchUrl(uri, mode: LaunchMode.externalApplication);

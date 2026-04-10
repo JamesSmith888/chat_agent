@@ -2,7 +2,7 @@ name: chat_agent
 description: "AI Chat Agent mobile application"
 publish_to: 'none'
 
-version: 0.1.11+12
+version: 0.1.13+14
 
 environment:
   sdk: ^3.11.1
@@ -49,6 +49,9 @@ dependencies:
 
   # Keep screen on during long streaming operations
   wakelock_plus: ^1.2.8
+
+  # Path manipulation (used by DesktopToolExecutor)
+  path: ^1.9.0
 
 dev_dependencies:
   flutter_test:

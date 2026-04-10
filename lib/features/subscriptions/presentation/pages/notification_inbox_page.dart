@@ -10,6 +10,7 @@ import '../../../chat/presentation/chat_notifier.dart';
 import '../../data/subscription_repository.dart';
 import '../../domain/notification_content.dart';
 import '../subscription_notifier.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 /// Inbox page that lists scheduled content push notifications.
 class NotificationInboxPage extends ConsumerWidget {
@@ -32,7 +33,8 @@ class NotificationInboxPage extends ConsumerWidget {
             ),
         ],
       ),
-      body: switch (state) {
+      body: ResponsiveCenter(
+        child: switch (state) {
         InboxLoading() => const Center(child: CircularProgressIndicator()),
         InboxError(:final message) => Center(
           child: Column(
@@ -83,6 +85,7 @@ class NotificationInboxPage extends ConsumerWidget {
                   ),
                 ),
       },
+      ),
     );
   }
 

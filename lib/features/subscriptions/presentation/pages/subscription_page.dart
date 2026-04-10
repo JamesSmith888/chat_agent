@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/user_subscription.dart';
 import '../subscription_notifier.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 /// Subscription management page — CRUD for scheduled content push tasks.
 class SubscriptionPage extends ConsumerStatefulWidget {
@@ -30,35 +31,37 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.subscriptionsTitle)),
-      body: switch (state) {
-        SubscriptionLoading() => const Center(
-          child: CircularProgressIndicator(),
-        ),
-        SubscriptionError(:final message) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(message),
-              const SizedBox(height: 12),
-              TextButton(
-                onPressed: () =>
-                    ref.read(subscriptionNotifierProvider.notifier).load(),
-                child: Text(l10n.retry),
-              ),
-            ],
+      body: ResponsiveCenter(
+        child: switch (state) {
+          SubscriptionLoading() => const Center(
+            child: CircularProgressIndicator(),
           ),
-        ),
-        SubscriptionLoaded(:final subscriptions) =>
-          subscriptions.isEmpty
-              ? _EmptyView(l10n: l10n)
-              : ListView.separated(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemCount: subscriptions.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (context, index) =>
-                      _SubscriptionCard(sub: subscriptions[index]),
+          SubscriptionError(:final message) => Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(message),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () =>
+                      ref.read(subscriptionNotifierProvider.notifier).load(),
+                  child: Text(l10n.retry),
                 ),
-      },
+              ],
+            ),
+          ),
+          SubscriptionLoaded(:final subscriptions) =>
+            subscriptions.isEmpty
+                ? _EmptyView(l10n: l10n)
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: subscriptions.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, index) =>
+                        _SubscriptionCard(sub: subscriptions[index]),
+                  ),
+        },
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showCreateSheet(context, l10n),
         child: const Icon(Icons.add),

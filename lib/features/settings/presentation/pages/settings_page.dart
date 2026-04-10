@@ -18,6 +18,7 @@ import '../../data/update_repository.dart';
 import '../../domain/app_release.dart';
 import '../update_notifier.dart';
 import 'system_prompt_page.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -74,7 +75,8 @@ class SettingsPage extends ConsumerWidget {
         ),
         title: Text(l10n.settingsTitle),
       ),
-      body: ListView(
+      body: ResponsiveCenter(
+        child: ListView(
         children: [
           const SizedBox(height: 8),
 
@@ -534,6 +536,7 @@ class SettingsPage extends ConsumerWidget {
           ),
           const SizedBox(height: 48),
         ],
+      ),
       ),
     );
   }

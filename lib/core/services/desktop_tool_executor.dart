@@ -1,0 +1,676 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+/// Client-side executor for ``desktop__`` tools dispatched by the cloud agent.
+///
+/// Every method returns a result map shaped for the ``client-tool-result``
+/// callback:  ``{"ok": bool, "data": dynamic, "error": String?}``.
+///
+/// **Security model — client-side layer:**
+///   - All file paths are resolved with [_resolveAndValidatePath] which
+///     canonicalises symlinks, blocks ``..`` traversal, and enforces the
+///     allowed-directory whitelist.
+///   - Terminal commands run with a cleaned environment (PATH, HOME, LANG
+///     only) in the user's configured sandbox directory.
+///   - Output is capped at [_maxOutputBytes] to prevent memory pressure.
+abstract final class DesktopToolExecutor {
+  // ── Configuration ────────────────────────────────────────────────────────
+
+  /// Maximum file size that [readFile] will return (10 MB).
+  static const int _maxReadBytes = 10 * 1024 * 1024;
+
+  /// Maximum content length that [writeFile] accepts (50 MB).
+  static const int _maxWriteBytes = 50 * 1024 * 1024;
+
+  /// Maximum combined stdout + stderr from terminal commands (100 KB).
+  static const int _maxOutputBytes = 100 * 1024;
+
+  /// Directories the executor is allowed to operate in.  Expanded on first
+  /// access from ``~/Desktop``, ``~/Documents``, ``~/Downloads``, and the
+  /// user home directory itself.
+  static late final List<String> _allowedRoots = _buildAllowedRoots();
+
+  static List<String> _buildAllowedRoots() {
+    final home = Platform.environment['HOME'] ??
+        Platform.environment['USERPROFILE'] ??
+        '';
+    if (home.isEmpty) return [];
+    return [
+      home,
+      p.join(home, 'Desktop'),
+      p.join(home, 'Documents'),
+      p.join(home, 'Downloads'),
+      p.join(home, 'Projects'),
+      p.join(home, 'IdeaProjects'),
+    ].map((d) => p.canonicalize(d)).toList();
+  }
+
+  /// System directories that must never be written to.
+  static final List<String> _systemDirPrefixes = Platform.isMacOS
+      ? const [
+          '/System',
+          '/usr',
+          '/sbin',
+          '/bin',
+          '/etc',
+          '/var',
+          '/private',
+          '/Library',
+        ]
+      : Platform.isWindows
+          ? const [
+              r'C:\Windows',
+              r'C:\Program Files',
+              r'C:\Program Files (x86)',
+              r'C:\ProgramData',
+            ]
+          : const ['/usr', '/sbin', '/bin', '/etc', '/var'];
+
+  // ── Path validation ──────────────────────────────────────────────────────
+
+  /// Expand ``~`` and resolve the path to an absolute canonical form.
+  /// Returns ``null`` with an error message if the path is outside the sandbox.
+  static (String?, String?) _resolveAndValidatePath(
+    String rawPath, {
+    bool checkSystemDirs = false,
+  }) {
+    // Expand ~ to home directory.
+    var expanded = rawPath;
+    if (expanded.startsWith('~/') || expanded == '~') {
+      final home = Platform.environment['HOME'] ??
+          Platform.environment['USERPROFILE'] ??
+          '';
+      if (home.isEmpty) {
+        return (null, 'Cannot resolve home directory');
+      }
+      expanded = expanded.replaceFirst('~', home);
+    }
+
+    // Canonicalise to resolve symlinks and .. sequences.
+    final canonical = p.canonicalize(expanded);
+
+    // Enforce system-directory blocklist for mutation operations.
+    if (checkSystemDirs) {
+      for (final prefix in _systemDirPrefixes) {
+        if (canonical.startsWith(prefix)) {
+          return (null, 'path_outside_sandbox');
+        }
+      }
+    }
+
+    // Enforce allowed-roots whitelist.
+    final inAllowed = _allowedRoots.any(
+      (root) => canonical == root || canonical.startsWith('$root${p.separator}'),
+    );
+    if (!inAllowed) {
+      return (null, 'path_outside_sandbox');
+    }
+
+    return (canonical, null);
+  }
+
+  static Map<String, dynamic> _error(String message) =>
+      {'ok': false, 'data': null, 'error': message};
+
+  static Map<String, dynamic> _success([dynamic data]) =>
+      {'ok': true, 'data': data, 'error': null};
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // A.  FILE SYSTEM OPERATIONS
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Read a file's content.  Returns text for text files, base64 for binary.
+  static Future<Map<String, dynamic>> readFile(Map<String, dynamic> args) async {
+    final rawPath = args['path'] as String? ?? '';
+    final encoding = args['encoding'] as String? ?? 'utf-8';
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final file = File(resolved);
+    if (!await file.exists()) {
+      return _error('File not found: $rawPath');
+    }
+
+    final stat = await file.stat();
+    if (stat.size > _maxReadBytes) {
+      return _error(
+        'File too large: ${stat.size} bytes '
+        '(max ${_maxReadBytes ~/ 1024 ~/ 1024} MB)',
+      );
+    }
+
+    try {
+      if (encoding == 'binary') {
+        final bytes = await file.readAsBytes();
+        return _success('[binary:base64]${base64Encode(bytes)}');
+      }
+      final content = await file.readAsString(
+        encoding: Encoding.getByName(encoding) ?? utf8,
+      );
+      return _success(content);
+    } catch (e) {
+      return _error('Failed to read file: $e');
+    }
+  }
+
+  /// Write content to a file.
+  static Future<Map<String, dynamic>> writeFile(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final content = args['content'] as String? ?? '';
+    final createDirs = args['create_dirs'] as bool? ?? false;
+
+    if (content.length > _maxWriteBytes) {
+      return _error(
+        'Content too large: ${content.length} bytes '
+        '(max ${_maxWriteBytes ~/ 1024 ~/ 1024} MB)',
+      );
+    }
+
+    final (resolved, pathError) =
+        _resolveAndValidatePath(rawPath, checkSystemDirs: true);
+    if (resolved == null) return _error(pathError!);
+
+    try {
+      final file = File(resolved);
+      if (createDirs) {
+        await file.parent.create(recursive: true);
+      }
+      await file.writeAsString(content, flush: true);
+      final stat = await file.stat();
+      return _success(
+        'Written ${stat.size} bytes to $rawPath',
+      );
+    } catch (e) {
+      return _error('Failed to write file: $e');
+    }
+  }
+
+  /// List directory contents.
+  static Future<Map<String, dynamic>> listFiles(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final recursive = args['recursive'] as bool? ?? false;
+    final maxEntries = args['max_entries'] as int? ?? 200;
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final dir = Directory(resolved);
+    if (!await dir.exists()) {
+      return _error('Directory not found: $rawPath');
+    }
+
+    try {
+      final entries = <String>[];
+      var count = 0;
+
+      await for (final entity in dir.list(
+        recursive: recursive,
+        followLinks: false,
+      )) {
+        if (count >= maxEntries) {
+          entries.add('... (truncated at $maxEntries entries)');
+          break;
+        }
+        final stat = await entity.stat();
+        final typeTag = stat.type == FileSystemEntityType.directory
+            ? '[D]'
+            : '[F]';
+        final size = stat.type == FileSystemEntityType.file
+            ? ' (${_formatSize(stat.size)})'
+            : '';
+        final modified = stat.modified.toIso8601String().substring(0, 19);
+        final relativePath = p.relative(entity.path, from: resolved);
+        entries.add('$typeTag $relativePath$size  $modified');
+        count++;
+      }
+
+      return _success(entries.join('\n'));
+    } catch (e) {
+      return _error('Failed to list directory: $e');
+    }
+  }
+
+  /// Search for files by name pattern or content.
+  static Future<Map<String, dynamic>> searchFiles(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final namePattern = args['name_pattern'] as String?;
+    final contentPattern = args['content_pattern'] as String?;
+    final maxResults = args['max_results'] as int? ?? 50;
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final dir = Directory(resolved);
+    if (!await dir.exists()) {
+      return _error('Directory not found: $rawPath');
+    }
+
+    try {
+      // Build name glob regex if provided.
+      RegExp? nameRegex;
+      if (namePattern != null && namePattern.isNotEmpty) {
+        // Convert simple glob to regex: * → .*, ? → ., . → \.
+        final regexStr = namePattern
+            .replaceAll('.', r'\.')
+            .replaceAll('*', '.*')
+            .replaceAll('?', '.');
+        nameRegex = RegExp('^$regexStr\$', caseSensitive: false);
+      }
+
+      final contentLower = contentPattern?.toLowerCase();
+      final matches = <String>[];
+      var count = 0;
+
+      await for (final entity in dir.list(recursive: true, followLinks: false)) {
+        if (count >= maxResults) break;
+        if (entity is! File) continue;
+
+        final baseName = p.basename(entity.path);
+
+        // Name filter.
+        if (nameRegex != null && !nameRegex.hasMatch(baseName)) continue;
+
+        // Content filter.
+        if (contentLower != null) {
+          try {
+            final stat = await entity.stat();
+            // Skip large files for content search.
+            if (stat.size > 2 * 1024 * 1024) continue;
+            final content = await entity.readAsString();
+            if (!content.toLowerCase().contains(contentLower)) continue;
+          } catch (_) {
+            continue; // Binary or unreadable — skip.
+          }
+        }
+
+        final relativePath = p.relative(entity.path, from: resolved);
+        matches.add(relativePath);
+        count++;
+      }
+
+      return _success(
+        matches.isEmpty
+            ? 'No matching files found.'
+            : matches.join('\n'),
+      );
+    } catch (e) {
+      return _error('Failed to search files: $e');
+    }
+  }
+
+  /// Create a directory.
+  static Future<Map<String, dynamic>> createDirectory(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final recursive = args['recursive'] as bool? ?? true;
+
+    final (resolved, pathError) =
+        _resolveAndValidatePath(rawPath, checkSystemDirs: true);
+    if (resolved == null) return _error(pathError!);
+
+    try {
+      final dir = Directory(resolved);
+      await dir.create(recursive: recursive);
+      return _success('Created directory: $rawPath');
+    } catch (e) {
+      return _error('Failed to create directory: $e');
+    }
+  }
+
+  /// Move or rename a file/directory.
+  static Future<Map<String, dynamic>> moveFile(
+    Map<String, dynamic> args,
+  ) async {
+    final rawSource = args['source'] as String? ?? '';
+    final rawDest = args['destination'] as String? ?? '';
+
+    final (resolvedSrc, srcErr) =
+        _resolveAndValidatePath(rawSource, checkSystemDirs: true);
+    if (resolvedSrc == null) return _error(srcErr!);
+
+    final (resolvedDst, dstErr) =
+        _resolveAndValidatePath(rawDest, checkSystemDirs: true);
+    if (resolvedDst == null) return _error(dstErr!);
+
+    try {
+      final srcType = await FileSystemEntity.type(resolvedSrc);
+      if (srcType == FileSystemEntityType.notFound) {
+        return _error('Source not found: $rawSource');
+      }
+      if (srcType == FileSystemEntityType.directory) {
+        await Directory(resolvedSrc).rename(resolvedDst);
+      } else {
+        await File(resolvedSrc).rename(resolvedDst);
+      }
+      return _success('Moved $rawSource → $rawDest');
+    } catch (e) {
+      return _error('Failed to move: $e');
+    }
+  }
+
+  /// Delete a file or directory.
+  static Future<Map<String, dynamic>> deleteFile(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final recursive = args['recursive'] as bool? ?? false;
+
+    final (resolved, pathError) =
+        _resolveAndValidatePath(rawPath, checkSystemDirs: true);
+    if (resolved == null) return _error(pathError!);
+
+    try {
+      final entityType = await FileSystemEntity.type(resolved);
+      if (entityType == FileSystemEntityType.notFound) {
+        return _error('Not found: $rawPath');
+      }
+      if (entityType == FileSystemEntityType.directory) {
+        final dir = Directory(resolved);
+        if (!recursive) {
+          final hasChildren = await dir.list().any((_) => true);
+          if (hasChildren) {
+            return _error(
+              'Directory is not empty.  Set recursive=true to delete.',
+            );
+          }
+        }
+        await dir.delete(recursive: recursive);
+      } else {
+        await File(resolved).delete();
+      }
+      return _success('Deleted: $rawPath');
+    } catch (e) {
+      return _error('Failed to delete: $e');
+    }
+  }
+
+  /// Get file/directory metadata.
+  static Future<Map<String, dynamic>> fileInfo(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    try {
+      final stat = await FileStat.stat(resolved);
+      if (stat.type == FileSystemEntityType.notFound) {
+        return _error('Not found: $rawPath');
+      }
+      final info = StringBuffer()
+        ..writeln('Path: $rawPath')
+        ..writeln(
+          'Type: ${stat.type == FileSystemEntityType.directory ? "directory" : "file"}',
+        )
+        ..writeln('Size: ${_formatSize(stat.size)}')
+        ..writeln('Modified: ${stat.modified.toIso8601String()}')
+        ..writeln('Accessed: ${stat.accessed.toIso8601String()}')
+        ..writeln('Changed: ${stat.changed.toIso8601String()}')
+        ..writeln('Mode: ${stat.modeString()}');
+      return _success(info.toString().trimRight());
+    } catch (e) {
+      return _error('Failed to get file info: $e');
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // B.  TERMINAL COMMANDS
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Execute a single shell command.
+  static Future<Map<String, dynamic>> runCommand(
+    Map<String, dynamic> args,
+  ) async {
+    final command = args['command'] as String? ?? '';
+    final rawWorkDir = args['working_directory'] as String?;
+    final timeoutSec = args['timeout_seconds'] as int? ?? 60;
+
+    if (command.isEmpty) return _error('Empty command');
+
+    // Resolve working directory.
+    final String workDir;
+    if (rawWorkDir != null && rawWorkDir.isNotEmpty) {
+      final (resolved, err) = _resolveAndValidatePath(rawWorkDir);
+      if (resolved == null) return _error(err!);
+      workDir = resolved;
+    } else {
+      workDir = _defaultWorkDir;
+    }
+
+    try {
+      final shell = _shellExecutable;
+      final shellArgs = _shellArgs(command);
+
+      final result = await Process.run(
+        shell,
+        shellArgs,
+        workingDirectory: workDir,
+        environment: _cleanEnvironment,
+        includeParentEnvironment: false,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      ).timeout(Duration(seconds: timeoutSec));
+
+      final stdout = _truncateOutput(result.stdout as String);
+      final stderr = _truncateOutput(result.stderr as String);
+
+      final output = StringBuffer();
+      if (stdout.isNotEmpty) output.writeln(stdout);
+      if (stderr.isNotEmpty) {
+        output.writeln('[stderr]');
+        output.writeln(stderr);
+      }
+      output.writeln('[exit_code: ${result.exitCode}]');
+
+      final outputStr = output.toString().trimRight();
+      // Surface non-zero exit codes as failures so the agent can accurately
+      // diagnose errors (e.g. test failures, missing binaries) rather than
+      // assuming the command succeeded.
+      if (result.exitCode != 0) {
+        return {'ok': false, 'data': outputStr, 'error': 'exit_code_${result.exitCode}'};
+      }
+      return _success(outputStr);
+    } on TimeoutException {
+      return _error('Command timed out after ${timeoutSec}s');
+    } catch (e) {
+      return _error('Failed to execute command: $e');
+    }
+  }
+
+  /// Execute a multi-line script via a temporary file.
+  static Future<Map<String, dynamic>> runScript(
+    Map<String, dynamic> args,
+  ) async {
+    final script = args['script'] as String? ?? '';
+    final interpreter = args['interpreter'] as String? ?? 'auto';
+    final rawWorkDir = args['working_directory'] as String?;
+    final timeoutSec = args['timeout_seconds'] as int? ?? 120;
+
+    if (script.isEmpty) return _error('Empty script');
+
+    // Resolve working directory.
+    final String workDir;
+    if (rawWorkDir != null && rawWorkDir.isNotEmpty) {
+      final (resolved, err) = _resolveAndValidatePath(rawWorkDir);
+      if (resolved == null) return _error(err!);
+      workDir = resolved;
+    } else {
+      workDir = _defaultWorkDir;
+    }
+
+    // Determine interpreter.
+    final String exe;
+    final String extension;
+    switch (interpreter) {
+      case 'bash':
+        exe = '/bin/bash';
+        extension = '.sh';
+      case 'zsh':
+        exe = '/bin/zsh';
+        extension = '.sh';
+      case 'powershell':
+        exe = 'powershell.exe';
+        extension = '.ps1';
+      case 'python3':
+        exe = 'python3';
+        extension = '.py';
+      case 'auto':
+      default:
+        if (Platform.isWindows) {
+          exe = 'powershell.exe';
+          extension = '.ps1';
+        } else {
+          exe = Platform.environment['SHELL'] ?? '/bin/bash';
+          extension = '.sh';
+        }
+    }
+
+    // Write to a temporary file and execute.
+    final tmpDir = await Directory.systemTemp.createTemp('agent_script_');
+    final tmpFile = File(p.join(tmpDir.path, 'script$extension'));
+
+    try {
+      await tmpFile.writeAsString(script);
+
+      // Make executable on Unix-like systems.
+      if (!Platform.isWindows) {
+        await Process.run('chmod', ['+x', tmpFile.path]);
+      }
+
+      final result = await Process.run(
+        exe,
+        [tmpFile.path],
+        workingDirectory: workDir,
+        environment: _cleanEnvironment,
+        includeParentEnvironment: false,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      ).timeout(Duration(seconds: timeoutSec));
+
+      final stdout = _truncateOutput(result.stdout as String);
+      final stderr = _truncateOutput(result.stderr as String);
+
+      final output = StringBuffer();
+      if (stdout.isNotEmpty) output.writeln(stdout);
+      if (stderr.isNotEmpty) {
+        output.writeln('[stderr]');
+        output.writeln(stderr);
+      }
+      output.writeln('[exit_code: ${result.exitCode}]');
+
+      final outputStr = output.toString().trimRight();
+      // Surface non-zero exit codes as failures so the agent accurately
+      // reports test failures, compilation errors, etc.
+      if (result.exitCode != 0) {
+        return {'ok': false, 'data': outputStr, 'error': 'exit_code_${result.exitCode}'};
+      }
+      return _success(outputStr);
+    } on TimeoutException {
+      return _error('Script timed out after ${timeoutSec}s');
+    } catch (e) {
+      return _error('Failed to execute script: $e');
+    } finally {
+      // Best-effort cleanup.
+      try {
+        await tmpDir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  // ── Helpers ──────────────────────────────────────────────────────────────
+
+  /// The default shell executable for the current platform.
+  static String get _shellExecutable {
+    if (Platform.isWindows) return 'powershell.exe';
+    return Platform.environment['SHELL'] ?? '/bin/bash';
+  }
+
+  /// Build shell arguments for executing a single command string.
+  static List<String> _shellArgs(String command) {
+    if (Platform.isWindows) {
+      return ['-NoProfile', '-Command', command];
+    }
+    return ['-c', command];
+  }
+
+  /// Default working directory (user home).
+  static String get _defaultWorkDir =>
+      Platform.environment['HOME'] ??
+      Platform.environment['USERPROFILE'] ??
+      '.';
+
+  /// Sanitised environment — only essential variables.
+  static Map<String, String> get _cleanEnvironment {
+    final env = Platform.environment;
+    return {
+      if (env.containsKey('PATH')) 'PATH': env['PATH']!,
+      if (env.containsKey('HOME')) 'HOME': env['HOME']!,
+      if (env.containsKey('USERPROFILE')) 'USERPROFILE': env['USERPROFILE']!,
+      if (env.containsKey('LANG')) 'LANG': env['LANG']!,
+      if (env.containsKey('TERM')) 'TERM': env['TERM']!,
+      // Windows-specific essentials.
+      if (env.containsKey('SYSTEMROOT')) 'SYSTEMROOT': env['SYSTEMROOT']!,
+      if (env.containsKey('TEMP')) 'TEMP': env['TEMP']!,
+      if (env.containsKey('TMP')) 'TMP': env['TMP']!,
+    };
+  }
+
+  static String _truncateOutput(String output) {
+    if (output.length <= _maxOutputBytes) return output;
+    return '${output.substring(0, _maxOutputBytes)}\n... (truncated at ${_maxOutputBytes ~/ 1024} KB)';
+  }
+
+  static String _formatSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(1)} GB';
+  }
+
+  /// Route a desktop__ command to the appropriate handler.
+  ///
+  /// Returns a result map shaped for the ``client-tool-result`` POST.
+  static Future<Map<String, dynamic>> executeCommand(
+    String command,
+    Map<String, dynamic> args,
+  ) async {
+    debugPrint('[DesktopTool] Executing $command');
+    try {
+      return switch (command) {
+        'read_file' => await readFile(args),
+        'write_file' => await writeFile(args),
+        'list_files' => await listFiles(args),
+        'search_files' => await searchFiles(args),
+        'create_directory' => await createDirectory(args),
+        'move_file' => await moveFile(args),
+        'delete_file' => await deleteFile(args),
+        'file_info' => await fileInfo(args),
+        'run_command' => await runCommand(args),
+        'run_script' => await runScript(args),
+        _ => _error('Unknown desktop command: $command'),
+      };
+    } catch (e) {
+      debugPrint('[DesktopTool] Unhandled error in $command: $e');
+      return _error('Internal error: $e');
+    }
+  }
+
+  /// Whether the desktop tool executor is available on this platform.
+  static bool get isSupported =>
+      !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+}

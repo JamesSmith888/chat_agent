@@ -6,6 +6,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../apiconfig/domain/model_info.dart';
 import '../../../apiconfig/domain/user_api_config.dart';
 import '../apiconfig_notifier.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 class ApiConfigSettingsPage extends ConsumerStatefulWidget {
   const ApiConfigSettingsPage({super.key});
@@ -44,7 +45,8 @@ class _ApiConfigSettingsPageState extends ConsumerState<ApiConfigSettingsPage> {
           ),
         ],
       ),
-      body: switch (state) {
+      body: ResponsiveCenter(
+        child: switch (state) {
         ApiConfigLoading() => const Center(child: CircularProgressIndicator()),
         ApiConfigError(:final message) => _ErrorView(
           message: message,
@@ -55,6 +57,7 @@ class _ApiConfigSettingsPageState extends ConsumerState<ApiConfigSettingsPage> {
               ? _EmptyView(onAdd: () => _openSavePage(context))
               : _ConfigList(configs: configs, onEdit: _openEditPage),
       },
+      ),
     );
   }
 

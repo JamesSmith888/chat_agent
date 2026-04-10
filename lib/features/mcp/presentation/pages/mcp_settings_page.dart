@@ -7,6 +7,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../domain/mcp_server_config.dart';
 import '../mcp_notifier.dart';
 import 'mcp_server_detail_page.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 class McpSettingsPage extends ConsumerStatefulWidget {
   const McpSettingsPage({super.key});
@@ -47,7 +48,8 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
           ),
         ],
       ),
-      body: switch (state) {
+      body: ResponsiveCenter(
+        child: switch (state) {
         McpLoading() => const Center(child: CircularProgressIndicator()),
         McpError(:final message) => _ErrorView(
           message: message,
@@ -58,6 +60,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
               ? _EmptyView(onAdd: () => _showAddDialog(context))
               : _ServerList(servers: servers),
       },
+      ),
     );
   }
 

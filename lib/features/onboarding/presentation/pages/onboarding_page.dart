@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import '../../../../core/responsive/responsive_center.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -34,7 +35,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      body: SafeArea(
+      body: ResponsiveCenter(
+        maxWidth: 520,
+        child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
@@ -157,6 +160,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
               const SizedBox(height: 32),
             ],
           ),
+        ),
         ),
       ),
     );

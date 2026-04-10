@@ -9,6 +9,7 @@ import '../../../skills/presentation/skill_notifier.dart';
 import '../marketplace_notifier.dart';
 import '../../domain/marketplace_item.dart';
 import '../widgets/marketplace_item_card.dart';
+import '../../../../core/responsive/responsive_center.dart';
 
 class MarketplaceDetailPage extends ConsumerStatefulWidget {
   const MarketplaceDetailPage({super.key, required this.summary});
@@ -30,7 +31,8 @@ class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.summary.displayName)),
-      body: switch (detailState) {
+      body: ResponsiveCenter(
+        child: switch (detailState) {
         MarketplaceDetailLoading() => const Center(
           child: CircularProgressIndicator(),
         ),
@@ -64,6 +66,7 @@ class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
           onRate: (r) => _doRate(context, r, l10n),
         ),
       },
+      ),
     );
   }
 
