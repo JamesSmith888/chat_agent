@@ -93,6 +93,7 @@ class ChatState {
     this.aiSuggestionsEnabled = true,
     this.accessibilityServiceNeeded = false,
     this.isInPipMode = false,
+    this.targetDeviceId,
   });
 
   /// All persisted conversations (sorted newest first).
@@ -166,6 +167,11 @@ class ChatState {
   /// Set by [ChatNotifier] via the native PiP event stream.
   final bool isInPipMode;
 
+  /// The remote PC device ID selected for this conversation.
+  /// When set, desktop__* tools are routed to this remote worker instead of
+  /// being executed locally.  Mirrors [selectedConfigId] in persistence logic.
+  final String? targetDeviceId;
+
   /// True when the input bar should be blocked (generating or awaiting interrupt).
   bool get isInputBlocked =>
       isSending || isResuming || pendingInterrupt != null;
@@ -207,6 +213,8 @@ class ChatState {
     bool? accessibilityServiceNeeded,
     bool clearAccessibilityHint = false,
     bool? isInPipMode,
+    String? targetDeviceId,
+    bool clearTargetDeviceId = false,
   }) {
     return ChatState(
       conversations: conversations ?? this.conversations,
@@ -246,6 +254,9 @@ class ChatState {
           ? false
           : accessibilityServiceNeeded ?? this.accessibilityServiceNeeded,
       isInPipMode: isInPipMode ?? this.isInPipMode,
+      targetDeviceId: clearTargetDeviceId
+          ? null
+          : targetDeviceId ?? this.targetDeviceId,
     );
   }
 }
@@ -321,6 +332,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     ref.onDispose(() {
       WidgetsBinding.instance.removeObserver(this);
       _pipSubscription?.cancel();
+      _overlayAuthSubscription?.cancel();
     });
     // Subscribe to native PiP mode changes.
     // Cancel any previous subscription before creating a new one to prevent
@@ -577,6 +589,25 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   // Config selection (per-conversation key override)
   // ---------------------------------------------------------------------------
 
+  /// Select a remote PC device to route desktop__* tools for this conversation.
+  /// Pass null to clear the selection and run tools locally (if desktop is connected).
+  /// The selection is persisted to SharedPreferences keyed by conversation ID.
+  Future<void> selectTargetDevice(String? deviceId) async {
+    final convId = state.activeConversationId;
+    if (convId != null) {
+      final prefs = ref.read(sharedPreferencesProvider);
+      final key = 'conv_${convId}_targetDeviceId';
+      if (deviceId != null) {
+        await prefs.setString(key, deviceId);
+      } else {
+        await prefs.remove(key);
+      }
+    }
+    state = deviceId != null
+        ? state.copyWith(targetDeviceId: deviceId)
+        : state.copyWith(clearTargetDeviceId: true);
+  }
+
   /// Select a specific API config for the current conversation.
   /// Pass null to clear the override and use the globally active config.
   /// The selection is persisted to SharedPreferences keyed by conversation ID.
@@ -756,8 +787,17 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     List<ChatAttachment> attachments = const [],
   }) async {
     final trimmedPrompt = prompt.trim();
-    if ((trimmedPrompt.isEmpty && attachments.isEmpty) || state.isSending)
+    if ((trimmedPrompt.isEmpty && attachments.isEmpty) || state.isSending) {
       return;
+    }
+
+    // Raise the isSending flag **before** the first await so a second
+    // concurrent sendMessage call that arrives while _isLoggedIn() is in
+    // flight sees isSending=true and exits early.  Without this, both calls
+    // could both see isSending=false (the flag was set too late, after the
+    // first await), generate different UUIDs, and create duplicate sessions.
+    state = state.copyWith(isSending: true, error: null);
+
     debugPrint(
       '[ChatNotifier] submitUserTurn called, text_len=${trimmedPrompt.length}, attachments=${attachments.length}',
     );
@@ -769,7 +809,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     if (!isLoggedIn && state.isAnonymousLimitReached) {
       debugPrint('[ChatNotifier] Anonymous limit reached');
-      state = state.copyWith(error: 'anonymous_limit_reached');
+      state = state.copyWith(error: 'anonymous_limit_reached', isSending: false);
       return;
     }
 
@@ -803,14 +843,13 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       assistantPlaceholder,
     ];
 
-    // Optimistically update local count, then sync from server
+    // Optimistically update messages and conversation ID (isSending was already
+    // set to true synchronously before the first await, see above).
     int newCount = state.anonymousMessageCount + (isLoggedIn ? 0 : 1);
     state = state.copyWith(
       messages: nextMessages,
       activeConversationId: conversationId,
-      isSending: true,
       anonymousMessageCount: newCount,
-      error: null,
       clearWarning: true,
       clearLastUsage: true,
       clearInterrupt: true,
@@ -984,6 +1023,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         configId: configId,
         accessibilityConnected: accessibilityConnected,
         desktopConnected: desktopConnected,
+        targetDeviceId: state.targetDeviceId,
       );
       // Buffer for tool-call argument deltas — flushed on the same throttle
       // cadence as text deltas to avoid excessive state rebuilds.
@@ -1056,6 +1096,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             }
             // If the tool call was already created via ToolCallStartEvent,
             // update it with the final complete args; otherwise add a new one.
+            if (state.messages.isEmpty) break;
             final existingMsg = state.messages.lastWhere(
               (m) => m.id == messageId,
               orElse: () => state.messages.last,
@@ -1237,7 +1278,14 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final lastAssistantIndex = state.messages.lastIndexWhere(
       (m) => m.isAssistant,
     );
-    if (lastAssistantIndex == -1) return;
+    if (lastAssistantIndex == -1) {
+      // Edge case: the interrupt exists but there is no assistant message to
+      // resume into (e.g. the conversation was cleared between the interrupt
+      // being raised and the user responding).  Clear the interrupt so the UI
+      // does not remain frozen with no way to recover.
+      state = state.copyWith(clearInterrupt: true);
+      return;
+    }
     final existingMsg = state.messages[lastAssistantIndex];
     final assistantId = existingMsg.id;
 
@@ -1329,6 +1377,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             if (_isClientExecutedTool(toolName)) {
               _handleClientTool(toolName, args);
             }
+            if (state.messages.isEmpty) break;
             final existingMsg = state.messages.lastWhere(
               (m) => m.id == assistantId,
               orElse: () => state.messages.last,
@@ -1557,7 +1606,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     // is managed by the auth flow in respondToInterrupt.
 
     // Release screen wake lock — allow screen to dim again.
-    unawaited(WakelockPlus.disable());
+    WakelockPlus.disable().catchError((Object e) {
+      debugPrint('[ChatNotifier] WakelockPlus.disable failed: $e');
+    });
 
     clearStateFlag();
   }
@@ -1879,6 +1930,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       },
       onError: (Object e) {
         debugPrint('[OverlayAuth] EventChannel error: $e');
+        // Clean up the subscription on error; a new one will be set up on the
+        // next interrupt so the auth flow can recover cleanly.
+        _overlayAuthSubscription?.cancel();
+        _overlayAuthSubscription = null;
       },
     );
   }
@@ -2013,7 +2068,14 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     Map<String, dynamic> result;
     try {
-      result = await AndroidAccessibilityService.executeCommand(command, args);
+      result = await AndroidAccessibilityService.executeCommand(command, args)
+          .timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {
+          debugPrint('[AndroidTool] $command timed out after 30s');
+          return {'ok': false, 'data': null, 'error': 'tool_timeout'};
+        },
+      );
     } catch (e) {
       result = {'ok': false, 'data': null, 'error': e.toString()};
       debugPrint('[AndroidTool] executeCommand($command) threw: $e');

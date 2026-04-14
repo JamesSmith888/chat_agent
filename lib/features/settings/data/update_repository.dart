@@ -119,18 +119,29 @@ class UpdateRepository {
       releaseUrl: urlOf(latest),
       preRelease: false,
       apkDownloadUrl: _findApkUrl(latest),
+      dmgDownloadUrl: _findDmgUrl(latest),
     );
   }
 
   /// Extracts the direct download URL for the first .apk asset in a release,
   /// or returns null if no APK asset is attached.
   String? _findApkUrl(Map<String, dynamic> release) {
+    return _findAssetUrl(release, '.apk');
+  }
+
+  /// Extracts the direct download URL for the first .dmg asset in a release,
+  /// or returns null if no DMG asset is attached.
+  String? _findDmgUrl(Map<String, dynamic> release) {
+    return _findAssetUrl(release, '.dmg');
+  }
+
+  String? _findAssetUrl(Map<String, dynamic> release, String extension) {
     final assets = release['assets'];
     if (assets is! List) return null;
     for (final asset in assets) {
       if (asset is! Map<String, dynamic>) continue;
       final name = asset['name'] as String? ?? '';
-      if (name.toLowerCase().endsWith('.apk')) {
+      if (name.toLowerCase().endsWith(extension)) {
         final url = asset['browser_download_url'] as String?;
         if (url != null && url.isNotEmpty) return url;
       }

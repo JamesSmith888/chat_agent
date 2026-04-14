@@ -72,8 +72,18 @@ class AppConstants {
   static const String chatSuggestionsPath = '/api/v1/chat/suggestions';
 
   /// Android tool result callback: POST ${agentBaseUrl}${clientToolResultPath}
-  /// Called by Flutter after executing an android__ tool via AccessibilityService.
+  /// Called by Flutter after executing a client-side tool (android__ / desktop__).
   static const String clientToolResultPath = '/api/v1/chat/client-tool-result';
+
+  /// Desktop worker SSE stream: GET ${agentBaseUrl}${desktopWorkerStreamPath}?device_id=<uuid>
+  /// Flutter desktop app connects here to receive desktop_tool_request events.
+  static const String desktopWorkerStreamPath = '/api/v1/desktop/worker/stream';
+
+  /// List connected desktop devices: POST ${agentBaseUrl}${desktopDevicesPath}
+  static const String desktopDevicesPath = '/api/v1/desktop/devices';
+
+  /// Force-disconnect a desktop device: POST ${agentBaseUrl}${desktopDisconnectPath}
+  static const String desktopDisconnectPath = '/api/v1/desktop/disconnect';
 
   // ── Java REST endpoints: memory ──────────────────────────────────────────
   static const String memoryListPath = '/api/v1/memory/list';
@@ -119,6 +129,10 @@ class AppConstants {
   /// SharedPreferences key for the user's custom system prompt.
   static const String customSystemPromptKey = 'custom_system_prompt';
 
+  /// SharedPreferences key prefix for the per-device UUID of the desktop worker.
+  /// Full key: ''desktop_worker_device_id''.
+  static const String desktopWorkerDeviceIdKey = 'desktop_worker_device_id';
+
   /// Max allowed length (characters) for the custom system prompt.
   static const int systemPromptMaxLength = 4096;
 
@@ -130,6 +144,9 @@ class AppConstants {
 
   /// Max number of chat messages allowed for unauthenticated (anonymous) users.
   static const int anonymousMessageLimit = 5;
+
+  // ── Remote Devices route ─────────────────────────────────────────────────
+  static const String remoteDevicesPath = '/remote-devices';
 
   // ── Legal in-app routes ──────────────────────────────────────────────────
   static const String privacyPolicyPath = '/privacy-policy';

@@ -7,6 +7,7 @@ class AppRelease {
     required this.releaseUrl,
     required this.preRelease,
     this.apkDownloadUrl,
+    this.dmgDownloadUrl,
   });
 
   /// Version tag, e.g. "v1.2.0".
@@ -27,4 +28,8 @@ class AppRelease {
   /// Direct download URL for the APK asset (Android only).
   /// Null when no .apk file is attached to the release.
   final String? apkDownloadUrl;
+
+  /// Direct download URL for the DMG asset (macOS only).
+  /// Null when no .dmg file is attached to the release.
+  final String? dmgDownloadUrl;
 }

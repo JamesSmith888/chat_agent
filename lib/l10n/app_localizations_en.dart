@@ -425,6 +425,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsUpdateCancelDownload => 'Cancel Download';
 
   @override
+  String get settingsUpdateOpenDmg => 'Open Installer';
+
+  @override
+  String get settingsUpdateOpenDmgLater => 'Later';
+
+  @override
+  String get settingsUpdateMacOsReadyHint =>
+      'Click \"Open Installer\", then drag the app to the Applications folder to complete the update.';
+
+  @override
   String get skillsSettingsTitle => 'Agent Skills';
 
   @override
@@ -696,6 +706,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get apiconfigShowLess => 'Collapse';
+
+  @override
+  String get apiconfigCustomModelHint => 'Enter model name, e.g. gpt-4o';
+
+  @override
+  String get apiconfigCustomModelEmpty =>
+      'This service does not provide a model list. Please enter the model name manually';
 
   @override
   String get apiconfigEnableThinking => 'Enable Deep Thinking (Thinking Mode)';
@@ -1416,4 +1433,32 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get skillDetailBuiltinNote =>
       'Built-in Agent skill, ready to use without extra configuration.';
+
+  @override
+  String get remoteDevicesTitle => 'Remote PC Devices';
+
+  @override
+  String get remoteDevicesRefresh => 'Refresh';
+
+  @override
+  String get remoteDevicesEmpty =>
+      'No PC devices are currently online.\n\nLog in on a PC and Agent will connect automatically.';
+
+  @override
+  String remoteDevicesOnline(int count) {
+    return '$count device(s) online';
+  }
+
+  @override
+  String get remoteDevicesHint =>
+      'Select a PC in the chat to remotely control its files and terminal via Agent.';
+
+  @override
+  String get remoteDevicesSelectTitle => 'Select Remote PC';
+
+  @override
+  String get remoteDevicesNone => 'No remote PC';
+
+  @override
+  String get remoteDevicesDisconnect => 'Disconnect';
 }

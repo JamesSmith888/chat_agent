@@ -102,6 +102,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
   final _baseUrlCtrl = TextEditingController();
   final _labelCtrl = TextEditingController();
   final _modelSearchCtrl = TextEditingController();
+  final _customModelCtrl = TextEditingController();
   late String _provider;
   String? _selectedModel;
   String? _existingModel; // auto-selected when models load in edit mode
@@ -141,6 +142,20 @@ class _SavePageState extends ConsumerState<_SavePage> {
     _apiKeyCtrl.addListener(_onApiKeyChanged);
     _baseUrlCtrl.addListener(_onBaseUrlChanged);
     _modelSearchCtrl.addListener(() => setState(() {}));
+    _customModelCtrl.addListener(_onCustomModelChanged);
+  }
+
+  void _onCustomModelChanged() {
+    final text = _customModelCtrl.text.trim();
+    setState(() {
+      if (text.isNotEmpty) {
+        _selectedModel = text;
+        _selectedModelInfo = ModelInfo(id: text, displayName: text);
+      } else {
+        _selectedModel = null;
+        _selectedModelInfo = null;
+      }
+    });
   }
 
   void _onApiKeyChanged() {
@@ -168,10 +183,12 @@ class _SavePageState extends ConsumerState<_SavePage> {
     _refreshedTimer?.cancel();
     _apiKeyCtrl.removeListener(_onApiKeyChanged);
     _baseUrlCtrl.removeListener(_onBaseUrlChanged);
+    _customModelCtrl.removeListener(_onCustomModelChanged);
     _apiKeyCtrl.dispose();
     _baseUrlCtrl.dispose();
     _labelCtrl.dispose();
     _modelSearchCtrl.dispose();
+    _customModelCtrl.dispose();
     super.dispose();
   }
 
@@ -192,6 +209,11 @@ class _SavePageState extends ConsumerState<_SavePage> {
     final l10n = AppLocalizations.of(context)!;
     final notifier = ref.read(apiConfigNotifierProvider.notifier);
     final modelListState = notifier.modelListState;
+    // Custom provider: show manual model entry when list is empty or on error.
+    final emptyCustomModels = modelListState is ModelListLoaded &&
+        modelListState.models.isEmpty;
+    final showCustomModelInput = _provider == 'custom' &&
+        (modelListState is ModelListError || emptyCustomModels);
 
     return Scaffold(
       appBar: AppBar(
@@ -375,7 +397,32 @@ class _SavePageState extends ConsumerState<_SavePage> {
                       ),
                     ),
                   ),
-                if (modelListState case ModelListLoaded(:final models)) ...[
+                // Custom provider: show manual model entry when list is
+                // empty (server has no /models endpoint) or on error.
+                if (showCustomModelInput) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.apiconfigCustomModelEmpty,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _customModelCtrl,
+                    decoration: InputDecoration(
+                      hintText: l10n.apiconfigCustomModelHint,
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 12,
+                      ),
+                    ),
+                  ),
+                ],
+                if (modelListState case ModelListLoaded(:final models))
+                  if (models.isNotEmpty) ...[
                   if (models.length > _kModelSearchThreshold) ...[
                     const SizedBox(height: 8),
                     TextField(
@@ -474,7 +521,13 @@ class _SavePageState extends ConsumerState<_SavePage> {
     if (mounted) {
       final ms = notifier.modelListState;
       if (ms is ModelListLoaded) {
-        if (_existingModel != null &&
+        if (ms.models.isEmpty && _provider == 'custom') {
+          // Server has no model listing endpoint — enable manual entry.
+          if (_existingModel != null && _customModelCtrl.text.isEmpty) {
+            _customModelCtrl.text = _existingModel!;
+          }
+          setState(() => _refreshedModels = true);
+        } else if (_existingModel != null &&
             ms.models.any((m) => m.id == _existingModel)) {
           final match = ms.models.firstWhere((m) => m.id == _existingModel);
           setState(() {
@@ -493,6 +546,10 @@ class _SavePageState extends ConsumerState<_SavePage> {
         });
         setState(() => _refreshedModels = true);
       } else {
+        // Error state: for custom provider, pre-fill manual entry field.
+        if (_provider == 'custom' && _existingModel != null && _customModelCtrl.text.isEmpty) {
+          _customModelCtrl.text = _existingModel!;
+        }
         setState(() {});
       }
     }

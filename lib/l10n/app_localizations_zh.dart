@@ -419,6 +419,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsUpdateCancelDownload => '取消下载';
 
   @override
+  String get settingsUpdateOpenDmg => '打开安装包';
+
+  @override
+  String get settingsUpdateOpenDmgLater => '稍后安装';
+
+  @override
+  String get settingsUpdateMacOsReadyHint =>
+      '点击「打开安装包」后，将应用拖入 Applications 文件夹即可完成安装。';
+
+  @override
   String get skillsSettingsTitle => 'Agent 技能管理';
 
   @override
@@ -676,6 +686,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get apiconfigShowLess => '收起';
+
+  @override
+  String get apiconfigCustomModelHint => '输入模型名称，如 gpt-4o';
+
+  @override
+  String get apiconfigCustomModelEmpty => '该服务未提供模型列表，请手动输入模型名称';
 
   @override
   String get apiconfigEnableThinking => '启用深度思考 (Thinking)';
@@ -1368,4 +1384,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get skillDetailBuiltinNote => 'Agent 内置技能，无需额外配置即可使用。';
+
+  @override
+  String get remoteDevicesTitle => '远程 PC 设备';
+
+  @override
+  String get remoteDevicesRefresh => '刷新';
+
+  @override
+  String get remoteDevicesEmpty =>
+      '当前没有在线的 PC 设备\n\n在 PC 端登录账号后，Agent 将自动连接并显示在此。';
+
+  @override
+  String remoteDevicesOnline(int count) {
+    return '当前在线：$count 台';
+  }
+
+  @override
+  String get remoteDevicesHint => '在聊天界面选择一台 PC，即可通过 Agent 远程控制该电脑的文件和终端。';
+
+  @override
+  String get remoteDevicesSelectTitle => '选择远程 PC';
+
+  @override
+  String get remoteDevicesNone => '不使用远程 PC';
+
+  @override
+  String get remoteDevicesDisconnect => '断开连接';
 }

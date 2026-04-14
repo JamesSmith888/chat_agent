@@ -866,6 +866,24 @@ abstract class AppLocalizations {
   /// **'取消下载'**
   String get settingsUpdateCancelDownload;
 
+  /// No description provided for @settingsUpdateOpenDmg.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开安装包'**
+  String get settingsUpdateOpenDmg;
+
+  /// No description provided for @settingsUpdateOpenDmgLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍后安装'**
+  String get settingsUpdateOpenDmgLater;
+
+  /// No description provided for @settingsUpdateMacOsReadyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击「打开安装包」后，将应用拖入 Applications 文件夹即可完成安装。'**
+  String get settingsUpdateMacOsReadyHint;
+
   /// No description provided for @skillsSettingsTitle.
   ///
   /// In zh, this message translates to:
@@ -1363,6 +1381,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'收起'**
   String get apiconfigShowLess;
+
+  /// No description provided for @apiconfigCustomModelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入模型名称，如 gpt-4o'**
+  String get apiconfigCustomModelHint;
+
+  /// No description provided for @apiconfigCustomModelEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'该服务未提供模型列表，请手动输入模型名称'**
+  String get apiconfigCustomModelEmpty;
 
   /// No description provided for @apiconfigEnableThinking.
   ///
@@ -2695,6 +2725,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Agent 内置技能，无需额外配置即可使用。'**
   String get skillDetailBuiltinNote;
+
+  /// No description provided for @remoteDevicesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程 PC 设备'**
+  String get remoteDevicesTitle;
+
+  /// No description provided for @remoteDevicesRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新'**
+  String get remoteDevicesRefresh;
+
+  /// No description provided for @remoteDevicesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前没有在线的 PC 设备\n\n在 PC 端登录账号后，Agent 将自动连接并显示在此。'**
+  String get remoteDevicesEmpty;
+
+  /// No description provided for @remoteDevicesOnline.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前在线：{count} 台'**
+  String remoteDevicesOnline(int count);
+
+  /// No description provided for @remoteDevicesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在聊天界面选择一台 PC，即可通过 Agent 远程控制该电脑的文件和终端。'**
+  String get remoteDevicesHint;
+
+  /// No description provided for @remoteDevicesSelectTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择远程 PC'**
+  String get remoteDevicesSelectTitle;
+
+  /// No description provided for @remoteDevicesNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不使用远程 PC'**
+  String get remoteDevicesNone;
+
+  /// No description provided for @remoteDevicesDisconnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开连接'**
+  String get remoteDevicesDisconnect;
 }
 
 class _AppLocalizationsDelegate

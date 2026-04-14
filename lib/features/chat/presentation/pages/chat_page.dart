@@ -34,6 +34,8 @@ import '../widgets/tool_auth_card.dart';
 import '../../../subscriptions/presentation/subscription_notifier.dart';
 import '../../../../core/services/android_accessibility_service.dart';
 import '../../../../core/services/floating_overlay_service.dart';
+import '../../../remote_devices/data/remote_device_repository.dart';
+import '../../../remote_devices/domain/remote_device.dart';
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
@@ -96,7 +98,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   @override
   void dispose() {
     _scrollController.removeListener(_onScrollPositionChanged);
-    _speech?.stop();
+    // cancel() immediately stops the listen session and releases the native
+    // microphone handle / platform speech-recognition resources.  stop() only
+    // ends the session gracefully (and is a no-op when not listening).
+    _speech?.cancel();
     _inputController.dispose();
     _scrollController.dispose();
     _focusNode.dispose();
@@ -719,6 +724,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           l10n: l10n,
                         ),
                       ),
+                      if (isLoggedIn)
+                        _DeviceSelectorChip(l10n: l10n),
                       IconButton.filledTonal(
                         icon: const Icon(Icons.add_rounded),
                         onPressed: () {
@@ -2502,6 +2509,11 @@ MarkdownStyleSheet _buildMarkdownStyleSheet(
       fontWeight: FontWeight.w600,
     ),
     tableBorder: TableBorder.all(color: colorScheme.outlineVariant, width: 1),
+    horizontalRuleDecoration: BoxDecoration(
+      border: Border(
+        top: BorderSide(width: 1, color: colorScheme.outlineVariant),
+      ),
+    ),
   );
   return _cachedMarkdownStyleSheet!;
 }
@@ -5370,6 +5382,143 @@ class _FullScreenImageViewerState extends State<_FullScreenImageViewer> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Remote device selector chip (top bar)
+// ---------------------------------------------------------------------------
+
+class _DeviceSelectorChip extends ConsumerWidget {
+  const _DeviceSelectorChip({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final targetDeviceId =
+        ref.watch(chatProvider.select((s) => s.targetDeviceId));
+    final hasDevice = targetDeviceId != null;
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Badge(
+        isLabelVisible: hasDevice,
+        child: IconButton.filledTonal(
+          icon: const Icon(Icons.computer_rounded),
+          tooltip: l10n.remoteDevicesTitle,
+          onPressed: () => _showDeviceSheet(context, ref),
+          style: IconButton.styleFrom(
+            backgroundColor: colorScheme.surface.withValues(alpha: 0.8),
+            elevation: 0,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showDeviceSheet(BuildContext context, WidgetRef ref) async {
+    final currentDeviceId =
+        ref.read(chatProvider.select((s) => s.targetDeviceId));
+    List<RemoteDevice> devices;
+    try {
+      devices =
+          await ref.read(remoteDeviceRepositoryProvider).fetchConnectedDevices();
+    } catch (_) {
+      devices = const [];
+    }
+    if (!context.mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _DeviceSelectionSheet(
+        devices: devices,
+        currentDeviceId: currentDeviceId,
+        l10n: l10n,
+        onSelect: (id) => ref.read(chatProvider.notifier).selectTargetDevice(id),
+      ),
+    );
+  }
+}
+
+class _DeviceSelectionSheet extends StatelessWidget {
+  const _DeviceSelectionSheet({
+    required this.devices,
+    required this.currentDeviceId,
+    required this.l10n,
+    required this.onSelect,
+  });
+
+  final List<RemoteDevice> devices;
+  final String? currentDeviceId;
+  final AppLocalizations l10n;
+  final void Function(String?) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              child: Text(
+                l10n.remoteDevicesSelectTitle,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            // 'No remote PC' option
+            ListTile(
+              leading: Icon(
+                Icons.close_rounded,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              title: Text(l10n.remoteDevicesNone),
+              selected: currentDeviceId == null,
+              selectedColor: colorScheme.primary,
+              onTap: () {
+                onSelect(null);
+                Navigator.of(context).pop();
+              },
+            ),
+            if (devices.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: Text(
+                  l10n.remoteDevicesEmpty,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              ...devices.map(
+                (device) => ListTile(
+                  leading: Icon(
+                    Icons.computer_rounded,
+                    color: device.deviceId == currentDeviceId
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  title: Text('PC · ${device.shortId}'),
+                  selected: device.deviceId == currentDeviceId,
+                  selectedColor: colorScheme.primary,
+                  onTap: () {
+                    onSelect(device.deviceId);
+                    Navigator.of(context).pop();
+                  },
+                ),
+              ),
+          ],
         ),
       ),
     );

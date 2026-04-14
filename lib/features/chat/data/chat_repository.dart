@@ -182,6 +182,7 @@ class ChatRepository {
     String? configId,
     bool accessibilityConnected = false,
     bool desktopConnected = false,
+    String? targetDeviceId,
   }) {
     final controller = StreamController<ChatStreamEvent>();
 
@@ -197,6 +198,7 @@ class ChatRepository {
       configId: configId,
       accessibilityConnected: accessibilityConnected,
       desktopConnected: desktopConnected,
+      targetDeviceId: targetDeviceId,
     );
 
     return controller.stream;
@@ -239,6 +241,7 @@ class ChatRepository {
     String? configId,
     bool accessibilityConnected = false,
     bool desktopConnected = false,
+    String? targetDeviceId,
   }) async {
     var shouldCloseOnFinally = true;
     debugPrint(
@@ -290,12 +293,22 @@ class ChatRepository {
           if (configId != null && configId.isNotEmpty) 'config_id': configId,
           'accessibility_connected': accessibilityConnected,
           'desktop_connected': desktopConnected,
+          if (targetDeviceId != null && targetDeviceId.isNotEmpty)
+            'target_device_id': targetDeviceId,
         },
         cancelToken: cancelToken,
       );
       debugPrint('[ChatRepository] Response status=${response.statusCode}');
 
-      final stream = response.data!.stream;
+      final responseBody = response.data;
+      if (responseBody == null) {
+        throw DioException(
+          requestOptions: response.requestOptions,
+          response: response,
+          message: 'Server returned empty response body (expected SSE stream)',
+        );
+      }
+      final stream = responseBody.stream;
       final buffer = StringBuffer();
       var eventCount = 0;
 
@@ -491,6 +504,7 @@ class ChatRepository {
             configId: configId,
             accessibilityConnected: accessibilityConnected,
             desktopConnected: desktopConnected,
+            targetDeviceId: targetDeviceId,
           );
           return;
         }
@@ -560,7 +574,15 @@ class ChatRepository {
         cancelToken: cancelToken,
       );
 
-      final stream = resp.data!.stream;
+      final resumeBody = resp.data;
+      if (resumeBody == null) {
+        throw DioException(
+          requestOptions: resp.requestOptions,
+          response: resp,
+          message: 'Server returned empty response body (expected SSE stream)',
+        );
+      }
+      final stream = resumeBody.stream;
       final buffer = StringBuffer();
 
       await for (final strChunk in stream.cast<List<int>>().transform(utf8.decoder)) {

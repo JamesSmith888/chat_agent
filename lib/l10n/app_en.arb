@@ -223,6 +223,9 @@
   "settingsUpdateInstallNow": "Install Now",
   "settingsUpdateInstallLater": "Install Later",
   "settingsUpdateCancelDownload": "Cancel Download",
+  "settingsUpdateOpenDmg": "Open Installer",
+  "settingsUpdateOpenDmgLater": "Later",
+  "settingsUpdateMacOsReadyHint": "Click \"Open Installer\", then drag the app to the Applications folder to complete the update.",
   "skillsSettingsTitle": "Agent Skills",
   "skillsManageSkills": "Agent Skills",
   "skillsAddSkill": "Add skill",
@@ -330,6 +333,8 @@
   "apiconfigSearchModel": "Search model...",
   "apiconfigNoMatchingModels": "No matching models",
   "apiconfigShowLess": "Collapse",
+  "apiconfigCustomModelHint": "Enter model name, e.g. gpt-4o",
+  "apiconfigCustomModelEmpty": "This service does not provide a model list. Please enter the model name manually",
   "apiconfigEnableThinking": "Enable Deep Thinking (Thinking Mode)",
   "apiconfigEnableThinkingHint": "For reasoning-capable models (e.g. Qwen3, DeepSeek-R1). Deeper analysis, but slower responses",
   "apiconfigEmptyTitle": "No API key configured",
@@ -608,5 +613,19 @@
 
   "skillDetailSubtitle": "Agent Skill",
   "skillDetailInstructionsLabel": "Instructions",
-  "skillDetailBuiltinNote": "Built-in Agent skill, ready to use without extra configuration."
+  "skillDetailBuiltinNote": "Built-in Agent skill, ready to use without extra configuration.",
+
+  "remoteDevicesTitle": "Remote PC Devices",
+  "remoteDevicesRefresh": "Refresh",
+  "remoteDevicesEmpty": "No PC devices are currently online.\n\nLog in on a PC and Agent will connect automatically.",
+  "remoteDevicesOnline": "{count} device(s) online",
+  "@remoteDevicesOnline": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "remoteDevicesHint": "Select a PC in the chat to remotely control its files and terminal via Agent.",
+  "remoteDevicesSelectTitle": "Select Remote PC",
+  "remoteDevicesNone": "No remote PC",
+  "remoteDevicesDisconnect": "Disconnect"
 }

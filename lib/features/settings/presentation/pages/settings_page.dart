@@ -364,6 +364,19 @@ class SettingsPage extends ConsumerWidget {
                       .read(chatProvider.notifier)
                       .setAiSuggestionsEnabled(v),
                 ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                ListTile(
+                  enabled: isLoggedIn,
+                  leading: Icon(
+                    Icons.computer_rounded,
+                    color: colorScheme.primary,
+                  ),
+                  title: Text(l10n.remoteDevicesTitle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: isLoggedIn
+                      ? () => context.push(AppConstants.remoteDevicesPath)
+                      : null,
+                ),
                 if (Platform.isAndroid) ...[
                   const Divider(indent: 16, endIndent: 16, height: 1),
                   ListTile(
@@ -592,7 +605,9 @@ class SettingsPage extends ConsumerWidget {
       case UpdateReadyToInstall():
         subtitle = l10n.settingsUpdateReadyToInstall;
         trailing = Icon(
-          Icons.install_mobile_rounded,
+          Platform.isMacOS
+              ? Icons.open_in_new_rounded
+              : Icons.install_mobile_rounded,
           color: colorScheme.primary,
         );
         accentColor = colorScheme.primary;
@@ -630,8 +645,11 @@ class SettingsPage extends ConsumerWidget {
     AppLocalizations l10n,
     ColorScheme colorScheme,
   ) {
-    // On Android with an APK URL: in-app download + install flow.
-    final canDownload = Platform.isAndroid && release.apkDownloadUrl != null;
+    // In-app download is available when the release has a platform-specific
+    // package: APK on Android or DMG on macOS.
+    final canDownload =
+        (Platform.isAndroid && release.apkDownloadUrl != null) ||
+        (Platform.isMacOS && release.dmgDownloadUrl != null);
 
     showDialog<void>(
       context: context,
@@ -934,20 +952,45 @@ class _UpdateDialog extends ConsumerWidget {
     AppRelease rel,
     UpdateNotifier notifier,
   ) {
+    final isMacOS = Platform.isMacOS;
     return AlertDialog(
       title: Text(l10n.settingsUpdateReadyToInstall),
-      content: Text(l10n.settingsUpdateAvailableContent(rel.tagName)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.settingsUpdateAvailableContent(rel.tagName)),
+          if (isMacOS) ...[
+            const SizedBox(height: 10),
+            Text(
+              l10n.settingsUpdateMacOsReadyHint,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(),
-          child: Text(l10n.settingsUpdateInstallLater),
+          child: Text(
+            isMacOS
+                ? l10n.settingsUpdateOpenDmgLater
+                : l10n.settingsUpdateInstallLater,
+          ),
         ),
         FilledButton(
           onPressed: () async {
             Navigator.of(ctx).pop();
             await notifier.installApk();
           },
-          child: Text(l10n.settingsUpdateInstallNow),
+          child: Text(
+            isMacOS
+                ? l10n.settingsUpdateOpenDmg
+                : l10n.settingsUpdateInstallNow,
+          ),
         ),
       ],
     );
