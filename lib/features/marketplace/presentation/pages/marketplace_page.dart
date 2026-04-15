@@ -8,14 +8,6 @@ import '../marketplace_notifier.dart';
 import '../../domain/marketplace_item.dart';
 import '../widgets/marketplace_item_card.dart';
 
-/// Returns the number of columns for the marketplace grid based on
-/// the available viewport width.
-int _gridCrossAxisCount(double width) {
-  if (width >= 1200) return 4;
-  if (width >= 800) return 3;
-  return 2;
-}
-
 class MarketplacePage extends ConsumerStatefulWidget {
   const MarketplacePage({super.key, this.initialType});
 
@@ -311,13 +303,11 @@ class _LoadedBody extends StatelessWidget {
                   onInstall: () => onInstall(item.id),
                 );
               }, childCount: state.items.length),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: _gridCrossAxisCount(
-                  MediaQuery.sizeOf(context).width,
-                ),
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
-                childAspectRatio: 0.82,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 300,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                mainAxisExtent: 220,
               ),
             ),
           ),

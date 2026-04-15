@@ -1,16 +1,39 @@
-with open('lib/features/chat/presentation/pages/chat_page.dart', 'r', encoding='utf-8') as f:
-    lines = f.readlines()
+import re
+with open("lib/features/apiconfig/presentation/pages/apiconfig_settings_page.dart", "r") as f:
+    text = f.read()
 
-for i, line in enumerate(lines):
-    if "class _CitationsPanel extends StatelessWidget {" in line:
-        start_idx = i
-        break
+# 1. wrap body in constrained box
+text = re.sub(
+    r'body: SingleChildScrollView\(\n(\s*)padding:(.*?),',
+    r'body: Align(\n          alignment: Alignment.topCenter,\n          child: ConstrainedBox(\n            constraints: const BoxConstraints(maxWidth: 600),\n            child: SingleChildScrollView(\n\1padding:\2,',
+    text
+)
+# close constrained box
+text = re.sub(
+    r'(\s*)\),\n(\s*)floatingActionButton:',
+    r'\1),\n\1  ),\n\1),\n\2floatingActionButton:',
+    text
+)
 
-# find end (2 braces closed at column 0/2? actually end of class is `}\n` at col 0, since standard formatting is used.)
-for i in range(start_idx + 1, len(lines)):
-    if lines[i] == "}\n" or lines[i] == "}":
-        # wait, might belong to a method. At col 0 it's a class end.
-        pass
+# 2. remove auto-fetch from text fields
+text = re.sub(
+    r'void _onApiKeyChanged\(\) \{\n.*?\}\n',
+    r'void _onApiKeyChanged() {\n      if (!_isKeyEditable) return;\n      setState(() {});\n    }\n',
+    text, flags=re.DOTALL
+)
 
-# let's just find "class _PlanStepRow" which is right after? NO, before. What's after?
-# Let's see what's after _CitationsPanel:
+text = re.sub(
+    r'void _onBaseUrlChanged\(\) \{\n.*?\}\n',
+    r'void _onBaseUrlChanged() {\n      setState(() {});\n    }\n',
+    text, flags=re.DOTALL
+)
+
+# 3. Model section logic
+text = re.sub(
+    r'if \(_isEditing \|\| modelListState is! ModelListIdle\) \.\.\.\[(.*?if \(modelListState case ModelListError\(.*?\])',
+    lambda m: m.group(1),
+    text, flags=re.DOTALL
+)
+# wait, if I remove `if (_isEditing || ...) ...[` then I must also remove `]`. Let's just do it manually.
+with open("lib/features/apiconfig/presentation/pages/apiconfig_settings_page.dart", "w") as f:
+    f.write(text)

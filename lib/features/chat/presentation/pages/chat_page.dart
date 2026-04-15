@@ -5,7 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/rendering.dart' show ScrollDirection;
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -31,6 +31,8 @@ import '../../../skills/presentation/skill_notifier.dart';
 import '../widgets/clarification_form.dart';
 import '../widgets/suggestion_chips_bar.dart';
 import '../widgets/tool_auth_card.dart';
+import '../widgets/code_block_widget.dart';
+import '../widgets/mermaid_diagram_widget.dart';
 import '../../../subscriptions/presentation/subscription_notifier.dart';
 import '../../../../core/services/android_accessibility_service.dart';
 import '../../../../core/services/floating_overlay_service.dart';
@@ -706,10 +708,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                               _scaffoldKey.currentState?.openDrawer(),
                           tooltip: l10n.chatHistory,
                           style: IconButton.styleFrom(
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .surface
-                                .withValues(alpha: 0.8),
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.surface.withValues(alpha: 0.8),
                             elevation: 0,
                           ),
                         ),
@@ -724,8 +725,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           l10n: l10n,
                         ),
                       ),
-                      if (isLoggedIn)
-                        _DeviceSelectorChip(l10n: l10n),
+                      if (isLoggedIn) _DeviceSelectorChip(l10n: l10n),
                       IconButton.filledTonal(
                         icon: const Icon(Icons.add_rounded),
                         onPressed: () {
@@ -734,10 +734,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         },
                         tooltip: l10n.chatNewConversation,
                         style: IconButton.styleFrom(
-                          backgroundColor: Theme.of(context)
-                              .colorScheme
-                              .surface
-                              .withValues(alpha: 0.8),
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.surface.withValues(alpha: 0.8),
                           elevation: 0,
                         ),
                       ),
@@ -1768,113 +1767,110 @@ class _HistoryDrawer extends ConsumerWidget {
                   child: Text(
                     l10n.chatHistory,
                     style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                // Notification inbox badge
+                Badge(
+                  isLabelVisible: unreadCount > 0,
+                  label: Text('$unreadCount'),
+                  child: IconButton(
+                    icon: const Icon(Icons.notifications_outlined),
+                    tooltip: l10n.inboxTitle,
+                    onPressed: () {
+                      if (!isPanel) Navigator.of(context).pop();
+                      context.push(AppConstants.notificationInboxPath);
+                    },
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.settings_outlined),
+                  tooltip: l10n.settingsTitle,
+                  onPressed: onSettingsTap,
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  icon: const Icon(Icons.add_rounded),
+                  tooltip: l10n.chatNewConversation,
+                  onPressed: onNewConversation,
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: conversations.isEmpty
+                ? Center(
+                    child: Text(
+                      l10n.chatHistoryEmpty,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                  // Notification inbox badge
-                  Badge(
-                    isLabelVisible: unreadCount > 0,
-                    label: Text('$unreadCount'),
-                    child: IconButton(
-                      icon: const Icon(Icons.notifications_outlined),
-                      tooltip: l10n.inboxTitle,
-                      onPressed: () {
-                        if (!isPanel) Navigator.of(context).pop();
-                        context.push(AppConstants.notificationInboxPath);
-                      },
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.settings_outlined),
-                    tooltip: l10n.settingsTitle,
-                    onPressed: onSettingsTap,
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    icon: const Icon(Icons.add_rounded),
-                    tooltip: l10n.chatNewConversation,
-                    onPressed: onNewConversation,
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: conversations.isEmpty
-                  ? Center(
-                      child: Text(
-                        l10n.chatHistoryEmpty,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: conversations.length,
+                    itemBuilder: (ctx, index) {
+                      final conv = conversations[index];
+                      final isActive = conv.id == activeId;
+                      return Dismissible(
+                        key: ValueKey(conv.id),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 16),
+                          color: colorScheme.errorContainer,
+                          child: Icon(
+                            Icons.delete_outline_rounded,
+                            color: colorScheme.onErrorContainer,
+                          ),
                         ),
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemCount: conversations.length,
-                      itemBuilder: (ctx, index) {
-                        final conv = conversations[index];
-                        final isActive = conv.id == activeId;
-                        return Dismissible(
-                          key: ValueKey(conv.id),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.only(right: 16),
-                            color: colorScheme.errorContainer,
-                            child: Icon(
-                              Icons.delete_outline_rounded,
-                              color: colorScheme.onErrorContainer,
+                        confirmDismiss: (_) => _confirmDelete(context),
+                        onDismissed: (_) => onDelete(conv.id),
+                        child: ListTile(
+                          selected: isActive,
+                          selectedTileColor: colorScheme.primaryContainer
+                              .withValues(alpha: 0.4),
+                          leading: Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            size: 18,
+                            color: isActive
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                          title: Text(
+                            conv.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: isActive
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
                             ),
                           ),
-                          confirmDismiss: (_) => _confirmDelete(context),
-                          onDismissed: (_) => onDelete(conv.id),
-                          child: ListTile(
-                            selected: isActive,
-                            selectedTileColor: colorScheme.primaryContainer
-                                .withValues(alpha: 0.4),
-                            leading: Icon(
-                              Icons.chat_bubble_outline_rounded,
-                              size: 18,
-                              color: isActive
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
+                          subtitle: Text(
+                            _formatDate(conv.updatedAt),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
                             ),
-                            title: Text(
-                              conv.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: isActive
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                              ),
-                            ),
-                            subtitle: Text(
-                              _formatDate(conv.updatedAt),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            onTap: () => onSelect(conv),
                           ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
+                          onTap: () => onSelect(conv),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
 
     // Desktop: permanent side panel with surface-colored background.
     if (isPanel) {
       return SizedBox(
         width: 280,
-        child: Material(
-          color: colorScheme.surface,
-          child: content,
-        ),
+        child: Material(color: colorScheme.surface, child: content),
       );
     }
 
@@ -2037,101 +2033,110 @@ class _MessageList extends StatelessWidget {
     final extraCount = (interruptCard != null ? 1 : 0) + (isResuming ? 1 : 0);
     final totalCount = messages.length + extraCount;
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900),
-        child: ListView.builder(
+    // Use LayoutBuilder so the ListView occupies the full available width.
+    // Content is centred at ≤900 dp via symmetric horizontal padding derived
+    // from the enclosing constraints.  This keeps Flutter's native desktop
+    // scrollbar at the far-right edge of the screen (not at the right edge of
+    // the 900 dp centre column).
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const double maxContentWidth = 900.0;
+        const double minSidePadding = 16.0;
+        final hPad =
+            ((constraints.maxWidth - maxContentWidth) / 2)
+                .clamp(minSidePadding, double.infinity);
+        return ListView.builder(
           controller: scrollController,
-          padding: const EdgeInsets.fromLTRB(16, 60, 16, 12),
+          padding: EdgeInsets.fromLTRB(hPad, 60, hPad, 12),
           cacheExtent: 1200,
           itemCount: totalCount,
           itemBuilder: (context, index) {
-        if (index < messages.length) {
-          final message = messages[index];
-          final isLastAssistant =
-              index == messages.length - 1 &&
-              message.isAssistant &&
-              !message.isStreaming &&
-              interruptCard == null &&
-              !isResuming;
+            if (index < messages.length) {
+              final message = messages[index];
+              final isLastAssistant =
+                  index == messages.length - 1 &&
+                  message.isAssistant &&
+                  !message.isStreaming &&
+                  interruptCard == null &&
+                  !isResuming;
 
-          // Use persisted usage from the message itself.
-          // For the latest response, also accept the transient state value
-          // (covers the window before persistence completes).
-          UsageInfo? usage = message.usage;
-          if (usage == null &&
-              isLastAssistant &&
-              lastUsageTotalTokens != null) {
-            usage = UsageInfo(
-              totalTokens: lastUsageTotalTokens!,
-              requestTokens: 0,
-              responseTokens: 0,
-            );
-          }
-
-          // Collect each assistant turn's usage up to and including this message
-          // so the detail popup can display a conversation cumulative section.
-          final displayUsage = message.isAssistant && !message.isStreaming
-              ? usage
-              : null;
-          List<UsageInfo>? conversationUsages;
-          if (displayUsage != null) {
-            conversationUsages = [];
-            for (var i = 0; i < index; i++) {
-              final m = messages[i];
-              if (m.isAssistant && !m.isStreaming && m.usage != null) {
-                conversationUsages.add(m.usage!);
+              // Use persisted usage from the message itself.
+              // For the latest response, also accept the transient state value
+              // (covers the window before persistence completes).
+              UsageInfo? usage = message.usage;
+              if (usage == null &&
+                  isLastAssistant &&
+                  lastUsageTotalTokens != null) {
+                usage = UsageInfo(
+                  totalTokens: lastUsageTotalTokens!,
+                  requestTokens: 0,
+                  responseTokens: 0,
+                );
               }
+
+              // Collect each assistant turn's usage up to and including this message
+              // so the detail popup can display a conversation cumulative section.
+              final displayUsage = message.isAssistant && !message.isStreaming
+                  ? usage
+                  : null;
+              List<UsageInfo>? conversationUsages;
+              if (displayUsage != null) {
+                conversationUsages = [];
+                for (var i = 0; i < index; i++) {
+                  final m = messages[i];
+                  if (m.isAssistant && !m.isStreaming && m.usage != null) {
+                    conversationUsages.add(m.usage!);
+                  }
+                }
+                conversationUsages.add(displayUsage);
+              }
+
+              return _MessageBubble(
+                key: ValueKey(message.id),
+                message: message,
+                onUserAction: onUserAction,
+                onAssistantAction: onAssistantAction,
+                usage: displayUsage,
+                conversationUsages: conversationUsages,
+              );
             }
-            conversationUsages.add(displayUsage);
-          }
 
-          return _MessageBubble(
-            key: ValueKey(message.id),
-            message: message,
-            onUserAction: onUserAction,
-            onAssistantAction: onAssistantAction,
-            usage: displayUsage,
-            conversationUsages: conversationUsages,
-          );
-        }
+            final offsetIndex = index - messages.length;
 
-        final offsetIndex = index - messages.length;
+            // Interrupt card comes first
+            if (interruptCard != null && offsetIndex == 0) {
+              return interruptCard.isToolAuthorization
+                  ? ToolAuthCard(interrupt: interruptCard)
+                  : ClarificationForm(interrupt: interruptCard);
+            }
 
-        // Interrupt card comes first
-        if (interruptCard != null && offsetIndex == 0) {
-          return interruptCard.isToolAuthorization
-              ? ToolAuthCard(interrupt: interruptCard)
-              : ClarificationForm(interrupt: interruptCard);
-        }
-
-        // Resuming indicator (shown while awaiting resume response)
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+            // Resuming indicator (shown while awaiting resume response)
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      AppLocalizations.of(context)!.interruptResuming,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  AppLocalizations.of(context)!.interruptResuming,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
-        ),
-      ),
     );
   }
 }
@@ -2237,7 +2242,8 @@ List<Widget> _buildInterleavedContent(
       message.toolCalls.isEmpty) {
     return [
       // Show thinking bubble while reasoning tokens arrive before text.
-      if (message.thinkingContent != null && message.thinkingContent!.isNotEmpty)
+      if (message.thinkingContent != null &&
+          message.thinkingContent!.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: _ThinkingBubble(
@@ -2252,8 +2258,8 @@ List<Widget> _buildInterleavedContent(
     ];
   }
 
-  final thinkingWidget = (message.thinkingContent != null &&
-          message.thinkingContent!.isNotEmpty)
+  final thinkingWidget =
+      (message.thinkingContent != null && message.thinkingContent!.isNotEmpty)
       ? Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: _ThinkingBubble(
@@ -2352,6 +2358,9 @@ class _ThinkingBubble extends StatefulWidget {
 }
 
 class _ThinkingBubbleState extends State<_ThinkingBubble> {
+  final _isDesktop =
+      kIsWeb || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+
   bool _expanded = false;
 
   @override
@@ -2381,6 +2390,8 @@ class _ThinkingBubbleState extends State<_ThinkingBubble> {
         children: [
           // Header row — always visible.
           InkWell(
+            splashFactory: _isDesktop ? NoSplash.splashFactory : null,
+            highlightColor: _isDesktop ? Colors.transparent : null,
             borderRadius: _expanded
                 ? const BorderRadius.vertical(top: Radius.circular(12))
                 : BorderRadius.circular(12),
@@ -2453,82 +2464,55 @@ class _ThinkingBubbleState extends State<_ThinkingBubble> {
   }
 }
 
-// Module-level stylesheet cache — avoids re-allocating 15+ TextStyle objects
-// on every build frame during streaming.
-ThemeData? _cachedMarkdownTheme;
-MarkdownStyleSheet? _cachedMarkdownStyleSheet;
+// ---------------------------------------------------------------------------
+// GptMarkdown theme & codeBuilder
+// ---------------------------------------------------------------------------
 
-MarkdownStyleSheet _buildMarkdownStyleSheet(
-  ThemeData theme,
-  ColorScheme colorScheme,
-) {
-  if (identical(_cachedMarkdownTheme, theme) &&
-      _cachedMarkdownStyleSheet != null) {
-    return _cachedMarkdownStyleSheet!;
+// Per-theme GptMarkdown config cache — avoids re-allocating heading TextStyle
+// objects on every build frame during streaming.
+ThemeData? _cachedGptMarkdownTheme;
+GptMarkdownThemeData? _cachedGptMarkdownThemeData;
+
+GptMarkdownThemeData _buildGptMarkdownThemeData(ThemeData theme) {
+  if (identical(_cachedGptMarkdownTheme, theme) &&
+      _cachedGptMarkdownThemeData != null) {
+    return _cachedGptMarkdownThemeData!;
   }
-  _cachedMarkdownTheme = theme;
-  _cachedMarkdownStyleSheet = MarkdownStyleSheet.fromTheme(theme).copyWith(
-    p: theme.textTheme.bodyMedium?.copyWith(
-      color: colorScheme.onSurface,
-      height: 1.5,
-    ),
-    code: theme.textTheme.bodySmall?.copyWith(
-      fontFamily: 'monospace',
-      color: colorScheme.primary,
-      backgroundColor: Colors.transparent,
-    ),
-    codeblockDecoration: BoxDecoration(
-      color: colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    codeblockPadding: const EdgeInsets.all(12),
-    blockquoteDecoration: BoxDecoration(
-      border: Border(left: BorderSide(color: colorScheme.primary, width: 3)),
-    ),
-    blockquotePadding: const EdgeInsets.only(left: 12, top: 4, bottom: 4),
+  _cachedGptMarkdownTheme = theme;
+  final cs = theme.colorScheme;
+  _cachedGptMarkdownThemeData = GptMarkdownThemeData(
+    brightness: theme.brightness,
     h1: theme.textTheme.titleLarge?.copyWith(
-      color: colorScheme.onSurface,
+      color: cs.onSurface,
       fontWeight: FontWeight.w700,
     ),
     h2: theme.textTheme.titleMedium?.copyWith(
-      color: colorScheme.onSurface,
+      color: cs.onSurface,
       fontWeight: FontWeight.w600,
     ),
     h3: theme.textTheme.titleSmall?.copyWith(
-      color: colorScheme.onSurface,
+      color: cs.onSurface,
       fontWeight: FontWeight.w600,
     ),
-    listBullet: theme.textTheme.bodyMedium?.copyWith(
-      color: colorScheme.onSurface,
-    ),
-    tableBody: theme.textTheme.bodySmall?.copyWith(
-      color: colorScheme.onSurface,
-    ),
-    tableHead: theme.textTheme.bodySmall?.copyWith(
-      color: colorScheme.onSurface,
-      fontWeight: FontWeight.w600,
-    ),
-    tableBorder: TableBorder.all(color: colorScheme.outlineVariant, width: 1),
-    horizontalRuleDecoration: BoxDecoration(
-      border: Border(
-        top: BorderSide(width: 1, color: colorScheme.outlineVariant),
-      ),
-    ),
+    hrLineColor: cs.outlineVariant,
+    linkColor: cs.primary,
+    linkHoverColor: cs.primary,
+    autoAddDividerLineAfterH1: false,
   );
-  return _cachedMarkdownStyleSheet!;
+  return _cachedGptMarkdownThemeData!;
 }
 
-Future<void> _onMarkdownLinkTap(String text, String? href, String title) async {
-  if (href == null || href.isEmpty) return;
-  // Uri.tryParse handles Unicode (Chinese characters) natively in Dart.
-  // Do NOT use Uri.encodeFull here — the markdown parser already
-  // percent-encodes non-ASCII chars, so a second pass would double-encode
-  // (e.g. %E9... → %25E9...) causing Amap to display raw percent sequences.
-  final uri = Uri.tryParse(href);
-  if (uri == null) return;
-  if (await canLaunchUrl(uri)) {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+Widget _buildCodeBlock(
+  BuildContext context,
+  String language,
+  String code,
+  bool closed,
+) {
+  final lang = language.trim().toLowerCase();
+  if (lang == 'mermaid') {
+    return MermaidDiagramWidget(source: code, closed: closed);
   }
+  return CodeBlockWidget(language: language, code: code, closed: closed);
 }
 
 Widget _buildMarkdown(
@@ -2537,15 +2521,40 @@ Widget _buildMarkdown(
   ThemeData theme,
   ColorScheme colorScheme,
 ) {
-  final styleSheet = _buildMarkdownStyleSheet(theme, colorScheme);
+  final gptThemeData = _buildGptMarkdownThemeData(theme);
+
+  // GptMarkdown uses style for body text and Theme.of(context) for headings/
+  // links.  We inject our heading/link colours via GptMarkdownTheme.
+  Widget buildGpt(String text, {bool selectable = false}) {
+    final core = GptMarkdown(
+      text,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: colorScheme.onSurface,
+        height: 1.5,
+      ),
+      onLinkTap: (url, title) async {
+        final uri = Uri.tryParse(url);
+        if (uri == null) return;
+        if (await canLaunchUrl(uri)) {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      },
+      codeBuilder: _buildCodeBlock,
+      useDollarSignsForLatex: true,
+    );
+
+    Widget widget = GptMarkdownTheme(gptThemeData: gptThemeData, child: core);
+
+    // Wrap in SelectionArea for finalized (non-streaming) messages so the
+    // user can select and copy text.
+    if (selectable) {
+      widget = SelectionArea(child: widget);
+    }
+    return widget;
+  }
 
   if (!isStreaming) {
-    return MarkdownBody(
-      data: data,
-      selectable: true,
-      onTapLink: _onMarkdownLinkTap,
-      styleSheet: styleSheet,
-    );
+    return buildGpt(data, selectable: true);
   }
 
   // During streaming: split at the last paragraph boundary so the "frozen"
@@ -2553,12 +2562,7 @@ Widget _buildMarkdown(
   // the small active tail (~1 paragraph) is re-parsed every frame.
   final splitIdx = data.lastIndexOf('\n\n');
   if (splitIdx <= 0) {
-    return MarkdownBody(
-      data: data,
-      selectable: false,
-      onTapLink: _onMarkdownLinkTap,
-      styleSheet: styleSheet,
-    );
+    return buildGpt(data);
   }
 
   final frozen = data.substring(0, splitIdx);
@@ -2569,20 +2573,9 @@ Widget _buildMarkdown(
     children: [
       KeyedSubtree(
         key: ValueKey('md_frozen_${frozen.length}'),
-        child: MarkdownBody(
-          data: frozen,
-          selectable: false,
-          onTapLink: _onMarkdownLinkTap,
-          styleSheet: styleSheet,
-        ),
+        child: buildGpt(frozen),
       ),
-      if (tail.isNotEmpty)
-        MarkdownBody(
-          data: tail,
-          selectable: false,
-          onTapLink: _onMarkdownLinkTap,
-          styleSheet: styleSheet,
-        ),
+      if (tail.isNotEmpty) buildGpt(tail),
     ],
   );
 }
@@ -2618,6 +2611,8 @@ class _StickyPlanBar extends StatefulWidget {
 }
 
 class _StickyPlanBarState extends State<_StickyPlanBar> {
+  final _isDesktop = kIsWeb || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+
   bool _expanded = false;
 
   @override
@@ -2652,6 +2647,8 @@ class _StickyPlanBarState extends State<_StickyPlanBar> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   InkWell(
+                    splashFactory: _isDesktop ? NoSplash.splashFactory : null,
+                    highlightColor: _isDesktop ? Colors.transparent : null,
                     onTap: () => setState(() => _expanded = !_expanded),
                     borderRadius: BorderRadius.circular(16),
                     child: Padding(
@@ -3078,7 +3075,13 @@ class _SkillDetailSheet extends ConsumerWidget {
             // Content
             Expanded(
               child: _buildSheetContent(
-                ctx, state, skill, scrollController, colorScheme, theme, l10n,
+                ctx,
+                state,
+                skill,
+                scrollController,
+                colorScheme,
+                theme,
+                l10n,
               ),
             ),
           ],
@@ -3174,36 +3177,27 @@ class _SkillDetailSheet extends ConsumerWidget {
               ),
             ),
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: MarkdownBody(
-              data: skill.body,
-              selectable: true,
-              onTapLink: _onMarkdownLinkTap,
-              styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-                p: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurface,
-                  height: 1.5,
-                ),
-                code: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
-                  color: colorScheme.primary,
-                  backgroundColor: Colors.transparent,
-                ),
-                codeblockDecoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                codeblockPadding: const EdgeInsets.all(8),
-                h1: theme.textTheme.titleSmall?.copyWith(
-                  color: colorScheme.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
-                h2: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
-                h3: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
+            child: SelectionArea(
+              child: GptMarkdownTheme(
+                gptThemeData: _buildGptMarkdownThemeData(theme),
+                child: GptMarkdown(
+                  skill.body,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurface,
+                    height: 1.5,
+                  ),
+                  onLinkTap: (url, title) async {
+                    final uri = Uri.tryParse(url);
+                    if (uri == null) return;
+                    if (await canLaunchUrl(uri)) {
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
+                    }
+                  },
+                  codeBuilder: _buildCodeBlock,
+                  useDollarSignsForLatex: true,
                 ),
               ),
             ),
@@ -3322,8 +3316,9 @@ class _UserMessageSurfaceState extends State<_UserMessageSurface> {
                   Text(
                     widget.message.content,
                     style: widget.textStyle,
-                    maxLines:
-                        (_isLong && !_expanded) ? _kCollapseMaxLines : null,
+                    maxLines: (_isLong && !_expanded)
+                        ? _kCollapseMaxLines
+                        : null,
                     overflow: (_isLong && !_expanded)
                         ? TextOverflow.ellipsis
                         : TextOverflow.clip,
@@ -4022,6 +4017,9 @@ class _TokenDetailRow extends StatelessWidget {
 }
 
 class _ToolCallCardState extends State<_ToolCallCard> {
+  final _isDesktop =
+      kIsWeb || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+
   bool _expanded = false;
 
   @override
@@ -4040,6 +4038,8 @@ class _ToolCallCardState extends State<_ToolCallCard> {
         color: colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
+          splashFactory: _isDesktop ? NoSplash.splashFactory : null,
+          highlightColor: _isDesktop ? Colors.transparent : null,
           onTap: () => setState(() => _expanded = !_expanded),
           borderRadius: BorderRadius.circular(12),
           child: Padding(
@@ -4407,105 +4407,109 @@ class _InputBarState extends State<_InputBar>
           constraints: const BoxConstraints(maxWidth: 900),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.isEditing)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.edit_outlined,
-                      size: 16,
-                      color: colorScheme.primary,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.isEditing)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        widget.l10n.chatMessageEditing,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: colorScheme.onPrimaryContainer),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer.withValues(
+                        alpha: 0.6,
                       ),
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    TextButton(
-                      onPressed: widget.onCancelEdit,
-                      child: Text(widget.l10n.chatMessageEditCancel),
-                    ),
-                  ],
-                ),
-              ),
-            // Attachment preview strip
-            if (widget.pendingAttachments.isNotEmpty) ...[
-              _AttachmentPreviewStrip(
-                attachments: widget.pendingAttachments,
-                onRemove: widget.onRemoveAttachment,
-              ),
-              const SizedBox(height: 8),
-            ],
-            // Floating input pill
-            Material(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-                side: BorderSide(
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-                  width: 1,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              color: colorScheme.surfaceContainerHighest,
-              child: Stack(
-                alignment: Alignment.bottomCenter,
-                children: [
-                  // TextField natively takes the full width and handles scrolling.
-                  // ShaderMask with BlendMode.dstIn is skipped on macOS/desktop:
-                  // Impeller/Metal renders transparent padding areas as dark pixels
-                  // instead of compositing them correctly, producing a dark stripe.
-                  // The scroll-fade effect is not needed on desktop anyway.
-                  _buildTextField(),
-                  // Floating left button inside the pill
-                  if (widget.canAttach)
-                    Positioned(
-                      left: 4,
-                      bottom: 4,
-                      child: IconButton(
-                        icon: const Icon(Icons.attach_file_rounded),
-                        onPressed: widget.isDisabled || widget.isSending
-                            ? null
-                            : widget.onPickAttachments,
-                        iconSize: 22,
-                        tooltip: widget.l10n.attachmentPickerTitle,
-                        color: widget.isDisabled || widget.isSending
-                            ? colorScheme.onSurface.withValues(alpha: 0.38)
-                            : colorScheme.onSurfaceVariant,
-                        style: IconButton.styleFrom(
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          padding: const EdgeInsets.all(8),
-                          minimumSize: const Size(36, 36),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.edit_outlined,
+                          size: 16,
+                          color: colorScheme.primary,
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            widget.l10n.chatMessageEditing,
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: colorScheme.onPrimaryContainer,
+                                ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: widget.onCancelEdit,
+                          child: Text(widget.l10n.chatMessageEditCancel),
+                        ),
+                      ],
                     ),
-                  // Floating right button inside the pill
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: _buildRightButton(colorScheme),
                   ),
+                // Attachment preview strip
+                if (widget.pendingAttachments.isNotEmpty) ...[
+                  _AttachmentPreviewStrip(
+                    attachments: widget.pendingAttachments,
+                    onRemove: widget.onRemoveAttachment,
+                  ),
+                  const SizedBox(height: 8),
                 ],
-              ),
+                // Floating input pill
+                Material(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(28),
+                    side: BorderSide(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                      width: 1,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  color: colorScheme.surfaceContainerHighest,
+                  child: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      // TextField natively takes the full width and handles scrolling.
+                      // ShaderMask with BlendMode.dstIn is skipped on macOS/desktop:
+                      // Impeller/Metal renders transparent padding areas as dark pixels
+                      // instead of compositing them correctly, producing a dark stripe.
+                      // The scroll-fade effect is not needed on desktop anyway.
+                      _buildTextField(),
+                      // Floating left button inside the pill
+                      if (widget.canAttach)
+                        Positioned(
+                          left: 4,
+                          bottom: 4,
+                          child: IconButton(
+                            icon: const Icon(Icons.attach_file_rounded),
+                            onPressed: widget.isDisabled || widget.isSending
+                                ? null
+                                : widget.onPickAttachments,
+                            iconSize: 22,
+                            tooltip: widget.l10n.attachmentPickerTitle,
+                            color: widget.isDisabled || widget.isSending
+                                ? colorScheme.onSurface.withValues(alpha: 0.38)
+                                : colorScheme.onSurfaceVariant,
+                            style: IconButton.styleFrom(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: const EdgeInsets.all(8),
+                              minimumSize: const Size(36, 36),
+                            ),
+                          ),
+                        ),
+                      // Floating right button inside the pill
+                      Positioned(
+                        right: 4,
+                        bottom: 4,
+                        child: _buildRightButton(colorScheme),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
           ),
         ),
       ),
@@ -4520,10 +4524,7 @@ class _InputBarState extends State<_InputBar>
         !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
 
     final textField = ConstrainedBox(
-      constraints: const BoxConstraints(
-        minHeight: 44,
-        maxHeight: 120,
-      ),
+      constraints: const BoxConstraints(minHeight: 44, maxHeight: 120),
       child: TextField(
         controller: widget.controller,
         focusNode: widget.focusNode,
@@ -5012,6 +5013,27 @@ class _PickerOption extends StatelessWidget {
 String _markdownToPlainText(String markdown) {
   var text = markdown;
 
+  // Strip display LaTeX blocks ($$...$$) — keep the contents.
+  text = text.replaceAllMapped(
+    RegExp(r'\$\$([\s\S]*?)\$\$', dotAll: true),
+    (match) => match.group(1)?.trim() ?? '',
+  );
+  // Strip inline LaTeX ($...$).
+  text = text.replaceAllMapped(
+    RegExp(r'\$([^$\n]+?)\$'),
+    (match) => match.group(1)?.trim() ?? '',
+  );
+  // Strip block LaTeX \[...\].
+  text = text.replaceAllMapped(
+    RegExp(r'\\\[([\s\S]*?)\\\]', dotAll: true),
+    (match) => match.group(1)?.trim() ?? '',
+  );
+  // Strip inline LaTeX \(...\).
+  text = text.replaceAllMapped(
+    RegExp(r'\\\(([\s\S]*?)\\\)', dotAll: true),
+    (match) => match.group(1)?.trim() ?? '',
+  );
+
   text = text.replaceAllMapped(
     RegExp(r'```[a-zA-Z0-9_-]*\n([\s\S]*?)```'),
     (match) => '\n${match.group(1)?.trim() ?? ''}\n',
@@ -5400,8 +5422,9 @@ class _DeviceSelectorChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final targetDeviceId =
-        ref.watch(chatProvider.select((s) => s.targetDeviceId));
+    final targetDeviceId = ref.watch(
+      chatProvider.select((s) => s.targetDeviceId),
+    );
     final hasDevice = targetDeviceId != null;
     return Padding(
       padding: const EdgeInsets.only(right: 4),
@@ -5421,12 +5444,14 @@ class _DeviceSelectorChip extends ConsumerWidget {
   }
 
   Future<void> _showDeviceSheet(BuildContext context, WidgetRef ref) async {
-    final currentDeviceId =
-        ref.read(chatProvider.select((s) => s.targetDeviceId));
+    final currentDeviceId = ref.read(
+      chatProvider.select((s) => s.targetDeviceId),
+    );
     List<RemoteDevice> devices;
     try {
-      devices =
-          await ref.read(remoteDeviceRepositoryProvider).fetchConnectedDevices();
+      devices = await ref
+          .read(remoteDeviceRepositoryProvider)
+          .fetchConnectedDevices();
     } catch (_) {
       devices = const [];
     }
@@ -5440,7 +5465,8 @@ class _DeviceSelectorChip extends ConsumerWidget {
         devices: devices,
         currentDeviceId: currentDeviceId,
         l10n: l10n,
-        onSelect: (id) => ref.read(chatProvider.notifier).selectTargetDevice(id),
+        onSelect: (id) =>
+            ref.read(chatProvider.notifier).selectTargetDevice(id),
       ),
     );
   }

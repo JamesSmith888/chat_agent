@@ -2690,6 +2690,24 @@ abstract class AppLocalizations {
   /// **'未授权 — 点击前往系统设置开启'**
   String get overlayPermissionDisabled;
 
+  /// No description provided for @codeBlockCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制'**
+  String get codeBlockCopy;
+
+  /// No description provided for @codeBlockCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制'**
+  String get codeBlockCopied;
+
+  /// No description provided for @mermaidDiagramLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'Mermaid 流程图'**
+  String get mermaidDiagramLabel;
+
   /// No description provided for @thinkingLabel.
   ///
   /// In zh, this message translates to:

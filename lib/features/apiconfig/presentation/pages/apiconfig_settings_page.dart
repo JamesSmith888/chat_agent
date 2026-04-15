@@ -47,16 +47,18 @@ class _ApiConfigSettingsPageState extends ConsumerState<ApiConfigSettingsPage> {
       ),
       body: ResponsiveCenter(
         child: switch (state) {
-        ApiConfigLoading() => const Center(child: CircularProgressIndicator()),
-        ApiConfigError(:final message) => _ErrorView(
-          message: message,
-          onRetry: () => ref.read(apiConfigNotifierProvider.notifier).load(),
-        ),
-        ApiConfigLoaded(:final configs) =>
-          configs.isEmpty
-              ? _EmptyView(onAdd: () => _openSavePage(context))
-              : _ConfigList(configs: configs, onEdit: _openEditPage),
-      },
+          ApiConfigLoading() => const Center(
+            child: CircularProgressIndicator(),
+          ),
+          ApiConfigError(:final message) => _ErrorView(
+            message: message,
+            onRetry: () => ref.read(apiConfigNotifierProvider.notifier).load(),
+          ),
+          ApiConfigLoaded(:final configs) =>
+            configs.isEmpty
+                ? _EmptyView(onAdd: () => _openSavePage(context))
+                : _ConfigList(configs: configs, onEdit: _openEditPage),
+        },
       ),
     );
   }
@@ -107,7 +109,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
   String? _selectedModel;
   String? _existingModel; // auto-selected when models load in edit mode
   ModelInfo? _selectedModelInfo; // full info for supportsVision tracking
-  bool _enableThinking = false; // opt-in; initialized from editingConfig in edit mode
+  bool _enableThinking =
+      false; // opt-in; initialized from editingConfig in edit mode
   bool _saving = false;
   bool _obscureKey = true;
   bool _isKeyEditable =
@@ -161,11 +164,10 @@ class _SavePageState extends ConsumerState<_SavePage> {
   void _onApiKeyChanged() {
     if (!_isKeyEditable) return; // field is read-only
     setState(() {});
-    if (!_isEditing && _provider != 'custom') _scheduleFetchModels();
   }
 
   void _onBaseUrlChanged() {
-    if (_provider == 'custom') _scheduleFetchModels();
+    setState(() {});
   }
 
   void _scheduleFetchModels() {
@@ -210,9 +212,10 @@ class _SavePageState extends ConsumerState<_SavePage> {
     final notifier = ref.read(apiConfigNotifierProvider.notifier);
     final modelListState = notifier.modelListState;
     // Custom provider: show manual model entry when list is empty or on error.
-    final emptyCustomModels = modelListState is ModelListLoaded &&
-        modelListState.models.isEmpty;
-    final showCustomModelInput = _provider == 'custom' &&
+    final emptyCustomModels =
+        modelListState is ModelListLoaded && modelListState.models.isEmpty;
+    final showCustomModelInput =
+        _provider == 'custom' &&
         (modelListState is ModelListError || emptyCustomModels);
 
     return Scaffold(
@@ -223,275 +226,289 @@ class _SavePageState extends ConsumerState<_SavePage> {
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Provider ───────────────────────────────────────────────
-              if (_isEditing) ...[
-                _ProviderDisplay(provider: _provider),
-              ] else ...[
-                Text(
-                  l10n.apiconfigSelectProvider,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 10),
-                _ProviderPicker(
-                  selected: _provider,
-                  locked: false,
-                  onChanged: (v) {
-                    setState(() {
-                      _provider = v;
-                      _selectedModel = null;
-                      _existingModel = null;
-                    });
-                    notifier.resetModelList();
-                  },
-                ),
-              ],
-              const SizedBox(height: 20),
-
-              // ── Label (optional) ────────────────────────────────────────
-              TextFormField(
-                controller: _labelCtrl,
-                decoration: InputDecoration(
-                  labelText: l10n.apiconfigLabel,
-                  hintText: l10n.apiconfigLabelHint,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // ── API Key ────────────────────────────────────────────────
-              TextFormField(
-                controller: _apiKeyCtrl,
-                obscureText: _isKeyEditable && _obscureKey,
-                enabled: _isKeyEditable,
-                decoration: InputDecoration(
-                  labelText: !_isEditing
-                      ? l10n.apiconfigApiKey
-                      : _isKeyEditable
-                      ? l10n.apiconfigKeepKeyHint
-                      : l10n.apiconfigCurrentKey,
-                  hintText: !_isEditing ? l10n.apiconfigApiKeyHint : null,
-                  border: const OutlineInputBorder(),
-                  suffixIcon: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_isKeyEditable) ...[
-                        IconButton(
-                          icon: Icon(
-                            _obscureKey
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscureKey = !_obscureKey),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.content_paste_rounded),
-                          tooltip: l10n.apiconfigPasteFromClipboard,
-                          onPressed: () async {
-                            final data = await Clipboard.getData('text/plain');
-                            if (data?.text != null && data!.text!.isNotEmpty) {
-                              _apiKeyCtrl.text = data.text!;
-                              _apiKeyCtrl.selection = TextSelection.collapsed(
-                                offset: _apiKeyCtrl.text.length,
-                              );
-                            }
-                          },
-                        ),
-                      ] else
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined),
-                          tooltip: l10n.apiconfigEdit,
-                          onPressed: () {
-                            setState(() {
-                              _isKeyEditable = true;
-                              _apiKeyCtrl.clear();
-                            });
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-                validator: (v) {
-                  if (_isEditing) return null; // key optional in edit mode
-                  return (v == null || v.trim().isEmpty)
-                      ? l10n.apiconfigApiKeyRequired
-                      : null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // ── Base URL (custom provider only) ──────────────────────────
-              if (_provider == 'custom') ...[
-                TextFormField(
-                  controller: _baseUrlCtrl,
-                  decoration: InputDecoration(
-                    labelText: l10n.apiconfigBaseUrl,
-                    hintText: l10n.apiconfigBaseUrlHint,
-                    border: const OutlineInputBorder(),
-                  ),
-                  validator: (v) {
-                    if (_provider == 'custom' &&
-                        (v == null || v.trim().isEmpty)) {
-                      return l10n.apiconfigBaseUrlRequired;
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              // ── Model section ────────────────────────────────────────
-              if (_isEditing || modelListState is! ModelListIdle) ...[
-                const SizedBox(height: 4),
-                Row(
-                  children: [
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 800),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ── Provider ───────────────────────────────────────────────
+                  if (_isEditing) ...[
+                    _ProviderDisplay(provider: _provider),
+                  ] else ...[
                     Text(
-                      l10n.apiconfigSelectModel,
+                      l10n.apiconfigSelectProvider,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const Spacer(),
-                    if (modelListState is ModelListLoading)
-                      const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    else
-                      IconButton(
-                        icon: Icon(
-                          _refreshedModels
-                              ? Icons.check_circle_outline_rounded
-                              : Icons.refresh_rounded,
-                        ),
-                        iconSize: 20,
-                        color: _refreshedModels
-                            ? Theme.of(context).colorScheme.primary
-                            : null,
-                        tooltip: l10n.apiconfigValidateAndFetch,
-                        onPressed:
-                            (!_isEditing && _apiKeyCtrl.text.trim().isEmpty)
-                            ? null
-                            : _onFetchModels,
-                      ),
+                    const SizedBox(height: 10),
+                    _ProviderPicker(
+                      selected: _provider,
+                      locked: false,
+                      onChanged: (v) {
+                        setState(() {
+                          _provider = v;
+                          _selectedModel = null;
+                          _existingModel = null;
+                        });
+                        notifier.resetModelList();
+                      },
+                    ),
                   ],
-                ),
-                if (modelListState case ModelListError(:final message))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 4),
-                    child: Text(
-                      message,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                // Custom provider: show manual model entry when list is
-                // empty (server has no /models endpoint) or on error.
-                if (showCustomModelInput) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    l10n.apiconfigCustomModelEmpty,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _customModelCtrl,
+                  const SizedBox(height: 20),
+
+                  // ── Label (optional) ────────────────────────────────────────
+                  TextFormField(
+                    controller: _labelCtrl,
                     decoration: InputDecoration(
-                      hintText: l10n.apiconfigCustomModelHint,
+                      labelText: l10n.apiconfigLabel,
+                      hintText: l10n.apiconfigLabelHint,
                       border: const OutlineInputBorder(),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: 12,
-                        horizontal: 12,
-                      ),
                     ),
                   ),
-                ],
-                if (modelListState case ModelListLoaded(:final models))
-                  if (models.isNotEmpty) ...[
-                  if (models.length > _kModelSearchThreshold) ...[
+                  const SizedBox(height: 16),
+
+                  // ── API Key ────────────────────────────────────────────────
+                  TextFormField(
+                    controller: _apiKeyCtrl,
+                    obscureText: _isKeyEditable && _obscureKey,
+                    enabled: _isKeyEditable,
+                    decoration: InputDecoration(
+                      labelText: !_isEditing
+                          ? l10n.apiconfigApiKey
+                          : _isKeyEditable
+                          ? l10n.apiconfigKeepKeyHint
+                          : l10n.apiconfigCurrentKey,
+                      hintText: !_isEditing ? l10n.apiconfigApiKeyHint : null,
+                      border: const OutlineInputBorder(),
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_isKeyEditable) ...[
+                            IconButton(
+                              icon: Icon(
+                                _obscureKey
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                              onPressed: () =>
+                                  setState(() => _obscureKey = !_obscureKey),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.content_paste_rounded),
+                              tooltip: l10n.apiconfigPasteFromClipboard,
+                              onPressed: () async {
+                                final data = await Clipboard.getData(
+                                  'text/plain',
+                                );
+                                if (data?.text != null &&
+                                    data!.text!.isNotEmpty) {
+                                  _apiKeyCtrl.text = data.text!;
+                                  _apiKeyCtrl.selection =
+                                      TextSelection.collapsed(
+                                        offset: _apiKeyCtrl.text.length,
+                                      );
+                                }
+                              },
+                            ),
+                          ] else
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined),
+                              tooltip: l10n.apiconfigEdit,
+                              onPressed: () {
+                                setState(() {
+                                  _isKeyEditable = true;
+                                  _apiKeyCtrl.clear();
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                    validator: (v) {
+                      if (_isEditing) return null; // key optional in edit mode
+                      return (v == null || v.trim().isEmpty)
+                          ? l10n.apiconfigApiKeyRequired
+                          : null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  // ── Base URL (custom provider only) ──────────────────────────
+                  if (_provider == 'custom') ...[
+                    TextFormField(
+                      controller: _baseUrlCtrl,
+                      decoration: InputDecoration(
+                        labelText: l10n.apiconfigBaseUrl,
+                        hintText: l10n.apiconfigBaseUrlHint,
+                        border: const OutlineInputBorder(),
+                      ),
+                      validator: (v) {
+                        if (_provider == 'custom' &&
+                            (v == null || v.trim().isEmpty)) {
+                          return l10n.apiconfigBaseUrlRequired;
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
+                  // ── Model section ────────────────────────────────────────
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Text(
+                        l10n.apiconfigSelectModel,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Spacer(),
+                      if (modelListState is ModelListLoading)
+                        const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        IconButton(
+                          icon: Icon(
+                            _refreshedModels
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.refresh_rounded,
+                          ),
+                          iconSize: 20,
+                          color: _refreshedModels
+                              ? Theme.of(context).colorScheme.primary
+                              : null,
+                          tooltip: l10n.apiconfigValidateAndFetch,
+                          onPressed:
+                              (!_isEditing && _apiKeyCtrl.text.trim().isEmpty)
+                              ? null
+                              : _onFetchModels,
+                        ),
+                    ],
+                  ),
+                  if (modelListState case ModelListError(:final message))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 4),
+                      child: Text(
+                        message,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  // Custom provider: show manual model entry when list is
+                  // empty (server has no /models endpoint) or on error.
+                  if (showCustomModelInput) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      l10n.apiconfigCustomModelEmpty,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     TextField(
-                      controller: _modelSearchCtrl,
+                      controller: _customModelCtrl,
                       decoration: InputDecoration(
-                        hintText: l10n.apiconfigSearchModel,
-                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                        suffixIcon: _modelSearchCtrl.text.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 18),
-                                onPressed: () => _modelSearchCtrl.clear(),
-                              )
-                            : null,
+                        hintText: l10n.apiconfigCustomModelHint,
                         border: const OutlineInputBorder(),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
-                          vertical: 10,
+                          vertical: 12,
                           horizontal: 12,
                         ),
                       ),
                     ),
                   ],
-                  const SizedBox(height: 8),
-                  _ModelGrid(
-                    models: _filteredModels(models),
-                    selectedModel: _selectedModel,
-                    forceExpanded: _modelSearchCtrl.text.isNotEmpty,
-                    onChanged: (m) => setState(() {
-                      _selectedModel = m?.id;
-                      _selectedModelInfo = m;
-                    }),
-                  ),
-                ],
-              ],
-              // ── Deep Thinking toggle ──────────────────────────────────
-              if (_selectedModel != null) ...[  
-                const SizedBox(height: 4),
-                SwitchListTile(
-                  value: _enableThinking,
-                  onChanged: (v) => setState(() => _enableThinking = v),
-                  title: Text(l10n.apiconfigEnableThinking),
-                  subtitle: Text(
-                    l10n.apiconfigEnableThinkingHint,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  if (modelListState case ModelListLoaded(:final models))
+                    if (models.isNotEmpty) ...[
+                      if (models.length > _kModelSearchThreshold) ...[
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _modelSearchCtrl,
+                          decoration: InputDecoration(
+                            hintText: l10n.apiconfigSearchModel,
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              size: 20,
+                            ),
+                            suffixIcon: _modelSearchCtrl.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(
+                                      Icons.clear_rounded,
+                                      size: 18,
+                                    ),
+                                    onPressed: () => _modelSearchCtrl.clear(),
+                                  )
+                                : null,
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                              horizontal: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      _ModelGrid(
+                        models: _filteredModels(models),
+                        selectedModel: _selectedModel,
+                        forceExpanded: _modelSearchCtrl.text.isNotEmpty,
+                        onChanged: (m) => setState(() {
+                          _selectedModel = m?.id;
+                          _selectedModelInfo = m;
+                        }),
+                      ),
+                    ],
+                  // ── Deep Thinking toggle ──────────────────────────────────
+                  if (_selectedModel != null) ...[
+                    const SizedBox(height: 4),
+                    SwitchListTile(
+                      value: _enableThinking,
+                      onChanged: (v) => setState(() => _enableThinking = v),
+                      title: Text(l10n.apiconfigEnableThinking),
+                      subtitle: Text(
+                        l10n.apiconfigEnableThinkingHint,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ],
+                  // ── Save button ───────────────────────────────────────────
+                  // Always visible; disabled until a model is selected.
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: (!_saving && _selectedModel != null)
+                          ? _onSave
+                          : null,
+                      child: _saving
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(l10n.apiconfigSave),
                     ),
                   ),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ],
-              // ── Save button ───────────────────────────────────────────
-              // Always visible; disabled until a model is selected.
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: (!_saving && _selectedModel != null)
-                      ? _onSave
-                      : null,
-                  child: _saving
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(l10n.apiconfigSave),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -547,7 +564,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
         setState(() => _refreshedModels = true);
       } else {
         // Error state: for custom provider, pre-fill manual entry field.
-        if (_provider == 'custom' && _existingModel != null && _customModelCtrl.text.isEmpty) {
+        if (_provider == 'custom' &&
+            _existingModel != null &&
+            _customModelCtrl.text.isEmpty) {
           _customModelCtrl.text = _existingModel!;
         }
         setState(() {});

@@ -1368,6 +1368,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get overlayPermissionDisabled => '未授权 — 点击前往系统设置开启';
 
   @override
+  String get codeBlockCopy => '复制';
+
+  @override
+  String get codeBlockCopied => '已复制';
+
+  @override
+  String get mermaidDiagramLabel => 'Mermaid 流程图';
+
+  @override
   String get thinkingLabel => '思考过程';
 
   @override

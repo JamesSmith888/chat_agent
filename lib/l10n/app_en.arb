@@ -607,6 +607,10 @@
   "overlayPermissionEnabled": "Agent can show a floating status window while running",
   "overlayPermissionDisabled": "Not granted — tap to open system settings",
 
+  "codeBlockCopy": "Copy",
+  "codeBlockCopied": "Copied!",
+  "mermaidDiagramLabel": "Mermaid Diagram",
+
   "thinkingLabel": "Thinking",
   "thinkingCollapse": "Collapse",
   "thinkingExpand": "Expand",

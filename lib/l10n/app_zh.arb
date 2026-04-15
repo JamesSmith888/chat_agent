@@ -605,6 +605,10 @@
   "overlayPermissionEnabled": "Agent 执行时可显示悬浮状态窗口",
   "overlayPermissionDisabled": "未授权 — 点击前往系统设置开启",
 
+  "codeBlockCopy": "复制",
+  "codeBlockCopied": "已复制",
+  "mermaidDiagramLabel": "Mermaid 流程图",
+
   "thinkingLabel": "思考过程",
   "thinkingCollapse": "收起",
   "thinkingExpand": "展开",

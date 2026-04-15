@@ -602,6 +602,13 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       } else {
         await prefs.remove(key);
       }
+    } else {
+      // No active conversation: state is updated in-memory but cannot be
+      // persisted yet because there is no conversation key to write to.
+      // The selection will be lost across app restarts unless a conversation
+      // is started.  In practice the device selector is only reachable while
+      // a conversation is open, so this path should not be hit in production.
+      assert(false, 'selectTargetDevice called with no active conversation — selection will not persist');
     }
     state = deviceId != null
         ? state.copyWith(targetDeviceId: deviceId)

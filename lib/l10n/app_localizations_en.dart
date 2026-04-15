@@ -1416,6 +1416,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Not granted — tap to open system settings';
 
   @override
+  String get codeBlockCopy => 'Copy';
+
+  @override
+  String get codeBlockCopied => 'Copied!';
+
+  @override
+  String get mermaidDiagramLabel => 'Mermaid Diagram';
+
+  @override
   String get thinkingLabel => 'Thinking';
 
   @override

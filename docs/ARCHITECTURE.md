@@ -45,7 +45,9 @@ Flutter（移动端）
 | 数据模型 | `freezed_annotation ^2.4.4` + `json_annotation ^4.9.0` |
 | 代码生成 | `build_runner` + `freezed` + `json_serializable` + `riverpod_generator` |
 | 国际化 | `flutter_localizations`（SDK 内置）+ `intl`，ARB 文件放 `lib/l10n/`，默认中文 |
-| Markdown 渲染 | `flutter_markdown_plus`，仅用于 assistant 消息气泡 |
+| Markdown 渲染 | `gpt_markdown ^1.1.6`（chat 消息气泡：支持 LaTeX、streaming-aware codeBuilder）+ `flutter_markdown_plus ^1.0.7`（marketplace / 通知等静态页面） |
+| 代码高亮 | `flutter_highlight ^0.7.0` + `highlight ^0.7.0`（190+ 语言，atom-one-light/dark 主题，用于代码块 Widget）|
+| Mermaid 图表 | `webview_flutter ^4.13.0`（iOS / Android / macOS 上渲染 Mermaid 图表；Windows / Linux 降级为源码预览卡片）|
 | UUID 生成 | `uuid`，用于生成设备唯一标识符 |
 | 包信息 | `package_info_plus`，用于读取当前应用版本号 |
 | URL 跳转 | `url_launcher`，用于在外部浏览器打开更新链接（iOS / 无 APK 时的降级路径）|
