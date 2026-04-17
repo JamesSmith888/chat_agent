@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import '../../../../core/theme/app_markdown_style.dart';
 import '../../legal_content.dart';
 
 /// A full-screen scrollable page that renders legal text (Privacy Policy or
@@ -38,6 +39,7 @@ class LegalPage extends StatelessWidget {
         data: content,
         selectable: true,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        styleSheet: buildAppMarkdownStyleSheet(context),
       ),
     );
   }

@@ -14,6 +14,12 @@ import '../../../../core/services/android_accessibility_service.dart';
 import '../../../../core/services/floating_overlay_service.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../chat/presentation/chat_notifier.dart';
+import '../../../apiconfig/presentation/apiconfig_notifier.dart';
+import '../../../skills/presentation/skill_notifier.dart';
+import '../../../marketplace/presentation/marketplace_notifier.dart';
+import '../../../mcp/presentation/mcp_notifier.dart';
+import '../../../subscriptions/presentation/subscription_notifier.dart';
+import '../../../memory/presentation/memory_notifier.dart';
 import '../../data/update_repository.dart';
 import '../../domain/app_release.dart';
 import '../update_notifier.dart';
@@ -693,6 +699,16 @@ class SettingsPage extends ConsumerWidget {
       await ref.read(authRepositoryProvider).logout();
       ref.invalidate(authHasTokenProvider);
       ref.invalidate(_userInfoProvider);
+      // Invalidate all user-scoped providers so stale data from the logged-out
+      // user is not visible when a different user logs in (AGENTS.md constraint #7).
+      ref.invalidate(chatProvider);
+      ref.invalidate(apiConfigNotifierProvider);
+      ref.invalidate(skillNotifierProvider);
+      ref.invalidate(marketplaceNotifierProvider);
+      ref.invalidate(mcpNotifierProvider);
+      ref.invalidate(subscriptionNotifierProvider);
+      ref.invalidate(inboxNotifierProvider);
+      ref.invalidate(memoryProvider);
       if (context.mounted) context.pop();
     }
   }
@@ -769,6 +785,14 @@ class SettingsPage extends ConsumerWidget {
       await ref.read(authRepositoryProvider).deleteAccount(password);
       ref.invalidate(authHasTokenProvider);
       ref.invalidate(_userInfoProvider);
+      ref.invalidate(chatProvider);
+      ref.invalidate(apiConfigNotifierProvider);
+      ref.invalidate(skillNotifierProvider);
+      ref.invalidate(marketplaceNotifierProvider);
+      ref.invalidate(mcpNotifierProvider);
+      ref.invalidate(subscriptionNotifierProvider);
+      ref.invalidate(inboxNotifierProvider);
+      ref.invalidate(memoryProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.settingsDeleteAccountSuccess)),

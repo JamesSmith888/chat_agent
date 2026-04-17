@@ -111,6 +111,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
   ModelInfo? _selectedModelInfo; // full info for supportsVision tracking
   bool _enableThinking =
       false; // opt-in; initialized from editingConfig in edit mode
+  String? _visionModel; // dedicated vision model; null = use chat model
   bool _saving = false;
   bool _obscureKey = true;
   bool _isKeyEditable =
@@ -131,6 +132,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
       _selectedModel = c.model;
       _isKeyEditable = false;
       _enableThinking = c.enableThinking;
+      _visionModel = c.visionModel;
       _apiKeyCtrl.text =
           c.maskedApiKey; // pre-fill masked key into read-only field
       if (c.baseUrl != null) _baseUrlCtrl.text = c.baseUrl!;
@@ -488,6 +490,92 @@ class _SavePageState extends ConsumerState<_SavePage> {
                       contentPadding: EdgeInsets.zero,
                     ),
                   ],
+                  // ── Vision Model (optional) ───────────────────────────────
+                  if (_selectedModel != null &&
+                      modelListState is ModelListLoaded) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Text(
+                          l10n.apiconfigVisionModel,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(width: 8),
+                        if (_visionModel != null)
+                          Text(
+                            _visionModel!,
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        else
+                          Text(
+                            l10n.apiconfigVisionModelNotSet,
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                          ),
+                        const Spacer(),
+                        // One-click "use current model" button
+                        if ((_selectedModelInfo?.supportsVision ?? false) &&
+                            _visionModel != _selectedModel)
+                          TextButton.icon(
+                            onPressed: () =>
+                                setState(() => _visionModel = _selectedModel),
+                            icon: const Icon(Icons.auto_fix_high_rounded,
+                                size: 16),
+                            label: Text(l10n.apiconfigVisionModelUseCurrent),
+                            style: TextButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        // Clear button when a vision model is set
+                        if (_visionModel != null)
+                          IconButton(
+                            onPressed: () =>
+                                setState(() => _visionModel = null),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            tooltip: 'Clear',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            iconSize: 18,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.apiconfigVisionModelHint,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    // Vision model chips — show only vision-capable models
+                    Builder(builder: (context) {
+                      final visionModels = (modelListState as ModelListLoaded)
+                          .models
+                          .where((m) => m.supportsVision)
+                          .toList();
+                      if (visionModels.isEmpty) return const SizedBox.shrink();
+                      return _ModelGrid(
+                        models: visionModels,
+                        selectedModel: _visionModel,
+                        onChanged: (m) =>
+                            setState(() => _visionModel = m?.id),
+                      );
+                    }),
+                  ],
                   // ── Save button ───────────────────────────────────────────
                   // Always visible; disabled until a model is selected.
                   const SizedBox(height: 20),
@@ -589,6 +677,10 @@ class _SavePageState extends ConsumerState<_SavePage> {
         : _baseUrlCtrl.text.trim();
     final supportsVision = _selectedModelInfo?.supportsVision ?? true;
     final enableThinking = _enableThinking;
+    // Send empty string to explicitly clear; null means "keep existing".
+    final visionModel = _isEditing
+        ? (_visionModel ?? '')  // empty string clears in update mode
+        : _visionModel;        // null omits in create mode
 
     String? err;
     if (_isEditing) {
@@ -600,6 +692,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
         label: label,
         supportsVision: supportsVision,
         enableThinking: enableThinking,
+        visionModel: visionModel,
       );
     } else {
       err = await notifier.create(
@@ -610,6 +703,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
         label: label,
         supportsVision: supportsVision,
         enableThinking: enableThinking,
+        visionModel: visionModel,
       );
     }
     if (mounted) {
@@ -1067,6 +1161,28 @@ class _ConfigCard extends ConsumerWidget {
                         color: colorScheme.onSurfaceVariant,
                       ),
                       overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+
+            // ── Vision model indicator ──────────────────────────────────────
+            if (config.visionModel != null &&
+                config.visionModel!.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(
+                    Icons.visibility_rounded,
+                    size: 14,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    config.visionModel!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],

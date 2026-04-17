@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 /// Client-side executor for ``desktop__`` tools dispatched by the cloud agent.
@@ -426,9 +427,211 @@ abstract final class DesktopToolExecutor {
     }
   }
 
-  // ══════════════════════════════════════════════════════════════════════════
-  // B.  TERMINAL COMMANDS
-  // ══════════════════════════════════════════════════════════════════════════
+  /// Inspect a local image file and return metadata + Markdown embed snippet.
+  ///
+  /// Read-only — does not modify any files.  Validates the extension against a
+  /// whitelist of common image formats before doing any I/O.
+  static Future<Map<String, dynamic>> previewImage(
+    Map<String, dynamic> args,
+  ) async {
+    const supportedExtensions = {
+      '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic', '.avif',
+    };
+
+    final rawPath = args['path'] as String? ?? '';
+    if (rawPath.isEmpty) return _error('path is required');
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final ext = p.extension(resolved).toLowerCase();
+    if (!supportedExtensions.contains(ext)) {
+      return _error(
+        'Unsupported image type: $ext. '
+        'Supported: ${supportedExtensions.map((e) => e.substring(1).toUpperCase()).join(', ')}',
+      );
+    }
+
+    final file = File(resolved);
+    try {
+      if (!await file.exists()) {
+        return _error('Image file not found: $rawPath');
+      }
+
+      final stat = await file.stat();
+      const maxBytes = 200 * 1024 * 1024; // 200 MB safety cap
+      if (stat.size > maxBytes) {
+        return _error(
+          'Image too large (${(stat.size / 1024 / 1024).toStringAsFixed(1)} MB, max 200 MB)',
+        );
+      }
+
+      final fileName = p.basename(resolved);
+      final format = ext.replaceFirst('.', '').toUpperCase();
+      final sizeMb = (stat.size / (1024 * 1024)).toStringAsFixed(1);
+      // Build the file:// URL.  On Windows resolved may use backslashes; convert.
+      final posixPath = resolved.replaceAll(r'\', '/');
+      final fileUrl = posixPath.startsWith('/') ? 'file://$posixPath' : 'file:///$posixPath';
+
+      final info = StringBuffer()
+        ..writeln('📷 $fileName ($format · $sizeMb MB)')
+        ..writeln('Path: $resolved')
+        ..writeln('Markdown: ![$fileName]($fileUrl)')
+        ..write('Tip: Replace the alt text with a descriptive caption for accessibility.');
+
+      return _success(info.toString());
+    } catch (e) {
+      return _error('Failed to preview image: $e');
+    }
+  }
+
+  // ── Image scanning for Vision LLM matching ───────────────────────────────
+
+  /// Maximum dimension (px) for the longest edge of a thumbnail.
+  static const int _thumbMaxDim = 512;
+
+  /// Maximum bytes per raw image file to consider for thumbnail creation.
+  static const int _maxScanImageBytes = 20 * 1024 * 1024; // 20 MB
+
+  /// Image extensions accepted by the scan (subset of [previewImage]).
+  static const Set<String> _scanExtensions = {
+    '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp',
+  };
+
+  /// Scan a directory for images and return thumbnails for Vision LLM matching.
+  ///
+  /// Reads `.ai_image_index.json` for cached captions; returns base64
+  /// thumbnails only for uncached images.  Thumbnails are resized to
+  /// [_thumbMaxDim] px on the longest edge to minimize transfer size.
+  static Future<Map<String, dynamic>> scanImagesForMatching(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final maxFiles = (args['max_files'] as int?) ?? 10;
+
+    if (rawPath.isEmpty) return _error('path is required');
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final dir = Directory(resolved);
+    if (!await dir.exists()) {
+      return _error('Directory not found: $rawPath');
+    }
+
+    // 1. Collect candidate image files (non-recursive, limited).
+    final imageFiles = <File>[];
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is File) {
+          final ext = p.extension(entity.path).toLowerCase();
+          if (_scanExtensions.contains(ext)) {
+            imageFiles.add(entity);
+            // Pre-limit to avoid scanning extremely large directories.
+            if (imageFiles.length >= maxFiles * 3) break;
+          }
+        }
+      }
+    } catch (e) {
+      return _error('Failed to scan directory: $e');
+    }
+
+    final totalImages = imageFiles.length;
+
+    // Sort by modification time (most recent first) for relevance.
+    final statCache = <File, FileStat>{};
+    for (final f in imageFiles) {
+      try {
+        statCache[f] = await f.stat();
+      } catch (_) {
+        // Skip unreadable files.
+      }
+    }
+    imageFiles.retainWhere((f) => statCache.containsKey(f));
+    imageFiles.sort((a, b) {
+      final sa = statCache[a]!;
+      final sb = statCache[b]!;
+      return sb.modified.compareTo(sa.modified); // newest first
+    });
+
+    // 2. Read existing caption cache (.ai_image_index.json).
+    Map<String, dynamic> existingIndex = {};
+    final indexFile = File(p.join(resolved, '.ai_image_index.json'));
+    try {
+      if (await indexFile.exists()) {
+        final content = await indexFile.readAsString();
+        final decoded = jsonDecode(content);
+        if (decoded is Map<String, dynamic>) {
+          existingIndex = decoded;
+        }
+      }
+    } catch (_) {
+      // Ignore corrupt or unreadable cache files.
+    }
+
+    final cachedImages = <Map<String, dynamic>>[];
+    if (existingIndex['images'] is List) {
+      for (final entry in existingIndex['images'] as List) {
+        if (entry is Map<String, dynamic>) cachedImages.add(entry);
+      }
+    }
+
+    // 3. Build results: cached caption OR base64 thumbnail.
+    final results = <Map<String, dynamic>>[];
+
+    for (final file in imageFiles) {
+      if (results.length >= maxFiles) break;
+
+      final stat = statCache[file];
+      if (stat == null) continue;
+
+      final sizeBytes = stat.size;
+      if (sizeBytes == 0 || sizeBytes > _maxScanImageBytes) continue;
+
+      final filename = p.basename(file.path);
+
+      // Check cache (match by filename + size).
+      final cached = cachedImages
+          .where(
+            (c) => c['filename'] == filename && c['size_bytes'] == sizeBytes,
+          )
+          .firstOrNull;
+
+      if (cached != null && cached['caption'] is String) {
+        results.add({
+          'filename': filename,
+          'path': file.path,
+          'size_bytes': sizeBytes,
+          'cached_caption': cached['caption'],
+        });
+        continue;
+      }
+
+      // No cache hit — create thumbnail in a background isolate.
+      try {
+        final bytes = await file.readAsBytes();
+        final thumb = await compute(_resizeImageIsolate, [bytes, _thumbMaxDim]);
+        if (thumb != null) {
+          results.add({
+            'filename': filename,
+            'path': file.path,
+            'size_bytes': sizeBytes,
+            'base64_thumb': base64Encode(thumb),
+            'mime_type': 'image/jpeg',
+          });
+        }
+      } catch (e) {
+        debugPrint('[DesktopTool] Thumbnail creation failed for $filename: $e');
+        // Skip this file — it may be corrupt or in an unsupported format.
+      }
+    }
+
+    return _success({
+      'total_images_in_dir': totalImages,
+      'scanned': results.length,
+      'files': results,
+    });
+  }
 
   /// Execute a single shell command.
   static Future<Map<String, dynamic>> runCommand(
@@ -660,6 +863,8 @@ abstract final class DesktopToolExecutor {
         'move_file' => await moveFile(args),
         'delete_file' => await deleteFile(args),
         'file_info' => await fileInfo(args),
+        'preview_image' => await previewImage(args),
+        'find_images_matching' => await scanImagesForMatching(args),
         'run_command' => await runCommand(args),
         'run_script' => await runScript(args),
         _ => _error('Unknown desktop command: $command'),
@@ -673,4 +878,38 @@ abstract final class DesktopToolExecutor {
   /// Whether the desktop tool executor is available on this platform.
   static bool get isSupported =>
       !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+}
+
+// ── Top-level isolate function for image thumbnail creation ──────────────
+// Must be top-level (not a method) for [compute] to work across isolates.
+
+/// Decode an image and resize it to a JPEG thumbnail.
+///
+/// [params] is ``[Uint8List imageBytes, int maxDimension]``.
+/// Returns the JPEG-encoded thumbnail bytes, or ``null`` on failure.
+Uint8List? _resizeImageIsolate(List<dynamic> params) {
+  final Uint8List bytes = params[0] as Uint8List;
+  final int maxDim = params[1] as int;
+
+  try {
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+
+    // Already within the size limit — just re-encode as JPEG.
+    if (decoded.width <= maxDim && decoded.height <= maxDim) {
+      return Uint8List.fromList(img.encodeJpg(decoded, quality: 75));
+    }
+
+    // Resize keeping aspect ratio (constrain longest edge).
+    final resized = img.copyResize(
+      decoded,
+      width: decoded.width >= decoded.height ? maxDim : null,
+      height: decoded.height > decoded.width ? maxDim : null,
+      interpolation: img.Interpolation.linear,
+    );
+
+    return Uint8List.fromList(img.encodeJpg(resized, quality: 75));
+  } catch (_) {
+    return null;
+  }
 }

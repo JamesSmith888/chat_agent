@@ -314,6 +314,17 @@ class ChatRepository {
 
       await for (final strChunk in stream.cast<List<int>>().transform(utf8.decoder)) {
         buffer.write(strChunk);
+
+        // Guard against runaway SSE payloads (e.g. a bug causing the server to
+        // stream a response without any \n\n delimiters).  1 MB is far larger
+        // than any legitimate SSE event; exceeding it means the connection is
+        // broken or malicious.  This mirrors the same guard in DesktopWorkerService.
+        if (buffer.length > 1_000_000) {
+          controller.addError(StateError('SSE buffer overflow'));
+          await controller.close();
+          return;
+        }
+
         final raw = buffer.toString();
 
         // SSE events are separated by \n\n
@@ -545,6 +556,7 @@ class ChatRepository {
     bool retried = false,
   }) async {
     debugPrint('[ChatRepository] _startResume called, threadId=$threadId');
+    var shouldCloseOnFinally = true;
 
     final token = await _manager.getAccessToken();
     if (token == null) {
@@ -587,6 +599,14 @@ class ChatRepository {
 
       await for (final strChunk in stream.cast<List<int>>().transform(utf8.decoder)) {
         buffer.write(strChunk);
+
+        // Same overflow guard as _startStreaming — prevents OOM on broken streams.
+        if (buffer.length > 1_000_000) {
+          controller.addError(StateError('SSE buffer overflow'));
+          await controller.close();
+          return;
+        }
+
         final raw = buffer.toString();
         final events = raw.split('\n\n');
         buffer
@@ -711,6 +731,7 @@ class ChatRepository {
         final newToken = await _manager.refreshToken();
         if (newToken != null) {
           debugPrint('[ChatRepository] Token refreshed, retrying resume...');
+          shouldCloseOnFinally = false;
           await _startResume(
             threadId: threadId,
             response: response,
@@ -737,7 +758,7 @@ class ChatRepository {
       try {
         dio.close(force: true);
       } catch (_) {}
-      if (!controller.isClosed) await controller.close();
+      if (shouldCloseOnFinally && !controller.isClosed) await controller.close();
     }
   }
 }

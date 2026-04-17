@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/theme/app_markdown_style.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../skills/presentation/skill_notifier.dart';
 import '../marketplace_notifier.dart';
@@ -311,6 +312,7 @@ class _DetailBody extends StatelessWidget {
                 child: MarkdownBody(
                   data: detail.description,
                   softLineBreak: true,
+                  styleSheet: buildAppMarkdownStyleSheet(context),
                 ),
               ),
             ),

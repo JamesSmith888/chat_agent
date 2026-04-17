@@ -329,6 +329,10 @@
   "apiconfigCustomModelEmpty": "该服务未提供模型列表，请手动输入模型名称",
   "apiconfigEnableThinking": "启用深度思考 (Thinking)",
   "apiconfigEnableThinkingHint": "适用于支持推理的模型（如 Qwen3、DeepSeek-R1），思考更深入但响应更慢",
+  "apiconfigVisionModel": "视觉模型",
+  "apiconfigVisionModelHint": "用于图片内容分析的专用模型，未设置则使用对话模型",
+  "apiconfigVisionModelUseCurrent": "一键使用当前模型",
+  "apiconfigVisionModelNotSet": "未设置",
   "apiconfigEmptyTitle": "尚未添加 API Key 配置",
   "apiconfigEmptySubtitle": "添加你自己的 API Key，使用指定供应商和模型与 AI 对话",
   "mcpHelpTitle": "什么是 MCP？",
@@ -629,5 +633,8 @@
   "remoteDevicesHint": "在聊天界面选择一台 PC，即可通过 Agent 远程控制该电脑的文件和终端。",
   "remoteDevicesSelectTitle": "选择远程 PC",
   "remoteDevicesNone": "不使用远程 PC",
-  "remoteDevicesDisconnect": "断开连接"
+  "remoteDevicesDisconnect": "断开连接",
+  "imageLoadError": "图片加载失败",
+  "imageViewerClose": "关闭",
+  "imageLocalFile": "本地文件"
 }

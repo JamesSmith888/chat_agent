@@ -4,8 +4,10 @@ import 'dart:math' show min;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:gpt_markdown/gpt_markdown.dart';
+import 'package:gpt_markdown/custom_widgets/markdown_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -22,6 +24,7 @@ import '../../../apiconfig/data/apiconfig_repository.dart';
 import '../../../apiconfig/data/model_list_repository.dart';
 import '../../../apiconfig/domain/model_info.dart';
 import '../../../apiconfig/domain/user_api_config.dart';
+import '../widgets/markdown_image.dart';
 import '../../../apiconfig/presentation/apiconfig_notifier.dart';
 import '../../data/conversation_repository.dart';
 import '../../domain/chat_message.dart';
@@ -83,23 +86,40 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_onScrollPositionChanged);
   }
 
-  /// Re-enables auto-scroll when the user has scrolled back close to the
-  /// bottom (within [_autoScrollThreshold] pixels).
-  void _onScrollPositionChanged() {
-    if (!_scrollController.hasClients) return;
+  /// Re-enables [_autoScroll] when the scroll position is within
+  /// [_autoScrollThreshold] of the bottom.
+  ///
+  /// Safe to call at any time — no-ops when already enabled or when the
+  /// position is far from the bottom.
+  void _checkReEnableAutoScroll() {
+    if (_autoScroll || !_scrollController.hasClients) return;
     final pos = _scrollController.position;
-    if (!_autoScroll &&
-        (pos.maxScrollExtent - pos.pixels) < _autoScrollThreshold) {
+    if ((pos.maxScrollExtent - pos.pixels) < _autoScrollThreshold) {
+      debugPrint('[AutoScroll] RE-ENABLED (near bottom, '
+          'gap=${(pos.maxScrollExtent - pos.pixels).toStringAsFixed(1)})');
       setState(() => _autoScroll = true);
+    }
+  }
+
+  /// Called when a desktop pointer-signal (mouse wheel / trackpad scroll)
+  /// is detected over the message list area.
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollEvent && _autoScroll) {
+      debugPrint('[AutoScroll] DISABLED by PointerScrollEvent');
+      setState(() => _autoScroll = false);
+      // After the framework processes the scroll, re-enable if the
+      // viewport is still at the bottom (e.g. user scrolled down while
+      // already at the bottom edge).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkReEnableAutoScroll();
+      });
     }
   }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_onScrollPositionChanged);
     // cancel() immediately stops the listen session and releases the native
     // microphone handle / platform speech-recognition resources.  stop() only
     // ends the session gracefully (and is a no-op when not listening).
@@ -359,14 +379,24 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 
   void _scrollToBottom({bool force = false}) {
-    if (!_autoScroll && !force) return;
+    if (!_autoScroll && !force) {
+      // Uncomment next line for verbose tracing:
+      // debugPrint('[AutoScroll] _scrollToBottom SKIPPED (autoScroll=$_autoScroll, force=$force)');
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
+      // Re-check: the user may have scrolled away between the moment this
+      // callback was scheduled and when it actually executes.
+      if (!_autoScroll && !force) {
+        debugPrint('[AutoScroll] _scrollToBottom callback ABORTED '
+            '(autoScroll changed to false)');
+        return;
+      }
+      if (!_scrollController.hasClients) return;
+      final pos = _scrollController.position;
+      // jumpTo avoids 300 ms animation that fights user scrolling.
+      if ((pos.maxScrollExtent - pos.pixels) > 0.5) {
+        _scrollController.jumpTo(pos.maxScrollExtent);
       }
     });
   }
@@ -582,10 +612,25 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           child: Column(
             children: [
               Expanded(
-                child: NotificationListener<UserScrollNotification>(
-                  onNotification: (n) {
-                    if (n.direction == ScrollDirection.reverse) {
+                child: Listener(
+                  onPointerSignal: _onPointerSignal,
+                  child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    // --- disable on user-initiated upward scroll (touch) ---
+                    if (notification is UserScrollNotification &&
+                        notification.direction == ScrollDirection.reverse &&
+                        _autoScroll) {
+                      debugPrint('[AutoScroll] DISABLED by '
+                          'UserScrollNotification.reverse');
                       setState(() => _autoScroll = false);
+                    }
+                    // --- re-enable when a user scroll settles near bottom ---
+                    // ScrollEndNotification is NOT fired by jumpTo, so this
+                    // only triggers from real user scroll gestures (touch
+                    // flings, trackpad momentum, mouse wheel).
+                    if (notification is ScrollEndNotification &&
+                        !_autoScroll) {
+                      _checkReEnableAutoScroll();
                     }
                     return false;
                   },
@@ -600,6 +645,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                           pendingInterrupt: chatState.pendingInterrupt,
                           isResuming: chatState.isResuming,
                         ),
+                  ),
                 ),
               ),
               // Sticky plan bar — centered, max 900 dp wide, aligned with input.
@@ -2515,6 +2561,75 @@ Widget _buildCodeBlock(
   return CodeBlockWidget(language: language, code: code, closed: closed);
 }
 
+// Custom table builder for GptMarkdown — overrides the default which uses
+// colorScheme.onSurface (near-black) borders, making tables look heavy.
+// This renderer uses outlineVariant (a subtle tonal color) for all dividers,
+// which integrates cleanly with Material 3 surfaces.
+Widget _buildMarkdownTable(
+  BuildContext context,
+  List<CustomTableRow> tableRows,
+  TextStyle textStyle,
+  GptMarkdownConfig config,
+) {
+  if (tableRows.isEmpty) return const SizedBox.shrink();
+
+  final cs = Theme.of(context).colorScheme;
+  final borderColor = cs.outlineVariant;
+  final int maxCols = tableRows.fold(0, (m, r) => r.fields.length > m ? r.fields.length : m);
+
+  Widget buildCell(CustomTableField field, bool isHeader) {
+    final cellStyle = isHeader
+        ? textStyle.copyWith(fontWeight: FontWeight.w600)
+        : textStyle;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: MdWidget(
+        context,
+        field.data.trim(),
+        false,
+        config: config.copyWith(style: cellStyle),
+      ),
+    );
+  }
+
+  final scrollController = ScrollController();
+  return Scrollbar(
+    controller: scrollController,
+    child: SingleChildScrollView(
+      controller: scrollController,
+      scrollDirection: Axis.horizontal,
+      child: Table(
+        textDirection: config.textDirection,
+        defaultColumnWidth: const IntrinsicColumnWidth(),
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        border: TableBorder.all(
+          color: borderColor,
+          width: 0.5,
+        ),
+        children: tableRows.map((row) {
+          return TableRow(
+            decoration: row.isHeader
+                ? BoxDecoration(color: cs.surfaceContainerHigh)
+                : null,
+            children: List.generate(maxCols, (colIdx) {
+              final field = colIdx < row.fields.length
+                  ? row.fields[colIdx]
+                  : CustomTableField(data: '');
+              final cell = buildCell(field, row.isHeader);
+              return switch (field.alignment) {
+                TextAlign.center => Center(child: cell),
+                TextAlign.right =>
+                  Align(alignment: Alignment.centerRight, child: cell),
+                _ => Align(alignment: Alignment.centerLeft, child: cell),
+              };
+            }),
+          );
+        }).toList(),
+      ),
+    ),
+  );
+}
+
 Widget _buildMarkdown(
   String data,
   bool isStreaming,
@@ -2540,6 +2655,8 @@ Widget _buildMarkdown(
         }
       },
       codeBuilder: _buildCodeBlock,
+      tableBuilder: _buildMarkdownTable,
+      imageBuilder: (context, url) => MarkdownImage(url: url),
       useDollarSignsForLatex: true,
     );
 
@@ -3197,6 +3314,7 @@ class _SkillDetailSheet extends ConsumerWidget {
                     }
                   },
                   codeBuilder: _buildCodeBlock,
+                  tableBuilder: _buildMarkdownTable,
                   useDollarSignsForLatex: true,
                 ),
               ),

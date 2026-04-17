@@ -701,6 +701,18 @@ class AppLocalizationsZh extends AppLocalizations {
       '适用于支持推理的模型（如 Qwen3、DeepSeek-R1），思考更深入但响应更慢';
 
   @override
+  String get apiconfigVisionModel => '视觉模型';
+
+  @override
+  String get apiconfigVisionModelHint => '用于图片内容分析的专用模型，未设置则使用对话模型';
+
+  @override
+  String get apiconfigVisionModelUseCurrent => '一键使用当前模型';
+
+  @override
+  String get apiconfigVisionModelNotSet => '未设置';
+
+  @override
   String get apiconfigEmptyTitle => '尚未添加 API Key 配置';
 
   @override
@@ -1420,4 +1432,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteDevicesDisconnect => '断开连接';
+
+  @override
+  String get imageLoadError => '图片加载失败';
+
+  @override
+  String get imageViewerClose => '关闭';
+
+  @override
+  String get imageLocalFile => '本地文件';
 }

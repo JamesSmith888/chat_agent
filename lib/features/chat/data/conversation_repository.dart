@@ -192,8 +192,11 @@ class ConversationRepository {
       all.insert(0, conversation);
     }
     all.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    _cache = all;
-    await _persist(all);
+    // Keep only the 50 most recently updated conversations to bound
+    // SharedPreferences JSON size (large tool outputs accumulate quickly).
+    final capped = all.length > 50 ? all.sublist(0, 50) : all;
+    _cache = capped;
+    await _persist(capped);
   }
 
   Future<void> delete(String conversationId) async {

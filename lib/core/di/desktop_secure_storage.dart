@@ -4,28 +4,41 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Whether the current platform is a desktop OS (macOS / Windows / Linux).
+/// Creates a [FlutterSecureStorage] instance with appropriate platform options.
 ///
-/// On desktop, [FlutterSecureStorage] requires Keychain Sharing + code signing
-/// (macOS) or similar native setup. For local-development convenience we fall
-/// back to [SharedPreferences] which works out of the box.
-bool get _isDesktop =>
-    !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+/// On macOS, [MacOsOptions.useDataProtectionKeyChain] is set to `false` so
+/// that the app can read/write the Keychain without the Keychain Sharing
+/// entitlement (which requires a Team ID / provisioning profile and is not
+/// available in unsigned development builds).  All other platforms use the
+/// defaults.
+FlutterSecureStorage _createPlatformStorage() {
+  if (!kIsWeb && Platform.isMacOS) {
+    return const FlutterSecureStorage(
+      // ignore: avoid_redundant_argument_values
+      mOptions: MacOsOptions(useDataProtectionKeyChain: false),
+    );
+  }
+  return const FlutterSecureStorage();
+}
 
-/// A drop-in replacement for [FlutterSecureStorage] that delegates to
-/// [SharedPreferences] on desktop platforms (where Keychain / credential
-/// manager may not be available without a signing identity).
+/// A drop-in replacement for [FlutterSecureStorage] that uses the OS-native
+/// secure store on every platform:
 ///
-/// On mobile (iOS / Android) it delegates to the real [FlutterSecureStorage].
+/// - **iOS / Android**: Keychain / Android Keystore (default behaviour).
+/// - **macOS**: Keychain without the Keychain Sharing entitlement.
+/// - **Windows**: Windows Credential Manager (DPAPI-backed).
+/// - **Linux**: libsecret / GNOME Keyring.
+///
+/// The [SharedPreferences] parameter is kept for API compatibility but is
+/// no longer used for secret storage.  All secrets go through the real
+/// [FlutterSecureStorage] on every platform.
 class DesktopSafeStorage implements FlutterSecureStorage {
-  DesktopSafeStorage(this._prefs)
-    : _real = _isDesktop ? null : const FlutterSecureStorage();
+  DesktopSafeStorage(
+    // ignore: avoid_unused_constructor_parameters
+    SharedPreferences _prefs,
+  ) : _real = _createPlatformStorage();
 
-  final SharedPreferences _prefs;
-  final FlutterSecureStorage? _real;
-
-  // ── key prefix to avoid collisions with normal SharedPreferences usage ──
-  static const _prefix = '_ss_';
+  final FlutterSecureStorage _real;
 
   // ── read / write / delete ────────────────────────────────────────────────
 
@@ -39,8 +52,7 @@ class DesktopSafeStorage implements FlutterSecureStorage {
     MacOsOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
-    if (_real != null) return _real.read(key: key);
-    return _prefs.getString('$_prefix$key');
+    return _real.read(key: key);
   }
 
   @override
@@ -54,15 +66,7 @@ class DesktopSafeStorage implements FlutterSecureStorage {
     MacOsOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
-    if (_real != null) {
-      await _real.write(key: key, value: value);
-      return;
-    }
-    if (value == null) {
-      await _prefs.remove('$_prefix$key');
-    } else {
-      await _prefs.setString('$_prefix$key', value);
-    }
+    await _real.write(key: key, value: value);
   }
 
   @override
@@ -75,11 +79,7 @@ class DesktopSafeStorage implements FlutterSecureStorage {
     MacOsOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
-    if (_real != null) {
-      await _real.delete(key: key);
-      return;
-    }
-    await _prefs.remove('$_prefix$key');
+    await _real.delete(key: key);
   }
 
   @override
@@ -91,17 +91,7 @@ class DesktopSafeStorage implements FlutterSecureStorage {
     MacOsOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
-    if (_real != null) return _real.readAll();
-    final result = <String, String>{};
-    for (final key in _prefs.getKeys()) {
-      if (key.startsWith(_prefix)) {
-        final value = _prefs.getString(key);
-        if (value != null) {
-          result[key.substring(_prefix.length)] = value;
-        }
-      }
-    }
-    return result;
+    return _real.readAll();
   }
 
   @override
@@ -113,17 +103,7 @@ class DesktopSafeStorage implements FlutterSecureStorage {
     MacOsOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
-    if (_real != null) {
-      await _real.deleteAll();
-      return;
-    }
-    final keysToRemove = _prefs
-        .getKeys()
-        .where((k) => k.startsWith(_prefix))
-        .toList();
-    for (final key in keysToRemove) {
-      await _prefs.remove(key);
-    }
+    await _real.deleteAll();
   }
 
   @override
@@ -136,8 +116,7 @@ class DesktopSafeStorage implements FlutterSecureStorage {
     MacOsOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
-    if (_real != null) return _real.containsKey(key: key);
-    return _prefs.containsKey('$_prefix$key');
+    return _real.containsKey(key: key);
   }
 
   // ── options getters (unused but required by the interface) ───────────────

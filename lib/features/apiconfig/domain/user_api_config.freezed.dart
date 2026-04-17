@@ -31,6 +31,7 @@ mixin _$UserApiConfig {
   bool get needsUpdate => throw _privateConstructorUsedError;
   bool get supportsVision => throw _privateConstructorUsedError;
   bool get enableThinking => throw _privateConstructorUsedError;
+  String? get visionModel => throw _privateConstructorUsedError;
   DateTime get createdAt => throw _privateConstructorUsedError;
   DateTime get updatedAt => throw _privateConstructorUsedError;
 
@@ -62,6 +63,7 @@ abstract class $UserApiConfigCopyWith<$Res> {
     bool needsUpdate,
     bool supportsVision,
     bool enableThinking,
+    String? visionModel,
     DateTime createdAt,
     DateTime updatedAt,
   });
@@ -92,6 +94,7 @@ class _$UserApiConfigCopyWithImpl<$Res, $Val extends UserApiConfig>
     Object? needsUpdate = null,
     Object? supportsVision = null,
     Object? enableThinking = null,
+    Object? visionModel = freezed,
     Object? createdAt = null,
     Object? updatedAt = null,
   }) {
@@ -137,6 +140,10 @@ class _$UserApiConfigCopyWithImpl<$Res, $Val extends UserApiConfig>
                 ? _value.enableThinking
                 : enableThinking // ignore: cast_nullable_to_non_nullable
                       as bool,
+            visionModel: freezed == visionModel
+                ? _value.visionModel
+                : visionModel // ignore: cast_nullable_to_non_nullable
+                      as String?,
             createdAt: null == createdAt
                 ? _value.createdAt
                 : createdAt // ignore: cast_nullable_to_non_nullable
@@ -171,6 +178,7 @@ abstract class _$$UserApiConfigImplCopyWith<$Res>
     bool needsUpdate,
     bool supportsVision,
     bool enableThinking,
+    String? visionModel,
     DateTime createdAt,
     DateTime updatedAt,
   });
@@ -200,6 +208,7 @@ class __$$UserApiConfigImplCopyWithImpl<$Res>
     Object? needsUpdate = null,
     Object? supportsVision = null,
     Object? enableThinking = null,
+    Object? visionModel = freezed,
     Object? createdAt = null,
     Object? updatedAt = null,
   }) {
@@ -245,6 +254,10 @@ class __$$UserApiConfigImplCopyWithImpl<$Res>
             ? _value.enableThinking
             : enableThinking // ignore: cast_nullable_to_non_nullable
                   as bool,
+        visionModel: freezed == visionModel
+            ? _value.visionModel
+            : visionModel // ignore: cast_nullable_to_non_nullable
+                  as String?,
         createdAt: null == createdAt
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
@@ -272,6 +285,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
     required this.needsUpdate,
     this.supportsVision = true,
     this.enableThinking = false,
+    this.visionModel,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -302,13 +316,15 @@ class _$UserApiConfigImpl implements _UserApiConfig {
   @JsonKey()
   final bool enableThinking;
   @override
+  final String? visionModel;
+  @override
   final DateTime createdAt;
   @override
   final DateTime updatedAt;
 
   @override
   String toString() {
-    return 'UserApiConfig(id: $id, provider: $provider, maskedApiKey: $maskedApiKey, model: $model, baseUrl: $baseUrl, label: $label, active: $active, needsUpdate: $needsUpdate, supportsVision: $supportsVision, enableThinking: $enableThinking, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'UserApiConfig(id: $id, provider: $provider, maskedApiKey: $maskedApiKey, model: $model, baseUrl: $baseUrl, label: $label, active: $active, needsUpdate: $needsUpdate, supportsVision: $supportsVision, enableThinking: $enableThinking, visionModel: $visionModel, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 
   @override
@@ -331,6 +347,8 @@ class _$UserApiConfigImpl implements _UserApiConfig {
                 other.supportsVision == supportsVision) &&
             (identical(other.enableThinking, enableThinking) ||
                 other.enableThinking == enableThinking) &&
+            (identical(other.visionModel, visionModel) ||
+                other.visionModel == visionModel) &&
             (identical(other.createdAt, createdAt) ||
                 other.createdAt == createdAt) &&
             (identical(other.updatedAt, updatedAt) ||
@@ -351,6 +369,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
     needsUpdate,
     supportsVision,
     enableThinking,
+    visionModel,
     createdAt,
     updatedAt,
   );
@@ -381,6 +400,7 @@ abstract class _UserApiConfig implements UserApiConfig {
     required final bool needsUpdate,
     final bool supportsVision,
     final bool enableThinking,
+    final String? visionModel,
     required final DateTime createdAt,
     required final DateTime updatedAt,
   }) = _$UserApiConfigImpl;
@@ -408,6 +428,8 @@ abstract class _UserApiConfig implements UserApiConfig {
   bool get supportsVision;
   @override
   bool get enableThinking;
+  @override
+  String? get visionModel;
   @override
   DateTime get createdAt;
   @override

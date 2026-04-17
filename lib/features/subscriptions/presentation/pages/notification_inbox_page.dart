@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/theme/app_markdown_style.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../chat/presentation/chat_notifier.dart';
 import '../../data/subscription_repository.dart';
@@ -307,9 +308,9 @@ class _InboxDetailSheetState extends ConsumerState<_InboxDetailSheet> {
                           ? displayItem.content
                           : (displayItem.summary ?? ''),
                       selectable: true,
-                      styleSheet: MarkdownStyleSheet.fromTheme(
-                        theme,
-                      ).copyWith(p: theme.textTheme.bodyMedium),
+                      styleSheet: buildAppMarkdownStyleSheet(context).copyWith(
+                        p: theme.textTheme.bodyMedium,
+                      ),
                       onTapLink: (text, href, title) async {
                         if (href == null) return;
                         final uri = Uri.tryParse(href);

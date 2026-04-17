@@ -986,6 +986,14 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     List<ChatAttachment> attachments = const [],
     String? configId,
   }) async {
+    // Reset the background-cancel flag at the start of every new stream so
+    // that a background cancellation from a PREVIOUS turn does not accidentally
+    // suppress error handling for THIS turn.  The flag is normally cleared by
+    // didChangeAppLifecycleState(resumed), but if the user re-sends a message
+    // while the app is still technically paused (quick foreground), the resumed
+    // callback may not have fired yet, leaving a stale true value.
+    _cancelledByBackground = false;
+
     String accumulated = initialContent;
     String thinkingAccumulated = '';
     // Create a local token for this call and assign it to the shared field

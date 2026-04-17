@@ -337,6 +337,10 @@
   "apiconfigCustomModelEmpty": "This service does not provide a model list. Please enter the model name manually",
   "apiconfigEnableThinking": "Enable Deep Thinking (Thinking Mode)",
   "apiconfigEnableThinkingHint": "For reasoning-capable models (e.g. Qwen3, DeepSeek-R1). Deeper analysis, but slower responses",
+  "apiconfigVisionModel": "Vision Model",
+  "apiconfigVisionModelHint": "Dedicated model for image analysis. Uses your chat model when not set",
+  "apiconfigVisionModelUseCurrent": "Use Current Model",
+  "apiconfigVisionModelNotSet": "Not set",
   "apiconfigEmptyTitle": "No API key configured",
   "apiconfigEmptySubtitle": "Add your own API key to use a specific provider and model",
   "mcpHelpTitle": "What is MCP?",
@@ -631,5 +635,8 @@
   "remoteDevicesHint": "Select a PC in the chat to remotely control its files and terminal via Agent.",
   "remoteDevicesSelectTitle": "Select Remote PC",
   "remoteDevicesNone": "No remote PC",
-  "remoteDevicesDisconnect": "Disconnect"
+  "remoteDevicesDisconnect": "Disconnect",
+  "imageLoadError": "Image failed to load",
+  "imageViewerClose": "Close",
+  "imageLocalFile": "Local file"
 }

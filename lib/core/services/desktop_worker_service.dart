@@ -128,6 +128,20 @@ class DesktopWorkerService {
           .listen(
         (chunk) {
           buffer.write(chunk);
+
+          // Guard against unbounded buffer growth from malformed or adversarial
+          // SSE streams.  A legitimate SSE event fits well within a few KB;
+          // 1 MB without a double-newline delimiter indicates something has gone
+          // wrong (e.g. the server sent raw binary or a runaway log line).
+          // Trigger a reconnect rather than risk an OOM crash.
+          if (buffer.length > 1000000) {
+            debugPrint(
+              '[DesktopWorker] SSE buffer overflow (${buffer.length} chars) — reconnecting',
+            );
+            completer.completeError(StateError('SSE buffer overflow'));
+            return;
+          }
+
           final raw = buffer.toString();
           final parts = raw.split('\n\n');
           buffer.clear();

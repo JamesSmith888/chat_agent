@@ -722,6 +722,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'For reasoning-capable models (e.g. Qwen3, DeepSeek-R1). Deeper analysis, but slower responses';
 
   @override
+  String get apiconfigVisionModel => 'Vision Model';
+
+  @override
+  String get apiconfigVisionModelHint =>
+      'Dedicated model for image analysis. Uses your chat model when not set';
+
+  @override
+  String get apiconfigVisionModelUseCurrent => 'Use Current Model';
+
+  @override
+  String get apiconfigVisionModelNotSet => 'Not set';
+
+  @override
   String get apiconfigEmptyTitle => 'No API key configured';
 
   @override
@@ -1470,4 +1483,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteDevicesDisconnect => 'Disconnect';
+
+  @override
+  String get imageLoadError => 'Image failed to load';
+
+  @override
+  String get imageViewerClose => 'Close';
+
+  @override
+  String get imageLocalFile => 'Local file';
 }

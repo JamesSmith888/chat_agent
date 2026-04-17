@@ -1406,6 +1406,30 @@ abstract class AppLocalizations {
   /// **'适用于支持推理的模型（如 Qwen3、DeepSeek-R1），思考更深入但响应更慢'**
   String get apiconfigEnableThinkingHint;
 
+  /// No description provided for @apiconfigVisionModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'视觉模型'**
+  String get apiconfigVisionModel;
+
+  /// No description provided for @apiconfigVisionModelHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用于图片内容分析的专用模型，未设置则使用对话模型'**
+  String get apiconfigVisionModelHint;
+
+  /// No description provided for @apiconfigVisionModelUseCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'一键使用当前模型'**
+  String get apiconfigVisionModelUseCurrent;
+
+  /// No description provided for @apiconfigVisionModelNotSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'未设置'**
+  String get apiconfigVisionModelNotSet;
+
   /// No description provided for @apiconfigEmptyTitle.
   ///
   /// In zh, this message translates to:
@@ -2791,6 +2815,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'断开连接'**
   String get remoteDevicesDisconnect;
+
+  /// No description provided for @imageLoadError.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片加载失败'**
+  String get imageLoadError;
+
+  /// No description provided for @imageViewerClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get imageViewerClose;
+
+  /// No description provided for @imageLocalFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地文件'**
+  String get imageLocalFile;
 }
 
 class _AppLocalizationsDelegate

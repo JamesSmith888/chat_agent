@@ -49,3 +49,5 @@ android/local.properties
 
 # Environment config files (contain server IPs)
 env/
+
+out/
