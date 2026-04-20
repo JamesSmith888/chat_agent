@@ -32,6 +32,7 @@ mixin _$UserApiConfig {
   bool get supportsVision => throw _privateConstructorUsedError;
   bool get enableThinking => throw _privateConstructorUsedError;
   String? get visionModel => throw _privateConstructorUsedError;
+  int? get contextWindow => throw _privateConstructorUsedError;
   DateTime get createdAt => throw _privateConstructorUsedError;
   DateTime get updatedAt => throw _privateConstructorUsedError;
 
@@ -64,6 +65,7 @@ abstract class $UserApiConfigCopyWith<$Res> {
     bool supportsVision,
     bool enableThinking,
     String? visionModel,
+    int? contextWindow,
     DateTime createdAt,
     DateTime updatedAt,
   });
@@ -95,6 +97,7 @@ class _$UserApiConfigCopyWithImpl<$Res, $Val extends UserApiConfig>
     Object? supportsVision = null,
     Object? enableThinking = null,
     Object? visionModel = freezed,
+    Object? contextWindow = freezed,
     Object? createdAt = null,
     Object? updatedAt = null,
   }) {
@@ -144,6 +147,10 @@ class _$UserApiConfigCopyWithImpl<$Res, $Val extends UserApiConfig>
                 ? _value.visionModel
                 : visionModel // ignore: cast_nullable_to_non_nullable
                       as String?,
+            contextWindow: freezed == contextWindow
+                ? _value.contextWindow
+                : contextWindow // ignore: cast_nullable_to_non_nullable
+                      as int?,
             createdAt: null == createdAt
                 ? _value.createdAt
                 : createdAt // ignore: cast_nullable_to_non_nullable
@@ -179,6 +186,7 @@ abstract class _$$UserApiConfigImplCopyWith<$Res>
     bool supportsVision,
     bool enableThinking,
     String? visionModel,
+    int? contextWindow,
     DateTime createdAt,
     DateTime updatedAt,
   });
@@ -209,6 +217,7 @@ class __$$UserApiConfigImplCopyWithImpl<$Res>
     Object? supportsVision = null,
     Object? enableThinking = null,
     Object? visionModel = freezed,
+    Object? contextWindow = freezed,
     Object? createdAt = null,
     Object? updatedAt = null,
   }) {
@@ -258,6 +267,10 @@ class __$$UserApiConfigImplCopyWithImpl<$Res>
             ? _value.visionModel
             : visionModel // ignore: cast_nullable_to_non_nullable
                   as String?,
+        contextWindow: freezed == contextWindow
+            ? _value.contextWindow
+            : contextWindow // ignore: cast_nullable_to_non_nullable
+                  as int?,
         createdAt: null == createdAt
             ? _value.createdAt
             : createdAt // ignore: cast_nullable_to_non_nullable
@@ -286,6 +299,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
     this.supportsVision = true,
     this.enableThinking = false,
     this.visionModel,
+    this.contextWindow,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -318,13 +332,15 @@ class _$UserApiConfigImpl implements _UserApiConfig {
   @override
   final String? visionModel;
   @override
+  final int? contextWindow;
+  @override
   final DateTime createdAt;
   @override
   final DateTime updatedAt;
 
   @override
   String toString() {
-    return 'UserApiConfig(id: $id, provider: $provider, maskedApiKey: $maskedApiKey, model: $model, baseUrl: $baseUrl, label: $label, active: $active, needsUpdate: $needsUpdate, supportsVision: $supportsVision, enableThinking: $enableThinking, visionModel: $visionModel, createdAt: $createdAt, updatedAt: $updatedAt)';
+    return 'UserApiConfig(id: $id, provider: $provider, maskedApiKey: $maskedApiKey, model: $model, baseUrl: $baseUrl, label: $label, active: $active, needsUpdate: $needsUpdate, supportsVision: $supportsVision, enableThinking: $enableThinking, visionModel: $visionModel, contextWindow: $contextWindow, createdAt: $createdAt, updatedAt: $updatedAt)';
   }
 
   @override
@@ -349,6 +365,8 @@ class _$UserApiConfigImpl implements _UserApiConfig {
                 other.enableThinking == enableThinking) &&
             (identical(other.visionModel, visionModel) ||
                 other.visionModel == visionModel) &&
+            (identical(other.contextWindow, contextWindow) ||
+                other.contextWindow == contextWindow) &&
             (identical(other.createdAt, createdAt) ||
                 other.createdAt == createdAt) &&
             (identical(other.updatedAt, updatedAt) ||
@@ -370,6 +388,7 @@ class _$UserApiConfigImpl implements _UserApiConfig {
     supportsVision,
     enableThinking,
     visionModel,
+    contextWindow,
     createdAt,
     updatedAt,
   );
@@ -401,6 +420,7 @@ abstract class _UserApiConfig implements UserApiConfig {
     final bool supportsVision,
     final bool enableThinking,
     final String? visionModel,
+    final int? contextWindow,
     required final DateTime createdAt,
     required final DateTime updatedAt,
   }) = _$UserApiConfigImpl;
@@ -430,6 +450,8 @@ abstract class _UserApiConfig implements UserApiConfig {
   bool get enableThinking;
   @override
   String? get visionModel;
+  @override
+  int? get contextWindow;
   @override
   DateTime get createdAt;
   @override

@@ -101,8 +101,9 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
 
   /// Creates a new API config for [provider] with the given [apiKey].
   /// Does NOT auto-activate — call [activate] if the new config should be active.
-  /// Returns an error message string on failure, or null on success.
-  Future<String?> create({
+  /// Returns (errorMessage, newConfigId): on success errorMessage is null and
+  /// newConfigId holds the server-assigned id; on failure errorMessage is set.
+  Future<(String?, String?)> create({
     required String provider,
     required String apiKey,
     String? model,
@@ -111,9 +112,10 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
     bool supportsVision = true,
     bool enableThinking = false,
     String? visionModel,
+    int? contextWindow,
   }) async {
     try {
-      await _repo.create(
+      final newConfig = await _repo.create(
         provider: provider,
         apiKey: apiKey,
         model: model,
@@ -122,12 +124,13 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
         supportsVision: supportsVision,
         enableThinking: enableThinking,
         visionModel: visionModel,
+        contextWindow: contextWindow,
       );
       final configs = await _repo.list();
       state = ApiConfigLoaded(configs);
-      return null;
+      return (null, newConfig.id);
     } catch (e) {
-      return e.toString();
+      return (e.toString(), null);
     }
   }
 
@@ -143,6 +146,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
     bool? supportsVision,
     bool? enableThinking,
     String? visionModel,
+    int? contextWindow,
   }) async {
     try {
       final updated = await _repo.update(
@@ -154,6 +158,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
         supportsVision: supportsVision,
         enableThinking: enableThinking,
         visionModel: visionModel,
+        contextWindow: contextWindow,
       );
       final current = state;
       if (current is ApiConfigLoaded) {

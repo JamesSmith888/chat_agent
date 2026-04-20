@@ -138,6 +138,24 @@ class CitationsEvent extends ChatStreamEvent {
   final List<CitationItem> sources;
 }
 
+/// Supplementary images related to the web search query, sourced from
+/// DuckDuckGo image search.  Emitted near the end of the turn, after the
+/// LLM has composed its text response.  Used to render a horizontal
+/// scrollable image gallery below the assistant message.
+class RelatedImagesEvent extends ChatStreamEvent {
+  RelatedImagesEvent({required this.images});
+  final List<RelatedImageItem> images;
+}
+
+/// Supplementary videos related to the web search query, sourced from
+/// DuckDuckGo video search.  Emitted near the end of the turn, after the
+/// LLM has composed its text response.  Used to render a horizontal
+/// scrollable video recommendation row below the assistant message.
+class RelatedVideosEvent extends ChatStreamEvent {
+  RelatedVideosEvent({required this.videos});
+  final List<RelatedVideoItem> videos;
+}
+
 /// The agent has activated an Agent Skill (progressive disclosure Tier 2).
 /// Emitted in place of the generic [ToolCallEvent]/[ToolResultEvent] pair
 /// for ``activate_skill`` calls — the skill name is surfaced to the user as
@@ -408,6 +426,28 @@ class ChatRepository {
                       .toList(),
                 ),
               );
+            } else if (eventType == 'related_images') {
+              eventCount++;
+              final imagesJson = json['images'] as List<dynamic>? ?? const [];
+              controller.add(
+                RelatedImagesEvent(
+                  images: imagesJson
+                      .whereType<Map<String, dynamic>>()
+                      .map(RelatedImageItem.fromJson)
+                      .toList(),
+                ),
+              );
+            } else if (eventType == 'related_videos') {
+              eventCount++;
+              final videosJson = json['videos'] as List<dynamic>? ?? const [];
+              controller.add(
+                RelatedVideosEvent(
+                  videos: videosJson
+                      .whereType<Map<String, dynamic>>()
+                      .map(RelatedVideoItem.fromJson)
+                      .toList(),
+                ),
+              );
             } else if (eventType == 'error') {
               final message = json['message'] as String? ?? 'Unknown error';
               debugPrint('[ChatRepository] SSE error: $message');
@@ -672,6 +712,26 @@ class ChatRepository {
                   sources: sourcesJson
                       .whereType<Map<String, dynamic>>()
                       .map(CitationItem.fromJson)
+                      .toList(),
+                ),
+              );
+            } else if (eventType == 'related_images') {
+              final imagesJson = json['images'] as List<dynamic>? ?? const [];
+              controller.add(
+                RelatedImagesEvent(
+                  images: imagesJson
+                      .whereType<Map<String, dynamic>>()
+                      .map(RelatedImageItem.fromJson)
+                      .toList(),
+                ),
+              );
+            } else if (eventType == 'related_videos') {
+              final videosJson = json['videos'] as List<dynamic>? ?? const [];
+              controller.add(
+                RelatedVideosEvent(
+                  videos: videosJson
+                      .whereType<Map<String, dynamic>>()
+                      .map(RelatedVideoItem.fromJson)
                       .toList(),
                 ),
               );

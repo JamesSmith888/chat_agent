@@ -7,6 +7,7 @@ import '../../../apiconfig/domain/model_info.dart';
 import '../../../apiconfig/domain/user_api_config.dart';
 import '../apiconfig_notifier.dart';
 import '../../../../core/responsive/responsive_center.dart';
+import '../widgets/capability_badges.dart';
 
 class ApiConfigSettingsPage extends ConsumerStatefulWidget {
   const ApiConfigSettingsPage({super.key});
@@ -67,12 +68,39 @@ class _ApiConfigSettingsPageState extends ConsumerState<ApiConfigSettingsPage> {
 
   Future<void> _openSavePage(BuildContext context) async {
     ref.read(apiConfigNotifierProvider.notifier).resetModelList();
-    await Navigator.of(context).push(
+    // Capture messenger and l10n before the async gap to avoid
+    // BuildContext use across async gaps (use_build_context_synchronously).
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    final result = await Navigator.of(context).push<_SavePageResult?>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (ctx) => const _SavePage(),
       ),
     );
+    if (!mounted) return;
+    if (result is _SavedAndActivated) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.apiconfigSavedAndActivated)),
+      );
+    } else if (result is _SavedNeedsActivation) {
+      final notifier = ref.read(apiConfigNotifierProvider.notifier);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(l10n.apiconfigSavedOfferUse),
+          action: SnackBarAction(
+            label: l10n.apiconfigUseNow,
+            onPressed: () async {
+              final err = await notifier.activate(result.id);
+              if (err != null) {
+                messenger.showSnackBar(SnackBar(content: Text(err)));
+              }
+            },
+          ),
+          duration: const Duration(seconds: 10),
+        ),
+      );
+    }
   }
 
   Future<void> _openEditPage(BuildContext context, UserApiConfig config) async {
@@ -87,6 +115,20 @@ class _ApiConfigSettingsPageState extends ConsumerState<ApiConfigSettingsPage> {
 }
 
 // ── Save / Edit page ──────────────────────────────────────────────────────────────
+
+/// Result returned by [_SavePage] when it pops, so the parent can show
+/// contextual feedback without requiring a dialog inside the child route.
+sealed class _SavePageResult {}
+
+/// Config was saved AND auto-activated (no prior active config existed).
+class _SavedAndActivated extends _SavePageResult {}
+
+/// Config was saved but NOT activated — the new config's [id] is available
+/// for the parent to offer a "use now?" prompt.
+class _SavedNeedsActivation extends _SavePageResult {
+  _SavedNeedsActivation(this.id);
+  final String id;
+}
 
 class _SavePage extends ConsumerStatefulWidget {
   const _SavePage({this.editingConfig});
@@ -117,6 +159,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
   bool _isKeyEditable =
       true; // false in edit mode until user taps the edit icon
   bool _refreshedModels = false; // briefly true after a successful model fetch
+  bool _showAdvanced = false; // advanced options panel (collapsed by default)
   Timer? _debounceTimer;
   Timer? _refreshedTimer;
 
@@ -137,6 +180,10 @@ class _SavePageState extends ConsumerState<_SavePage> {
           c.maskedApiKey; // pre-fill masked key into read-only field
       if (c.baseUrl != null) _baseUrlCtrl.text = c.baseUrl!;
       if (c.label != null) _labelCtrl.text = c.label!;
+      // Auto-expand advanced panel when any advanced field has a non-default value.
+      _showAdvanced = (c.label?.isNotEmpty ?? false) ||
+          c.enableThinking ||
+          (c.visionModel?.isNotEmpty ?? false);
       // Auto-fetch model list using the stored API key (no key transmitted to client).
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _onFetchModels();
@@ -170,15 +217,6 @@ class _SavePageState extends ConsumerState<_SavePage> {
 
   void _onBaseUrlChanged() {
     setState(() {});
-  }
-
-  void _scheduleFetchModels() {
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(seconds: 1), () {
-      if (_apiKeyCtrl.text.trim().isNotEmpty) {
-        _onFetchModels();
-      }
-    });
   }
 
   @override
@@ -264,17 +302,6 @@ class _SavePageState extends ConsumerState<_SavePage> {
                     ),
                   ],
                   const SizedBox(height: 20),
-
-                  // ── Label (optional) ────────────────────────────────────────
-                  TextFormField(
-                    controller: _labelCtrl,
-                    decoration: InputDecoration(
-                      labelText: l10n.apiconfigLabel,
-                      hintText: l10n.apiconfigLabelHint,
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
 
                   // ── API Key ────────────────────────────────────────────────
                   TextFormField(
@@ -474,108 +501,150 @@ class _SavePageState extends ConsumerState<_SavePage> {
                         }),
                       ),
                     ],
-                  // ── Deep Thinking toggle ──────────────────────────────────
-                  if (_selectedModel != null) ...[
-                    const SizedBox(height: 4),
-                    SwitchListTile(
-                      value: _enableThinking,
-                      onChanged: (v) => setState(() => _enableThinking = v),
-                      title: Text(l10n.apiconfigEnableThinking),
-                      subtitle: Text(
-                        l10n.apiconfigEnableThinkingHint,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ],
-                  // ── Vision Model (optional) ───────────────────────────────
-                  if (_selectedModel != null &&
-                      modelListState is ModelListLoaded) ...[
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Text(
-                          l10n.apiconfigVisionModel,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(width: 8),
-                        if (_visionModel != null)
-                          Text(
-                            _visionModel!,
-                            style:
-                                Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context).colorScheme.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          )
-                        else
-                          Text(
-                            l10n.apiconfigVisionModelNotSet,
-                            style:
-                                Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                          ),
-                        const Spacer(),
-                        // One-click "use current model" button
-                        if ((_selectedModelInfo?.supportsVision ?? false) &&
-                            _visionModel != _selectedModel)
-                          TextButton.icon(
-                            onPressed: () =>
-                                setState(() => _visionModel = _selectedModel),
-                            icon: const Icon(Icons.auto_fix_high_rounded,
-                                size: 16),
-                            label: Text(l10n.apiconfigVisionModelUseCurrent),
-                            style: TextButton.styleFrom(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 8),
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                          ),
-                        // Clear button when a vision model is set
-                        if (_visionModel != null)
-                          IconButton(
-                            onPressed: () =>
-                                setState(() => _visionModel = null),
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                            tooltip: 'Clear',
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            iconSize: 18,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n.apiconfigVisionModelHint,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                  // ── Selected model capabilities ───────────────────────────
+                  if (_selectedModelInfo != null) ...[
                     const SizedBox(height: 8),
-                    // Vision model chips — show only vision-capable models
-                    Builder(builder: (context) {
-                      final visionModels = (modelListState as ModelListLoaded)
-                          .models
-                          .where((m) => m.supportsVision)
-                          .toList();
-                      if (visionModels.isEmpty) return const SizedBox.shrink();
-                      return _ModelGrid(
-                        models: visionModels,
-                        selectedModel: _visionModel,
-                        onChanged: (m) =>
-                            setState(() => _visionModel = m?.id),
-                      );
-                    }),
+                    CapabilityBadges(model: _selectedModelInfo!, iconSize: 14),
                   ],
+                  // ── Advanced options (collapsible) ───────────────────────
+                  const SizedBox(height: 16),
+                  _AdvancedOptionsPanel(
+                    expanded: _showAdvanced,
+                    onToggle: () =>
+                        setState(() => _showAdvanced = !_showAdvanced),
+                    children: [
+                      // Label
+                      TextFormField(
+                        controller: _labelCtrl,
+                        decoration: InputDecoration(
+                          labelText: l10n.apiconfigLabel,
+                          hintText: l10n.apiconfigLabelHint,
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                      // Deep Thinking toggle
+                      if (_selectedModel != null) ...[
+                        const SizedBox(height: 4),
+                        SwitchListTile(
+                          value: _enableThinking,
+                          onChanged: (v) =>
+                              setState(() => _enableThinking = v),
+                          title: Text(l10n.apiconfigEnableThinking),
+                          subtitle: Text(
+                            l10n.apiconfigEnableThinkingHint,
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ],
+                      // Vision Model
+                      if (_selectedModel != null &&
+                          modelListState is ModelListLoaded) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Text(
+                              l10n.apiconfigVisionModel,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(width: 8),
+                            if (_visionModel != null)
+                              Flexible(
+                                child: Text(
+                                  _visionModel!,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.bodySmall?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              )
+                            else
+                              Text(
+                                l10n.apiconfigVisionModelNotSet,
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.bodySmall?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            const Spacer(),
+                            if ((_selectedModelInfo?.supportsVision ?? false) &&
+                                _visionModel != _selectedModel)
+                              TextButton.icon(
+                                onPressed: () => setState(
+                                  () => _visionModel = _selectedModel,
+                                ),
+                                icon: const Icon(
+                                  Icons.auto_fix_high_rounded,
+                                  size: 16,
+                                ),
+                                label: Text(l10n.apiconfigVisionModelUseCurrent),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              ),
+                            if (_visionModel != null)
+                              IconButton(
+                                onPressed: () =>
+                                    setState(() => _visionModel = null),
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                tooltip: 'Clear',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                                iconSize: 18,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.apiconfigVisionModelHint,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Builder(builder: (context) {
+                          final visionModels = modelListState.models
+                              .where((m) => m.supportsVision)
+                              .toList();
+                          if (visionModels.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return _ModelGrid(
+                            models: visionModels,
+                            selectedModel: _visionModel,
+                            onChanged: (m) =>
+                                setState(() => _visionModel = m?.id),
+                          );
+                        }),
+                      ],
+                    ],
+                  ),
                   // ── Save button ───────────────────────────────────────────
                   // Always visible; disabled until a model is selected.
                   const SizedBox(height: 20),
@@ -677,14 +746,14 @@ class _SavePageState extends ConsumerState<_SavePage> {
         : _baseUrlCtrl.text.trim();
     final supportsVision = _selectedModelInfo?.supportsVision ?? true;
     final enableThinking = _enableThinking;
+    final contextWindow = _selectedModelInfo?.contextWindow;
     // Send empty string to explicitly clear; null means "keep existing".
     final visionModel = _isEditing
         ? (_visionModel ?? '')  // empty string clears in update mode
         : _visionModel;        // null omits in create mode
 
-    String? err;
     if (_isEditing) {
-      err = await notifier.update(
+      final err = await notifier.update(
         id: widget.editingConfig!.id,
         apiKey: (rawKey == null || rawKey.isEmpty) ? null : rawKey,
         model: _selectedModel,
@@ -693,9 +762,26 @@ class _SavePageState extends ConsumerState<_SavePage> {
         supportsVision: supportsVision,
         enableThinking: enableThinking,
         visionModel: visionModel,
+        contextWindow: contextWindow,
       );
+      if (mounted) {
+        setState(() => _saving = false);
+        if (err != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(err)),
+          );
+        } else {
+          Navigator.of(context).pop();
+        }
+      }
     } else {
-      err = await notifier.create(
+      // Capture whether the user currently has any active config BEFORE creating,
+      // so we can decide whether to auto-activate the new one.
+      final stateSnap = ref.read(apiConfigNotifierProvider);
+      final hadActiveConfig = stateSnap is ApiConfigLoaded &&
+          stateSnap.configs.any((c) => c.active);
+
+      final (createErr, newId) = await notifier.create(
         provider: _provider,
         apiKey: rawKey!,
         model: _selectedModel,
@@ -704,18 +790,109 @@ class _SavePageState extends ConsumerState<_SavePage> {
         supportsVision: supportsVision,
         enableThinking: enableThinking,
         visionModel: visionModel,
+        contextWindow: contextWindow,
       );
-    }
-    if (mounted) {
+
+      if (!mounted) return;
       setState(() => _saving = false);
-      if (err != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(err)));
-      } else {
+
+      if (createErr != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(createErr)),
+        );
+        return;
+      }
+
+      if (newId == null) {
+        // Unexpected: created but no ID returned; just pop normally.
         Navigator.of(context).pop();
+        return;
+      }
+
+      if (!hadActiveConfig) {
+        // First config or no active one — auto-activate so the user can
+        // immediately start chatting without an extra manual step.
+        await notifier.activate(newId); // non-fatal; ignore error
+        if (mounted) {
+          Navigator.of(context).pop<_SavePageResult?>(_SavedAndActivated());
+        }
+      } else {
+        // User already has an active config — don't switch without consent.
+        // Return the new ID to the parent so it can offer a "use now?" prompt.
+        Navigator.of(context).pop<_SavePageResult?>(_SavedNeedsActivation(newId));
       }
     }
+  }
+}
+
+// ── Advanced options panel ────────────────────────────────────────────────────
+
+class _AdvancedOptionsPanel extends StatelessWidget {
+  const _AdvancedOptionsPanel({
+    required this.expanded,
+    required this.onToggle,
+    required this.children,
+  });
+
+  final bool expanded;
+  final VoidCallback onToggle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: onToggle,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  l10n.apiconfigAdvancedOptions,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.primary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                AnimatedRotation(
+                  turns: expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Icon(
+                    Icons.expand_more_rounded,
+                    size: 20,
+                    color: colorScheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        // Use AnimatedSize + conditional rendering so collapsed state
+        // truly removes children from the tree (zero height).
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: expanded
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: children,
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
   }
 }
 
@@ -1052,6 +1229,13 @@ class _ConfigCard extends ConsumerWidget {
     final color = _providerColor(config.provider);
 
     return Card(
+      // Active cards get a colored outline to immediately distinguish them.
+      shape: config.active
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: color, width: 2),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -1110,10 +1294,16 @@ class _ConfigCard extends ConsumerWidget {
                 ),
                 if (config.active)
                   Chip(
+                    avatar: Icon(
+                      Icons.check_circle_rounded,
+                      size: 16,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
                     label: Text(l10n.apiconfigActive),
                     backgroundColor: colorScheme.primaryContainer,
                     labelStyle: TextStyle(
                       color: colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
                     ),
                     padding: EdgeInsets.zero,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1220,7 +1410,7 @@ class _ConfigCard extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 if (!config.active)
-                  TextButton(
+                  FilledButton.tonal(
                     onPressed: () async {
                       final err = await notifier.activate(config.id);
                       if (err != null && context.mounted) {

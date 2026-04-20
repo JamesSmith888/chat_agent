@@ -19,6 +19,7 @@ _$UserApiConfigImpl _$$UserApiConfigImplFromJson(Map<String, dynamic> json) =>
       supportsVision: json['supportsVision'] as bool? ?? true,
       enableThinking: json['enableThinking'] as bool? ?? false,
       visionModel: json['visionModel'] as String?,
+      contextWindow: (json['contextWindow'] as num?)?.toInt(),
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
     );
@@ -36,6 +37,7 @@ Map<String, dynamic> _$$UserApiConfigImplToJson(_$UserApiConfigImpl instance) =>
       'supportsVision': instance.supportsVision,
       'enableThinking': instance.enableThinking,
       'visionModel': instance.visionModel,
+      'contextWindow': instance.contextWindow,
       'createdAt': instance.createdAt.toIso8601String(),
       'updatedAt': instance.updatedAt.toIso8601String(),
     };

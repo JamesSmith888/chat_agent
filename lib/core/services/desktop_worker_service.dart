@@ -10,6 +10,8 @@ import '../constants/app_constants.dart';
 import '../di/dio_client.dart';
 import '../../features/chat/data/client_result_repository.dart';
 import 'desktop_tool_executor.dart';
+import 'local_mcp_manager.dart';
+import '../../features/mcp/presentation/local_mcp_notifier.dart';
 
 /// SSE worker service for the Flutter desktop app.
 ///
@@ -51,6 +53,10 @@ class DesktopWorkerService {
     _subscription = null;
     _activeDio?.close(force: true);
     _activeDio = null;
+    // Stop local MCP server processes.
+    if (LocalMcpManager.isSupported) {
+      await _ref.read(localMcpManagerProvider).stopAll();
+    }
   }
 
   Future<void> _connectLoop() async {
@@ -61,12 +67,36 @@ class DesktopWorkerService {
       try {
         await _connect();
       } on DioException catch (e) {
-        // Permanent auth/authorization failures mean the credentials are
-        // invalid or revoked.  Retrying is pointless — stop the loop so we
-        // don't drain battery indefinitely after a logout or token revocation.
         final statusCode = e.response?.statusCode;
-        if (statusCode == 401 || statusCode == 403) {
-          debugPrint('[DesktopWorker] Auth error ($statusCode) — stopping worker loop');
+        if (statusCode == 401) {
+          // The access token may have silently expired while the service was
+          // idle.  The local ±2-minute proactive-refresh window in
+          // TokenRefreshManager does not cover every scenario (e.g. the app
+          // was suspended for a long period).  Attempt a single explicit
+          // refresh before giving up — this handles the case where the
+          // refresh token is still valid but the access token was rejected by
+          // the server.
+          debugPrint('[DesktopWorker] 401 received — attempting token refresh');
+          final manager = _ref.read(tokenRefreshManagerProvider);
+          try {
+            await manager.refreshToken();
+          } catch (_) {
+            // Swallow; getAccessToken() below is the authoritative gate.
+          }
+          final newToken = await manager.getAccessToken();
+          if (newToken != null) {
+            debugPrint('[DesktopWorker] Token refreshed — retrying immediately');
+            // Skip the backoff delay: reconnect at once with fresh credentials.
+            continue;
+          }
+          debugPrint('[DesktopWorker] Session expired — stopping worker loop');
+          _running = false;
+          break;
+        }
+        if (statusCode == 403) {
+          // 403 is a hard permission failure that a token refresh cannot
+          // resolve (e.g. the account no longer has access).
+          debugPrint('[DesktopWorker] 403 Forbidden — stopping worker loop');
           _running = false;
           break;
         }
@@ -183,10 +213,16 @@ class DesktopWorkerService {
         debugPrint(
           '[DesktopWorker] Connected as device: ${json['device_id']}',
         );
+        // Start local MCP servers and report their tools to the Python server.
+        unawaited(_startMcpServersAndReport(json['device_id'] as String? ?? ''));
         return;
       }
       if (type == 'desktop_tool_request') {
         _executeTool(json);
+        return;
+      }
+      if (type == 'mcp_tool_request') {
+        _executeMcpTool(json);
       }
     } catch (e) {
       debugPrint('[DesktopWorker] Failed to parse event: $e');
@@ -228,6 +264,105 @@ class DesktopWorkerService {
       debugPrint('[DesktopWorker] $toolName → ok=${result['ok']} posted');
     } catch (e) {
       debugPrint('[DesktopWorker] Failed to post result for $toolName: $e');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Local MCP integration
+  // ---------------------------------------------------------------------------
+
+  /// Called once the SSE stream connects.  Starts enabled local MCP servers,
+  /// collects the tool manifest, and reports it to the Python server so that
+  /// the Agent can expose `lm_*` tools in the current session.
+  Future<void> _startMcpServersAndReport(String deviceId) async {
+    if (!LocalMcpManager.isSupported) return;
+    final manager = _ref.read(localMcpManagerProvider);
+    await manager.startEnabledServers();
+    await _reportMcpTools(deviceId, manager);
+  }
+
+  /// POSTs the current tool manifest to `POST /api/v1/desktop/worker/mcp-tools`.
+  Future<void> _reportMcpTools(String deviceId, LocalMcpManager manager) async {
+    final tools = manager.getAvailableTools();
+    if (tools.isEmpty) return;
+
+    final tokenManager = _ref.read(tokenRefreshManagerProvider);
+    final token = await tokenManager.getAccessToken();
+    if (token == null) return;
+
+    final url =
+        '${AppConstants.effectiveAgentBaseUrl}/api/v1/desktop/worker/mcp-tools';
+    try {
+      final dio = _ref.read(dioProvider);
+      await dio.post<void>(
+        url,
+        data: {
+          'device_id': deviceId,
+          'tools': tools.map((t) => t.toJson()).toList(),
+        },
+        options: Options(
+          headers: {'Authorization': 'Bearer $token'},
+          sendTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+      debugPrint('[DesktopWorker] Reported ${tools.length} MCP tools');
+    } catch (e) {
+      debugPrint('[DesktopWorker] Failed to report MCP tools: $e');
+    }
+  }
+
+  /// Executes an `mcp_tool_request` event from the Python server.
+  void _executeMcpTool(Map<String, dynamic> event) {
+    final toolName = event['tool_name'] as String? ?? '';
+    final threadId = event['thread_id'] as String? ?? '';
+    final args = event['args'] as Map<String, dynamic>? ?? {};
+
+    debugPrint('[DesktopWorker] MCP tool request: $toolName');
+    unawaited(_runMcpAndReport(toolName, threadId, args));
+  }
+
+  Future<void> _runMcpAndReport(
+    String lmToolName,
+    String threadId,
+    Map<String, dynamic> args,
+  ) async {
+    Map<String, dynamic> result;
+    try {
+      final manager = _ref.read(localMcpManagerProvider);
+      // Resolve server_id from the lm_ prefix: format is lm_{id6}_{tool}
+      // We need the full server UUID.  Match the id[:6] against known servers.
+      final allTools = manager.getAvailableTools();
+      final prefix = lmToolName.startsWith('lm_') ? lmToolName.substring(3) : lmToolName;
+      // prefix is: {serverId[:6]}_{originalToolName}
+      final underscoreIdx = prefix.indexOf('_');
+      if (underscoreIdx < 0) throw StateError('Invalid lm_ tool name: $lmToolName');
+      final serverIdShort = prefix.substring(0, underscoreIdx);
+      final originalToolName = prefix.substring(underscoreIdx + 1);
+
+      final match = allTools.firstWhere(
+        (t) => t.serverId.substring(0, serverIdShort.length.clamp(0, t.serverId.length)) == serverIdShort
+            && t.toolName == originalToolName,
+        orElse: () => throw StateError('No running MCP server with tool $lmToolName'),
+      );
+
+      final rawResult = await manager.callTool(match.serverId, match.toolName, args);
+      result = {'ok': true, 'data': rawResult, 'error': null};
+    } catch (e) {
+      result = {'ok': false, 'data': null, 'error': e.toString()};
+    }
+
+    if (threadId.isEmpty) {
+      debugPrint('[DesktopWorker] No thread_id for MCP result — cannot post');
+      return;
+    }
+
+    try {
+      final repo = _ref.read(clientResultRepositoryProvider);
+      await repo.submitClientToolResult(threadId: threadId, result: result);
+      debugPrint('[DesktopWorker] MCP $lmToolName → ok=${result['ok']} posted');
+    } catch (e) {
+      debugPrint('[DesktopWorker] Failed to post MCP result: $e');
     }
   }
 

@@ -647,7 +647,7 @@ abstract class AppLocalizations {
   /// No description provided for @mcpImportJsonHint.
   ///
   /// In zh, this message translates to:
-  /// **'粘贴标准 mcpServers JSON 格式，仅支持远程 HTTP 服务器（url 字段）'**
+  /// **'粘贴标准 mcpServers JSON 格式。远程服务器（url 字段）导入到此处；桌面端本地 stdio 服务器（command 字段）导入到「本地」标签页。'**
   String get mcpImportJsonHint;
 
   /// No description provided for @mcpImportPaste.
@@ -1232,6 +1232,12 @@ abstract class AppLocalizations {
   /// **'保存'**
   String get apiconfigSave;
 
+  /// No description provided for @apiconfigAdvancedOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'高级选项'**
+  String get apiconfigAdvancedOptions;
+
   /// No description provided for @apiconfigLabel.
   ///
   /// In zh, this message translates to:
@@ -1259,7 +1265,7 @@ abstract class AppLocalizations {
   /// No description provided for @apiconfigActivate.
   ///
   /// In zh, this message translates to:
-  /// **'设为当前'**
+  /// **'使用此配置'**
   String get apiconfigActivate;
 
   /// No description provided for @apiconfigNeedsUpdate.
@@ -1295,20 +1301,38 @@ abstract class AppLocalizations {
   /// No description provided for @apiconfigDeactivate.
   ///
   /// In zh, this message translates to:
-  /// **'切回官方'**
+  /// **'停用'**
   String get apiconfigDeactivate;
 
   /// No description provided for @apiconfigDeactivateConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'切回官方默认'**
+  /// **'停用此配置'**
   String get apiconfigDeactivateConfirm;
 
   /// No description provided for @apiconfigDeactivateConfirmBody.
   ///
   /// In zh, this message translates to:
-  /// **'将停用自有 Key，后续对话使用官方默认模型。配置不会删除，随时可以重新激活。'**
+  /// **'将停用自有 Key，后续对话恢复使用平台默认模型。配置会保留，可随时重新启用。'**
   String get apiconfigDeactivateConfirmBody;
+
+  /// No description provided for @apiconfigSavedAndActivated.
+  ///
+  /// In zh, this message translates to:
+  /// **'配置已保存并启用'**
+  String get apiconfigSavedAndActivated;
+
+  /// No description provided for @apiconfigSavedOfferUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'配置已保存。'**
+  String get apiconfigSavedOfferUse;
+
+  /// No description provided for @apiconfigUseNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即使用'**
+  String get apiconfigUseNow;
 
   /// No description provided for @apiconfigEdit.
   ///
@@ -1885,6 +1909,138 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'X-API-Key'**
   String get mcpCommonHeaderApiKey;
+
+  /// No description provided for @mcpRemoteServersTab.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程'**
+  String get mcpRemoteServersTab;
+
+  /// No description provided for @mcpLocalServersTab.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地'**
+  String get mcpLocalServersTab;
+
+  /// No description provided for @mcpLocalAddServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加本地服务器'**
+  String get mcpLocalAddServer;
+
+  /// No description provided for @mcpLocalEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无本地 MCP 服务器'**
+  String get mcpLocalEmptyTitle;
+
+  /// No description provided for @mcpLocalEmptySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加本地 stdio MCP 服务器（如 npx @modelcontextprotocol/server-filesystem），让 AI 在您的 PC 上使用工具'**
+  String get mcpLocalEmptySubtitle;
+
+  /// No description provided for @mcpLocalServerCommand.
+  ///
+  /// In zh, this message translates to:
+  /// **'命令'**
+  String get mcpLocalServerCommand;
+
+  /// No description provided for @mcpLocalServerCommandHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如 npx、uvx、python 或绝对路径'**
+  String get mcpLocalServerCommandHint;
+
+  /// No description provided for @mcpLocalServerCommandRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入命令'**
+  String get mcpLocalServerCommandRequired;
+
+  /// No description provided for @mcpLocalServerArgs.
+  ///
+  /// In zh, this message translates to:
+  /// **'参数'**
+  String get mcpLocalServerArgs;
+
+  /// No description provided for @mcpLocalServerArgsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如 -y @modelcontextprotocol/server-filesystem ~/Desktop'**
+  String get mcpLocalServerArgsHint;
+
+  /// No description provided for @mcpLocalServerRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行中'**
+  String get mcpLocalServerRunning;
+
+  /// No description provided for @mcpLocalServerStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停止'**
+  String get mcpLocalServerStopped;
+
+  /// No description provided for @mcpLocalServerStarting.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动中'**
+  String get mcpLocalServerStarting;
+
+  /// No description provided for @mcpLocalServerError.
+  ///
+  /// In zh, this message translates to:
+  /// **'错误'**
+  String get mcpLocalServerError;
+
+  /// No description provided for @mcpLocalServerStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动'**
+  String get mcpLocalServerStart;
+
+  /// No description provided for @mcpLocalServerStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止'**
+  String get mcpLocalServerStop;
+
+  /// No description provided for @mcpLocalDeleteServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get mcpLocalDeleteServer;
+
+  /// No description provided for @mcpLocalDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除服务器'**
+  String get mcpLocalDeleteConfirm;
+
+  /// No description provided for @mcpLocalDeleteConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除 \"{name}\"？'**
+  String mcpLocalDeleteConfirmBody(String name);
+
+  /// No description provided for @mcpLocalDeleteConfirmYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get mcpLocalDeleteConfirmYes;
+
+  /// No description provided for @mcpLocalToolsCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已就绪 {count} 个工具'**
+  String mcpLocalToolsCount(int count);
+
+  /// No description provided for @mcpImportJsonHintWithLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴标准 mcpServers JSON。支持远程服务器（url 字段）和本地 stdio 服务器（command 字段）。'**
+  String get mcpImportJsonHintWithLocal;
 
   /// No description provided for @memoryTitle.
   ///
@@ -2833,6 +2989,60 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'本地文件'**
   String get imageLocalFile;
+
+  /// No description provided for @capabilityVision.
+  ///
+  /// In zh, this message translates to:
+  /// **'视觉'**
+  String get capabilityVision;
+
+  /// No description provided for @capabilityAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频'**
+  String get capabilityAudio;
+
+  /// No description provided for @capabilityVideo.
+  ///
+  /// In zh, this message translates to:
+  /// **'视频'**
+  String get capabilityVideo;
+
+  /// No description provided for @capabilityImageGen.
+  ///
+  /// In zh, this message translates to:
+  /// **'绘图'**
+  String get capabilityImageGen;
+
+  /// No description provided for @capabilityReasoning.
+  ///
+  /// In zh, this message translates to:
+  /// **'推理'**
+  String get capabilityReasoning;
+
+  /// No description provided for @capabilityTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具'**
+  String get capabilityTools;
+
+  /// No description provided for @relatedImagesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'相关图片'**
+  String get relatedImagesTitle;
+
+  /// No description provided for @relatedVideosTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐视频'**
+  String get relatedVideosTitle;
+
+  /// No description provided for @tapToView.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击查看'**
+  String get tapToView;
 }
 
 class _AppLocalizationsDelegate

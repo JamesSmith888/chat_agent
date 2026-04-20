@@ -290,7 +290,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpImportJsonHint =>
-      '粘贴标准 mcpServers JSON 格式，仅支持远程 HTTP 服务器（url 字段）';
+      '粘贴标准 mcpServers JSON 格式。远程服务器（url 字段）导入到此处；桌面端本地 stdio 服务器（command 字段）导入到「本地」标签页。';
 
   @override
   String get mcpImportPaste => '从剪贴板粘贴';
@@ -606,6 +606,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apiconfigSave => '保存';
 
   @override
+  String get apiconfigAdvancedOptions => '高级选项';
+
+  @override
   String get apiconfigLabel => '备注名称';
 
   @override
@@ -618,7 +621,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apiconfigActive => '使用中';
 
   @override
-  String get apiconfigActivate => '设为当前';
+  String get apiconfigActivate => '使用此配置';
 
   @override
   String get apiconfigNeedsUpdate => 'API Key 已失效，请更新';
@@ -638,14 +641,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apiconfigDeleteConfirmYes => '删除';
 
   @override
-  String get apiconfigDeactivate => '切回官方';
+  String get apiconfigDeactivate => '停用';
 
   @override
-  String get apiconfigDeactivateConfirm => '切回官方默认';
+  String get apiconfigDeactivateConfirm => '停用此配置';
 
   @override
   String get apiconfigDeactivateConfirmBody =>
-      '将停用自有 Key，后续对话使用官方默认模型。配置不会删除，随时可以重新激活。';
+      '将停用自有 Key，后续对话恢复使用平台默认模型。配置会保留，可随时重新启用。';
+
+  @override
+  String get apiconfigSavedAndActivated => '配置已保存并启用';
+
+  @override
+  String get apiconfigSavedOfferUse => '配置已保存。';
+
+  @override
+  String get apiconfigUseNow => '立即使用';
 
   @override
   String get apiconfigEdit => '编辑配置';
@@ -948,6 +960,79 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mcpCommonHeaderApiKey => 'X-API-Key';
+
+  @override
+  String get mcpRemoteServersTab => '远程';
+
+  @override
+  String get mcpLocalServersTab => '本地';
+
+  @override
+  String get mcpLocalAddServer => '添加本地服务器';
+
+  @override
+  String get mcpLocalEmptyTitle => '暂无本地 MCP 服务器';
+
+  @override
+  String get mcpLocalEmptySubtitle =>
+      '添加本地 stdio MCP 服务器（如 npx @modelcontextprotocol/server-filesystem），让 AI 在您的 PC 上使用工具';
+
+  @override
+  String get mcpLocalServerCommand => '命令';
+
+  @override
+  String get mcpLocalServerCommandHint => '如 npx、uvx、python 或绝对路径';
+
+  @override
+  String get mcpLocalServerCommandRequired => '请输入命令';
+
+  @override
+  String get mcpLocalServerArgs => '参数';
+
+  @override
+  String get mcpLocalServerArgsHint =>
+      '如 -y @modelcontextprotocol/server-filesystem ~/Desktop';
+
+  @override
+  String get mcpLocalServerRunning => '运行中';
+
+  @override
+  String get mcpLocalServerStopped => '已停止';
+
+  @override
+  String get mcpLocalServerStarting => '启动中';
+
+  @override
+  String get mcpLocalServerError => '错误';
+
+  @override
+  String get mcpLocalServerStart => '启动';
+
+  @override
+  String get mcpLocalServerStop => '停止';
+
+  @override
+  String get mcpLocalDeleteServer => '删除';
+
+  @override
+  String get mcpLocalDeleteConfirm => '删除服务器';
+
+  @override
+  String mcpLocalDeleteConfirmBody(String name) {
+    return '删除 \"$name\"？';
+  }
+
+  @override
+  String get mcpLocalDeleteConfirmYes => '删除';
+
+  @override
+  String mcpLocalToolsCount(int count) {
+    return '已就绪 $count 个工具';
+  }
+
+  @override
+  String get mcpImportJsonHintWithLocal =>
+      '粘贴标准 mcpServers JSON。支持远程服务器（url 字段）和本地 stdio 服务器（command 字段）。';
 
   @override
   String get memoryTitle => '记忆管理';
@@ -1441,4 +1526,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get imageLocalFile => '本地文件';
+
+  @override
+  String get capabilityVision => '视觉';
+
+  @override
+  String get capabilityAudio => '音频';
+
+  @override
+  String get capabilityVideo => '视频';
+
+  @override
+  String get capabilityImageGen => '绘图';
+
+  @override
+  String get capabilityReasoning => '推理';
+
+  @override
+  String get capabilityTools => '工具';
+
+  @override
+  String get relatedImagesTitle => '相关图片';
+
+  @override
+  String get relatedVideosTitle => '推荐视频';
+
+  @override
+  String get tapToView => '点击查看';
 }

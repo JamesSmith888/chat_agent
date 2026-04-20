@@ -2,7 +2,7 @@ name: chat_agent
 description: "AI Chat Agent mobile application"
 publish_to: 'none'
 
-version: 0.1.15+16
+version: 0.1.16+17
 
 environment:
   sdk: ^3.11.1
@@ -62,6 +62,14 @@ dependencies:
 
   # Image decoding / resizing for Vision LLM thumbnails (desktop__find_images_matching)
   image: ^4.5.3
+
+  # MCP (Model Context Protocol) client for local stdio MCP server management.
+  # Used by LocalMcpManager on desktop platforms to spawn and communicate with
+  # stdio-based MCP servers (e.g. npx @modelcontextprotocol/server-filesystem).
+  # Mobile platforms do not use this; the dependency is always declared so
+  # pub get does not fail, but LocalMcpManager guards all usage behind a
+  # DesktopToolExecutor.isSupported check.
+  mcp_dart: ^2.1.0
 
 dev_dependencies:
   flutter_test:

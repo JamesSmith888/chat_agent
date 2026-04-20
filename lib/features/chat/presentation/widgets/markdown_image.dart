@@ -148,6 +148,16 @@ class _LocalFileMarkdownImage extends StatelessWidget {
 // Fullscreen viewer (InteractiveViewer — built-in Flutter, no extra dep)
 // ---------------------------------------------------------------------------
 
+/// Opens a fullscreen interactive viewer for any [imageProvider].
+///
+/// Exported so that other widgets (e.g. related-images gallery) can reuse
+/// the same fullscreen experience without duplicating the overlay logic.
+void openMarkdownImageFullscreen(
+  BuildContext context,
+  ImageProvider imageProvider,
+) =>
+    _openFullscreen(context, imageProvider);
+
 void _openFullscreen(BuildContext context, ImageProvider imageProvider) {
   Navigator.of(context).push(
     MaterialPageRoute<void>(

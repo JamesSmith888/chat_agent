@@ -10,14 +10,30 @@ _$ModelInfoImpl _$$ModelInfoImplFromJson(Map<String, dynamic> json) =>
     _$ModelInfoImpl(
       id: json['id'] as String,
       displayName: json['name'] as String,
-      supportsVision: json['supportsVision'] as bool? ?? true,
-      contextWindow: (json['contextWindow'] as num?)?.toInt(),
+      supportsVision: json['supports_vision'] as bool? ?? true,
+      contextWindow: (json['context_window'] as num?)?.toInt(),
+      inputModalities:
+          (json['input_modalities'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const ['text'],
+      outputModalities:
+          (json['output_modalities'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const ['text'],
+      supportsToolUse: json['supports_tool_use'] as bool? ?? true,
+      supportsReasoning: json['supports_reasoning'] as bool? ?? false,
     );
 
 Map<String, dynamic> _$$ModelInfoImplToJson(_$ModelInfoImpl instance) =>
     <String, dynamic>{
       'id': instance.id,
       'name': instance.displayName,
-      'supportsVision': instance.supportsVision,
-      'contextWindow': instance.contextWindow,
+      'supports_vision': instance.supportsVision,
+      'context_window': instance.contextWindow,
+      'input_modalities': instance.inputModalities,
+      'output_modalities': instance.outputModalities,
+      'supports_tool_use': instance.supportsToolUse,
+      'supports_reasoning': instance.supportsReasoning,
     };

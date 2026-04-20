@@ -16,6 +16,7 @@ import '../../../core/services/android_accessibility_service.dart';
 import '../../../core/services/desktop_tool_executor.dart';
 import '../../../core/services/floating_overlay_service.dart';
 import '../../../core/services/pip_service.dart';
+import '../../mcp/presentation/local_mcp_notifier.dart' show localMcpManagerProvider;
 import '../data/chat_repository.dart';
 import '../data/client_result_repository.dart';
 import '../data/conversation_repository.dart';
@@ -1139,6 +1140,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case CitationsEvent(:final sources):
             _updateMessageCitations(messageId, sources);
 
+          case RelatedImagesEvent(:final images):
+            _updateMessageRelatedImages(messageId, images);
+
+          case RelatedVideosEvent(:final videos):
+            _updateMessageRelatedVideos(messageId, videos);
+
           case SkillActivatedEvent(:final skillName):
             _addActivatedSkill(messageId, skillName);
 
@@ -1419,6 +1426,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
           case CitationsEvent(:final sources):
             _updateMessageCitations(assistantId, sources);
+
+          case RelatedImagesEvent(:final images):
+            _updateMessageRelatedImages(assistantId, images);
+
+          case RelatedVideosEvent(:final videos):
+            _updateMessageRelatedVideos(assistantId, videos);
 
           case SkillActivatedEvent(:final skillName):
             _addActivatedSkill(assistantId, skillName);
@@ -1774,6 +1787,52 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     state = state.copyWith(messages: updated);
   }
 
+  /// Merges related image items onto the target message, de-duplicating by
+  /// [imageUrl].  Called when a ``related_images`` SSE event arrives.
+  void _updateMessageRelatedImages(
+    String messageId,
+    List<RelatedImageItem> images,
+  ) {
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final msg = messages[index];
+    final existing = msg.relatedImages;
+    final merged = [
+      ...existing,
+      ...images.where(
+        (img) => img.imageUrl.isNotEmpty &&
+            !existing.any((e) => e.imageUrl == img.imageUrl),
+      ),
+    ];
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = msg.copyWith(relatedImages: merged);
+    state = state.copyWith(messages: updated);
+  }
+
+  /// Merges related video items onto the target message, de-duplicating by
+  /// [url].  Called when a ``related_videos`` SSE event arrives.
+  void _updateMessageRelatedVideos(
+    String messageId,
+    List<RelatedVideoItem> videos,
+  ) {
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final msg = messages[index];
+    final existing = msg.relatedVideos;
+    final merged = [
+      ...existing,
+      ...videos.where(
+        (vid) => vid.url.isNotEmpty &&
+            !existing.any((e) => e.url == vid.url),
+      ),
+    ];
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = msg.copyWith(relatedVideos: merged);
+    state = state.copyWith(messages: updated);
+  }
+
   /// Replaces the plan steps on an assistant message with the latest snapshot
   /// received from a plan_update SSE event.  Full replacement — no merging.
   void _updatePlanSteps(String messageId, List<PlanStep> steps) {
@@ -1980,7 +2039,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   static bool _isClientExecutedTool(String toolName) =>
       toolName.startsWith('client__') ||
       toolName.startsWith('android__') ||
-      toolName.startsWith('desktop__');
+      toolName.startsWith('desktop__') ||
+      toolName.startsWith('lm_'); // local MCP tools (routed to PC worker)
 
   /// Routes a client-executed tool to its native handler.
   /// Called fire-and-forget from the SSE stream loop; errors are logged.
@@ -2020,6 +2080,17 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         _desktopToolQueue = Future(() async {
           try { await prev; } catch (_) {}
           await _handleDesktopTool(toolName, decoded);
+        });
+      } else if (toolName.startsWith('lm_')) {
+        // Local MCP tools are handled by the PC desktop worker service via
+        // its own SSE channel (mcp_tool_request event).  The Python server
+        // never sends a tool_call SSE for lm_ tools to the mobile client, so
+        // this branch is only reached when the mobile client is the desktop
+        // worker itself.  Reuse the desktop serial queue for ordering.
+        final prev = _desktopToolQueue;
+        _desktopToolQueue = Future(() async {
+          try { await prev; } catch (_) {}
+          await _handleLocalMcpTool(toolName, decoded);
         });
       }
     } catch (e) {
@@ -2170,6 +2241,64 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       debugPrint('[DesktopTool] $command → ok=${result['ok']} posted to agent');
     } catch (e) {
       debugPrint('[DesktopTool] Failed to post result for $command: $e');
+    }
+  }
+
+  /// Handles a local MCP `lm_*` tool call when the chat notifier is running
+  /// on the same desktop PC as the worker service.
+  ///
+  /// In normal operation the Python server sends `mcp_tool_request` events
+  /// directly over the DesktopWorkerService SSE channel, so this handler is
+  /// only triggered if the mobile client somehow receives a `tool_call` for an
+  /// `lm_` tool (e.g. during development or fallback paths).
+  Future<void> _handleLocalMcpTool(
+    String lmToolName,
+    Map<String, dynamic> args,
+  ) async {
+    final threadId = state.activeConversationId;
+    if (threadId == null) {
+      debugPrint('[LocalMcpTool] No active thread_id — cannot post result');
+      return;
+    }
+
+    debugPrint('[LocalMcpTool] Routing via DesktopWorkerService: $lmToolName');
+
+    // The actual execution is done by DesktopWorkerService._runMcpAndReport,
+    // which is triggered by the mcp_tool_request SSE event.  If we are here
+    // it means the event was received on the chat SSE stream instead — just
+    // delegate to the worker service's execution logic through LocalMcpManager.
+    Map<String, dynamic> result;
+    try {
+      // Parse lm_{id6}_{toolName} back to server / tool.
+      final prefix = lmToolName.startsWith('lm_') ? lmToolName.substring(3) : lmToolName;
+      final underscoreIdx = prefix.indexOf('_');
+      if (underscoreIdx < 0) throw StateError('Invalid lm_ tool: $lmToolName');
+      final serverIdShort = prefix.substring(0, underscoreIdx);
+      final originalToolName = prefix.substring(underscoreIdx + 1);
+
+      final manager = ref.read(localMcpManagerProvider);
+      final allTools = manager.getAvailableTools();
+      final match = allTools.firstWhere(
+        (t) =>
+            t.serverId.substring(0, serverIdShort.length.clamp(0, t.serverId.length)) ==
+                serverIdShort &&
+            t.toolName == originalToolName,
+        orElse: () => throw StateError('MCP tool not found: $lmToolName'),
+      );
+
+      final rawResult = await manager.callTool(match.serverId, match.toolName, args);
+      result = {'ok': true, 'data': rawResult, 'error': null};
+    } catch (e) {
+      result = {'ok': false, 'data': null, 'error': e.toString()};
+      debugPrint('[LocalMcpTool] $lmToolName threw: $e');
+    }
+
+    try {
+      final repo = ref.read(clientResultRepositoryProvider);
+      await repo.submitClientToolResult(threadId: threadId, result: result);
+      debugPrint('[LocalMcpTool] $lmToolName → ok=${result['ok']} posted');
+    } catch (e) {
+      debugPrint('[LocalMcpTool] Failed to post result: $e');
     }
   }
 

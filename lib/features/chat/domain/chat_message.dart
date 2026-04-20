@@ -120,22 +120,29 @@ class CitationItem {
     required this.title,
     required this.url,
     required this.snippet,
+    this.thumbnailUrl,
   });
 
   final String title;
   final String url;
   final String snippet;
 
+  /// Optional thumbnail URL sourced from rich search providers (Brave / Serper).
+  /// Null when the search provider does not return thumbnail data.
+  final String? thumbnailUrl;
+
   factory CitationItem.fromJson(Map<String, dynamic> json) => CitationItem(
     title: json['title'] as String? ?? '',
     url: json['url'] as String? ?? '',
     snippet: json['snippet'] as String? ?? '',
+    thumbnailUrl: json['thumbnail_url'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
     'title': title,
     'url': url,
     'snippet': snippet,
+    if (thumbnailUrl != null) 'thumbnail_url': thumbnailUrl,
   };
 }
 
@@ -171,6 +178,8 @@ class ChatMessage {
     this.activatedSkills = const [],
     this.planSteps = const [],
     this.thinkingContent,
+    this.relatedImages = const [],
+    this.relatedVideos = const [],
   });
 
   final String id;
@@ -207,6 +216,16 @@ class ChatMessage {
   /// (e.g. minimax-m2.5, Qwen3, DeepSeek-R1 via OpenRouter).
   final String? thinkingContent;
 
+  /// Related images from the automatic supplementary DuckDuckGo image search
+  /// triggered after a ``web_search`` tool call.  Rendered as a horizontal
+  /// scrollable gallery below the assistant message action bar.
+  final List<RelatedImageItem> relatedImages;
+
+  /// Related videos from the automatic supplementary DuckDuckGo video search
+  /// triggered after a ``web_search`` tool call.  Rendered as a horizontal
+  /// scrollable card row below the image gallery.
+  final List<RelatedVideoItem> relatedVideos;
+
   ChatMessage copyWith({
     String? content,
     bool? isStreaming,
@@ -217,6 +236,8 @@ class ChatMessage {
     List<String>? activatedSkills,
     List<PlanStep>? planSteps,
     String? thinkingContent,
+    List<RelatedImageItem>? relatedImages,
+    List<RelatedVideoItem>? relatedVideos,
   }) {
     return ChatMessage(
       id: id,
@@ -231,9 +252,107 @@ class ChatMessage {
       activatedSkills: activatedSkills ?? this.activatedSkills,
       planSteps: planSteps ?? this.planSteps,
       thinkingContent: thinkingContent ?? this.thinkingContent,
+      relatedImages: relatedImages ?? this.relatedImages,
+      relatedVideos: relatedVideos ?? this.relatedVideos,
     );
   }
 
   bool get isUser => role == MessageRole.user;
   bool get isAssistant => role == MessageRole.assistant;
+}
+
+/// A single image result from the supplementary DuckDuckGo image search that
+/// is automatically triggered after a ``web_search`` tool call.
+class RelatedImageItem {
+  const RelatedImageItem({
+    required this.title,
+    required this.imageUrl,
+    required this.thumbnailUrl,
+    required this.sourceUrl,
+    this.width = 0,
+    this.height = 0,
+  });
+
+  final String title;
+
+  /// Full-resolution image URL (always HTTPS).
+  final String imageUrl;
+
+  /// Thumbnail URL for rendering in the horizontal gallery strip.
+  /// May equal [imageUrl] when the provider returns no dedicated thumbnail.
+  final String thumbnailUrl;
+
+  /// URL of the source webpage where the image was found.
+  final String sourceUrl;
+
+  final int width;
+  final int height;
+
+  factory RelatedImageItem.fromJson(Map<String, dynamic> json) =>
+      RelatedImageItem(
+        title: json['title'] as String? ?? '',
+        imageUrl: json['image_url'] as String? ?? '',
+        thumbnailUrl: json['thumbnail_url'] as String? ?? '',
+        sourceUrl: json['source_url'] as String? ?? '',
+        width: (json['width'] as num?)?.toInt() ?? 0,
+        height: (json['height'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'image_url': imageUrl,
+    'thumbnail_url': thumbnailUrl,
+    'source_url': sourceUrl,
+    'width': width,
+    'height': height,
+  };
+}
+
+/// A single video result from the supplementary DuckDuckGo video search that
+/// is automatically triggered after a ``web_search`` tool call.
+class RelatedVideoItem {
+  const RelatedVideoItem({
+    required this.title,
+    required this.url,
+    this.thumbnailUrl = '',
+    this.duration = '',
+    this.publisher = '',
+    this.publishedDate = '',
+  });
+
+  final String title;
+
+  /// Video page URL (HTTPS). Tapped to open in the in-app browser.
+  final String url;
+
+  /// Thumbnail / poster frame URL. Empty string when unavailable.
+  final String thumbnailUrl;
+
+  /// Human-readable duration string (e.g. ``"3:45"``). Empty when unknown.
+  final String duration;
+
+  /// Publisher / channel name (e.g. ``"YouTube"``). Empty when unknown.
+  final String publisher;
+
+  /// ISO date string or human-readable date. Empty when unknown.
+  final String publishedDate;
+
+  factory RelatedVideoItem.fromJson(Map<String, dynamic> json) =>
+      RelatedVideoItem(
+        title: json['title'] as String? ?? '',
+        url: json['url'] as String? ?? '',
+        thumbnailUrl: json['thumbnail_url'] as String? ?? '',
+        duration: json['duration'] as String? ?? '',
+        publisher: json['publisher'] as String? ?? '',
+        publishedDate: json['published_date'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'url': url,
+    'thumbnail_url': thumbnailUrl,
+    'duration': duration,
+    'publisher': publisher,
+    'published_date': publishedDate,
+  };
 }

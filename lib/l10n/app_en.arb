@@ -120,7 +120,7 @@
   },
   "mcpDeleteConfirmYes": "Delete",
   "mcpImportJson": "Import JSON",
-  "mcpImportJsonHint": "Paste standard mcpServers JSON. Only remote HTTP servers (url field) are supported.",
+  "mcpImportJsonHint": "Paste standard mcpServers JSON. Remote servers (url field) are imported here. On desktop, local stdio servers (command field) are imported to the Local tab.",
   "mcpImportPaste": "Paste from clipboard",
   "mcpImportConfirm": "Import",
   "mcpImportInvalidJson": "Invalid JSON format, please check and try again",
@@ -291,11 +291,12 @@
   "apiconfigModelHint": "Select a model",
   "apiconfigModelRequired": "Please select a model",
   "apiconfigSave": "Save",
+  "apiconfigAdvancedOptions": "Advanced options",
   "apiconfigLabel": "Label (optional)",
   "apiconfigLabelHint": "A name to distinguish this config",
   "apiconfigSwitchKey": "Switch Key",
   "apiconfigActive": "Active",
-  "apiconfigActivate": "Set active",
+  "apiconfigActivate": "Use this config",
   "apiconfigNeedsUpdate": "API Key is invalid or expired — please update it",
   "apiconfigDelete": "Delete",
   "apiconfigDeleteConfirm": "Delete config",
@@ -308,9 +309,12 @@
     }
   },
   "apiconfigDeleteConfirmYes": "Delete",
-  "apiconfigDeactivate": "Use default",
-  "apiconfigDeactivateConfirm": "Switch to platform default",
-  "apiconfigDeactivateConfirmBody": "Your API key will be deactivated. Future chats will use the platform default model. The config is kept and can be re-activated anytime.",
+  "apiconfigDeactivate": "Disable",
+  "apiconfigDeactivateConfirm": "Disable this config",
+  "apiconfigDeactivateConfirmBody": "Your API key will be deactivated. Future chats will use the platform default model. The config is kept and can be re-enabled anytime.",
+  "apiconfigSavedAndActivated": "Config saved and activated",
+  "apiconfigSavedOfferUse": "Config saved.",
+  "apiconfigUseNow": "Use now",
   "apiconfigEdit": "Edit config",
   "apiconfigCurrentKey": "Current key",
   "apiconfigKeepKeyHint": "New API key (leave blank to keep existing)",
@@ -434,6 +438,39 @@
   "mcpEdit": "Edit Server",
   "mcpCommonHeaderBearerToken": "Authorization: Bearer Token",
   "mcpCommonHeaderApiKey": "X-API-Key",
+
+  "mcpRemoteServersTab": "Remote",
+  "mcpLocalServersTab": "Local",
+  "mcpLocalAddServer": "Add local server",
+  "mcpLocalEmptyTitle": "No local MCP servers",
+  "mcpLocalEmptySubtitle": "Add a local stdio MCP server (e.g. npx @modelcontextprotocol/server-filesystem) to let the AI use tools on your PC",
+  "mcpLocalServerCommand": "Command",
+  "mcpLocalServerCommandHint": "e.g. npx, uvx, python, /usr/local/bin/my-server",
+  "mcpLocalServerCommandRequired": "Please enter a command",
+  "mcpLocalServerArgs": "Arguments",
+  "mcpLocalServerArgsHint": "e.g. -y @modelcontextprotocol/server-filesystem ~/Desktop",
+  "mcpLocalServerRunning": "Running",
+  "mcpLocalServerStopped": "Stopped",
+  "mcpLocalServerStarting": "Starting",
+  "mcpLocalServerError": "Error",
+  "mcpLocalServerStart": "Start",
+  "mcpLocalServerStop": "Stop",
+  "mcpLocalDeleteServer": "Delete",
+  "mcpLocalDeleteConfirm": "Delete server",
+  "mcpLocalDeleteConfirmBody": "Delete \"{name}\"?",
+  "@mcpLocalDeleteConfirmBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "mcpLocalDeleteConfirmYes": "Delete",
+  "mcpLocalToolsCount": "{count} tool(s) available",
+  "@mcpLocalToolsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "mcpImportJsonHintWithLocal": "Paste standard mcpServers JSON. Remote servers (url field) and local stdio servers (command field) are supported.",
 
   "memoryTitle": "Memory Management",
   "memoryManage": "AI Memory",
@@ -638,5 +675,14 @@
   "remoteDevicesDisconnect": "Disconnect",
   "imageLoadError": "Image failed to load",
   "imageViewerClose": "Close",
-  "imageLocalFile": "Local file"
+  "imageLocalFile": "Local file",
+  "capabilityVision": "Vision",
+  "capabilityAudio": "Audio",
+  "capabilityVideo": "Video",
+  "capabilityImageGen": "Image Gen",
+  "capabilityReasoning": "Reasoning",
+  "capabilityTools": "Tools",
+  "relatedImagesTitle": "Related Images",
+  "relatedVideosTitle": "Recommended Videos",
+  "tapToView": "Tap to view"
 }

@@ -112,7 +112,7 @@
   },
   "mcpDeleteConfirmYes": "删除",
   "mcpImportJson": "导入 JSON",
-  "mcpImportJsonHint": "粘贴标准 mcpServers JSON 格式，仅支持远程 HTTP 服务器（url 字段）",
+  "mcpImportJsonHint": "粘贴标准 mcpServers JSON 格式。远程服务器（url 字段）导入到此处；桌面端本地 stdio 服务器（command 字段）导入到「本地」标签页。",
   "mcpImportPaste": "从剪贴板粘贴",
   "mcpImportConfirm": "导入",
   "mcpImportInvalidJson": "JSON 格式不正确，请检查后重试",
@@ -283,11 +283,12 @@
   "apiconfigModelHint": "选择模型",
   "apiconfigModelRequired": "请选择模型",
   "apiconfigSave": "保存",
+  "apiconfigAdvancedOptions": "高级选项",
   "apiconfigLabel": "备注名称",
   "apiconfigLabelHint": "可选，便于区分该配置",
   "apiconfigSwitchKey": "切换 Key",
   "apiconfigActive": "使用中",
-  "apiconfigActivate": "设为当前",
+  "apiconfigActivate": "使用此配置",
   "apiconfigNeedsUpdate": "API Key 已失效，请更新",
   "apiconfigDelete": "删除",
   "apiconfigDeleteConfirm": "删除配置",
@@ -300,9 +301,12 @@
     }
   },
   "apiconfigDeleteConfirmYes": "删除",
-  "apiconfigDeactivate": "切回官方",
-  "apiconfigDeactivateConfirm": "切回官方默认",
-  "apiconfigDeactivateConfirmBody": "将停用自有 Key，后续对话使用官方默认模型。配置不会删除，随时可以重新激活。",
+  "apiconfigDeactivate": "停用",
+  "apiconfigDeactivateConfirm": "停用此配置",
+  "apiconfigDeactivateConfirmBody": "将停用自有 Key，后续对话恢复使用平台默认模型。配置会保留，可随时重新启用。",
+  "apiconfigSavedAndActivated": "配置已保存并启用",
+  "apiconfigSavedOfferUse": "配置已保存。",
+  "apiconfigUseNow": "立即使用",
   "apiconfigEdit": "编辑配置",
   "apiconfigCurrentKey": "当前密钥",
   "apiconfigKeepKeyHint": "新密钥（留空则保持原密钥不变）",
@@ -426,6 +430,39 @@
   "mcpEdit": "编辑服务器",
   "mcpCommonHeaderBearerToken": "Authorization: Bearer Token",
   "mcpCommonHeaderApiKey": "X-API-Key",
+
+  "mcpRemoteServersTab": "远程",
+  "mcpLocalServersTab": "本地",
+  "mcpLocalAddServer": "添加本地服务器",
+  "mcpLocalEmptyTitle": "暂无本地 MCP 服务器",
+  "mcpLocalEmptySubtitle": "添加本地 stdio MCP 服务器（如 npx @modelcontextprotocol/server-filesystem），让 AI 在您的 PC 上使用工具",
+  "mcpLocalServerCommand": "命令",
+  "mcpLocalServerCommandHint": "如 npx、uvx、python 或绝对路径",
+  "mcpLocalServerCommandRequired": "请输入命令",
+  "mcpLocalServerArgs": "参数",
+  "mcpLocalServerArgsHint": "如 -y @modelcontextprotocol/server-filesystem ~/Desktop",
+  "mcpLocalServerRunning": "运行中",
+  "mcpLocalServerStopped": "已停止",
+  "mcpLocalServerStarting": "启动中",
+  "mcpLocalServerError": "错误",
+  "mcpLocalServerStart": "启动",
+  "mcpLocalServerStop": "停止",
+  "mcpLocalDeleteServer": "删除",
+  "mcpLocalDeleteConfirm": "删除服务器",
+  "mcpLocalDeleteConfirmBody": "删除 \"{name}\"？",
+  "@mcpLocalDeleteConfirmBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "mcpLocalDeleteConfirmYes": "删除",
+  "mcpLocalToolsCount": "已就绪 {count} 个工具",
+  "@mcpLocalToolsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "mcpImportJsonHintWithLocal": "粘贴标准 mcpServers JSON。支持远程服务器（url 字段）和本地 stdio 服务器（command 字段）。",
 
   "memoryTitle": "记忆管理",
   "memoryManage": "AI 记忆",
@@ -636,5 +673,14 @@
   "remoteDevicesDisconnect": "断开连接",
   "imageLoadError": "图片加载失败",
   "imageViewerClose": "关闭",
-  "imageLocalFile": "本地文件"
+  "imageLocalFile": "本地文件",
+  "capabilityVision": "视觉",
+  "capabilityAudio": "音频",
+  "capabilityVideo": "视频",
+  "capabilityImageGen": "绘图",
+  "capabilityReasoning": "推理",
+  "capabilityTools": "工具",
+  "relatedImagesTitle": "相关图片",
+  "relatedVideosTitle": "推荐视频",
+  "tapToView": "点击查看"
 }

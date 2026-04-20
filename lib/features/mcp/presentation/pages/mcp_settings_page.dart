@@ -1,11 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/mcp_server_config.dart';
+import '../../domain/local_mcp_server_config.dart';
 import '../mcp_notifier.dart';
+import '../local_mcp_notifier.dart';
+import '../../../../core/services/local_mcp_manager.dart' show LocalMcpServerStatus;
 import 'mcp_server_detail_page.dart';
 import '../../../../core/responsive/responsive_center.dart';
 
@@ -16,52 +21,111 @@ class McpSettingsPage extends ConsumerStatefulWidget {
   ConsumerState<McpSettingsPage> createState() => _McpSettingsPageState();
 }
 
-class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
+/// Whether the current platform is a desktop (macOS/Windows/Linux).
+bool get _isDesktop =>
+    defaultTargetPlatform == TargetPlatform.macOS ||
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.linux;
+
+class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
+    with SingleTickerProviderStateMixin {
+  TabController? _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isDesktop) {
+      _tabController = TabController(length: 2, vsync: this);
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabController?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final state = ref.watch(mcpNotifierProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => Navigator.of(context).pop(),
+    final appBar = AppBar(
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back_rounded),
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      title: Text(l10n.mcpSettingsTitle),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.storefront_rounded),
+          tooltip: l10n.marketplaceBrowseMarket,
+          onPressed: () =>
+              context.push(AppConstants.marketplacePath, extra: 'MCP'),
         ),
-        title: Text(l10n.mcpSettingsTitle),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.storefront_rounded),
-            tooltip: l10n.marketplaceBrowseMarket,
-            onPressed: () =>
-                context.push(AppConstants.marketplacePath, extra: 'MCP'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.upload_file_rounded),
-            tooltip: l10n.mcpImportJson,
-            onPressed: () => _showImportDialog(context),
-          ),
+        IconButton(
+          icon: const Icon(Icons.upload_file_rounded),
+          tooltip: l10n.mcpImportJson,
+          onPressed: () => _showImportDialog(context),
+        ),
+        // Show "Add" only for the remote tab (index 0) or mobile.
+        if (!_isDesktop || (_tabController?.index ?? 0) == 0)
           IconButton(
             icon: const Icon(Icons.add_rounded),
             tooltip: l10n.mcpAddServer,
             onPressed: () => _showAddDialog(context),
           ),
+        if (_isDesktop && (_tabController?.index ?? 0) == 1)
+          IconButton(
+            icon: const Icon(Icons.add_rounded),
+            tooltip: l10n.mcpLocalAddServer,
+            onPressed: () => _showAddLocalDialog(context),
+          ),
+      ],
+      bottom: _isDesktop
+          ? TabBar(
+              controller: _tabController,
+              tabs: [
+                Tab(text: l10n.mcpRemoteServersTab),
+                Tab(text: l10n.mcpLocalServersTab),
+              ],
+            )
+          : null,
+    );
+
+    if (!_isDesktop) {
+      return Scaffold(
+        appBar: appBar,
+        body: ResponsiveCenter(
+          child: _buildRemoteContent(context, state),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: appBar,
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          ResponsiveCenter(child: _buildRemoteContent(context, state)),
+          const ResponsiveCenter(child: _LocalServerList()),
         ],
       ),
-      body: ResponsiveCenter(
-        child: switch (state) {
-        McpLoading() => const Center(child: CircularProgressIndicator()),
-        McpError(:final message) => _ErrorView(
-          message: message,
-          onRetry: () => ref.read(mcpNotifierProvider.notifier).load(),
-        ),
-        McpLoaded(:final servers) =>
-          servers.isEmpty
-              ? _EmptyView(onAdd: () => _showAddDialog(context))
-              : _ServerList(servers: servers),
-      },
-      ),
     );
+  }
+
+  Widget _buildRemoteContent(BuildContext context, McpState state) {
+    return switch (state) {
+      McpLoading() => const Center(child: CircularProgressIndicator()),
+      McpError(:final message) => _ErrorView(
+        message: message,
+        onRetry: () => ref.read(mcpNotifierProvider.notifier).load(),
+      ),
+      McpLoaded(:final servers) =>
+        servers.isEmpty
+            ? _EmptyView(onAdd: () => _showAddDialog(context))
+            : _ServerList(servers: servers),
+    };
   }
 
   Future<void> _showAddDialog(BuildContext context) async {
@@ -203,17 +267,81 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
           skippedNames: result.result.skippedNames,
         );
 
+        // On desktop: import stdio entries to local MCP storage.
+        int stdioImported = 0;
+        if (_isDesktop && result.stdioEntries.isNotEmpty) {
+          for (final entry in result.stdioEntries) {
+            final config = LocalMcpServerConfig(
+              id: const Uuid().v4(),
+              name: entry.name,
+              command: entry.command,
+              args: entry.args,
+              createdAt: DateTime.now(),
+            );
+            await ref.read(localMcpNotifierProvider.notifier).add(config);
+            stdioImported++;
+          }
+        }
+
         final commandNote = result.commandSkipped > 0
             ? ' (${l10n.mcpImportCommandSkipped(result.commandSkipped)})'
+            : '';
+        final stdioNote = stdioImported > 0
+            ? ' + $stdioImported ${l10n.mcpLocalServersTab}'
             : '';
 
         _showSnackBar(
           context,
-          l10n.mcpImportSuccess(imported, skipped) + commandNote,
+          l10n.mcpImportSuccess(imported, skipped) + commandNote + stdioNote,
         );
       }
     } finally {
       textCtrl.dispose();
+    }
+  }
+
+  Future<void> _showAddLocalDialog(BuildContext context) async {
+    final l10n = AppLocalizations.of(context)!;
+    final nameCtrl = TextEditingController();
+    final commandCtrl = TextEditingController();
+    final argsCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    try {
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (ctx) => _LocalServerFormPage(
+            title: l10n.mcpLocalAddServer,
+            confirmLabel: l10n.commonConfirm,
+            nameCtrl: nameCtrl,
+            commandCtrl: commandCtrl,
+            argsCtrl: argsCtrl,
+            formKey: formKey,
+          ),
+        ),
+      );
+
+      if (confirmed == true && context.mounted) {
+        final config = LocalMcpServerConfig(
+          id: const Uuid().v4(),
+          name: nameCtrl.text.trim(),
+          command: commandCtrl.text.trim(),
+          args: argsCtrl.text
+              .trim()
+              .split(RegExp(r'\s+'))
+              .where((s) => s.isNotEmpty)
+              .toList(),
+          createdAt: DateTime.now(),
+        );
+        await ref
+            .read(localMcpNotifierProvider.notifier)
+            .add(config);
+      }
+    } finally {
+      nameCtrl.dispose();
+      commandCtrl.dispose();
+      argsCtrl.dispose();
     }
   }
 
@@ -942,6 +1070,370 @@ class _ErrorView extends StatelessWidget {
           const SizedBox(height: 16),
           OutlinedButton(onPressed: onRetry, child: Text(l10n.commonRetry)),
         ],
+      ),
+    );
+  }
+}
+
+// =============================================================================
+// Local MCP Servers tab (desktop-only)
+// =============================================================================
+
+class _LocalServerList extends ConsumerWidget {
+  const _LocalServerList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(localMcpNotifierProvider);
+
+    if (state.servers.isEmpty) {
+      return _LocalEmptyView(
+        onAdd: () => _showAddDialog(context, ref),
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: state.servers.length,
+      itemBuilder: (context, i) {
+        final cfg = state.servers[i];
+        final status = state.statuses[cfg.id] ?? LocalMcpServerStatus.stopped;
+        return _LocalServerCard(config: cfg, status: status);
+      },
+    );
+  }
+
+  Future<void> _showAddDialog(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context)!;
+    final nameCtrl = TextEditingController();
+    final commandCtrl = TextEditingController();
+    final argsCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    try {
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => _LocalServerFormPage(
+            title: l10n.mcpLocalAddServer,
+            confirmLabel: l10n.commonConfirm,
+            nameCtrl: nameCtrl,
+            commandCtrl: commandCtrl,
+            argsCtrl: argsCtrl,
+            formKey: formKey,
+          ),
+        ),
+      );
+      if (confirmed == true && context.mounted) {
+        final config = LocalMcpServerConfig(
+          id: const Uuid().v4(),
+          name: nameCtrl.text.trim(),
+          command: commandCtrl.text.trim(),
+          args: argsCtrl.text
+              .trim()
+              .split(RegExp(r'\s+'))
+              .where((s) => s.isNotEmpty)
+              .toList(),
+          createdAt: DateTime.now(),
+        );
+        await ref.read(localMcpNotifierProvider.notifier).add(config);
+      }
+    } finally {
+      nameCtrl.dispose();
+      commandCtrl.dispose();
+      argsCtrl.dispose();
+    }
+  }
+}
+
+class _LocalEmptyView extends StatelessWidget {
+  const _LocalEmptyView({required this.onAdd});
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.terminal_rounded,
+              size: 64,
+              color: colorScheme.outlineVariant,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              l10n.mcpLocalEmptyTitle,
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.mcpLocalEmptySubtitle,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.add_rounded),
+              label: Text(l10n.mcpLocalAddServer),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LocalServerCard extends ConsumerWidget {
+  const _LocalServerCard({required this.config, required this.status});
+  final LocalMcpServerConfig config;
+  final LocalMcpServerStatus status;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+
+    final (statusLabel, statusColor) = switch (status) {
+      LocalMcpServerStatus.running => (l10n.mcpLocalServerRunning, Colors.green),
+      LocalMcpServerStatus.starting => (l10n.mcpLocalServerStarting, colorScheme.primary),
+      LocalMcpServerStatus.error => (l10n.mcpLocalServerError, colorScheme.error),
+      LocalMcpServerStatus.stopped => (l10n.mcpLocalServerStopped, colorScheme.onSurfaceVariant),
+    };
+
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: status == LocalMcpServerStatus.running
+                    ? colorScheme.primaryContainer
+                    : colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                Icons.terminal_rounded,
+                color: status == LocalMcpServerStatus.running
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    config.name,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${config.command} ${config.args.join(' ')}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontFamily: 'monospace',
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        statusLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: statusColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            // Start / Stop button
+            if (status == LocalMcpServerStatus.stopped || status == LocalMcpServerStatus.error)
+              IconButton(
+                icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                tooltip: l10n.mcpLocalServerStart,
+                onPressed: () => ref.read(localMcpNotifierProvider.notifier).start(config.id),
+              ),
+            if (status == LocalMcpServerStatus.running)
+              IconButton(
+                icon: const Icon(Icons.stop_rounded, size: 20),
+                tooltip: l10n.mcpLocalServerStop,
+                onPressed: () => ref.read(localMcpNotifierProvider.notifier).stop(config.id),
+              ),
+            Switch(
+              value: config.enabled,
+              onChanged: (v) => ref
+                  .read(localMcpNotifierProvider.notifier)
+                  .setEnabled(config.id, enabled: v),
+            ),
+            IconButton(
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                color: colorScheme.error,
+              ),
+              tooltip: l10n.mcpLocalDeleteServer,
+              onPressed: () => _confirmDelete(context, ref, l10n),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.mcpLocalDeleteConfirm),
+        content: Text(l10n.mcpLocalDeleteConfirmBody(config.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.commonCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              l10n.mcpLocalDeleteConfirmYes,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      await ref.read(localMcpNotifierProvider.notifier).delete(config.id);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Local server form page (add/edit)
+// ---------------------------------------------------------------------------
+
+class _LocalServerFormPage extends StatefulWidget {
+  const _LocalServerFormPage({
+    required this.title,
+    required this.confirmLabel,
+    required this.nameCtrl,
+    required this.commandCtrl,
+    required this.argsCtrl,
+    required this.formKey,
+  });
+
+  final String title;
+  final String confirmLabel;
+  final TextEditingController nameCtrl;
+  final TextEditingController commandCtrl;
+  final TextEditingController argsCtrl;
+  final GlobalKey<FormState> formKey;
+
+  @override
+  State<_LocalServerFormPage> createState() => _LocalServerFormPageState();
+}
+
+class _LocalServerFormPageState extends State<_LocalServerFormPage> {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title),
+        leading: IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.pop(context, false),
+        ),
+      ),
+      body: Form(
+        key: widget.formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(24.0),
+          children: [
+            TextFormField(
+              controller: widget.nameCtrl,
+              decoration: InputDecoration(
+                labelText: l10n.mcpServerName,
+                hintText: l10n.mcpServerNameHint,
+                border: const OutlineInputBorder(),
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? l10n.mcpServerNameRequired
+                  : null,
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: widget.commandCtrl,
+              decoration: InputDecoration(
+                labelText: l10n.mcpLocalServerCommand,
+                hintText: l10n.mcpLocalServerCommandHint,
+                border: const OutlineInputBorder(),
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? l10n.mcpLocalServerCommandRequired
+                  : null,
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: widget.argsCtrl,
+              decoration: InputDecoration(
+                labelText: l10n.mcpLocalServerArgs,
+                hintText: l10n.mcpLocalServerArgsHint,
+                border: const OutlineInputBorder(),
+              ),
+              maxLines: 2,
+            ),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: SafeArea(
+                child: FilledButton(
+                  onPressed: () {
+                    if (widget.formKey.currentState!.validate()) {
+                      Navigator.pop(context, true);
+                    }
+                  },
+                  child: Text(widget.confirmLabel),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

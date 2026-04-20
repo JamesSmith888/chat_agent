@@ -294,7 +294,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpImportJsonHint =>
-      'Paste standard mcpServers JSON. Only remote HTTP servers (url field) are supported.';
+      'Paste standard mcpServers JSON. Remote servers (url field) are imported here. On desktop, local stdio servers (command field) are imported to the Local tab.';
 
   @override
   String get mcpImportPaste => 'Paste from clipboard';
@@ -624,6 +624,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apiconfigSave => 'Save';
 
   @override
+  String get apiconfigAdvancedOptions => 'Advanced options';
+
+  @override
   String get apiconfigLabel => 'Label (optional)';
 
   @override
@@ -636,7 +639,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apiconfigActive => 'Active';
 
   @override
-  String get apiconfigActivate => 'Set active';
+  String get apiconfigActivate => 'Use this config';
 
   @override
   String get apiconfigNeedsUpdate =>
@@ -657,14 +660,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apiconfigDeleteConfirmYes => 'Delete';
 
   @override
-  String get apiconfigDeactivate => 'Use default';
+  String get apiconfigDeactivate => 'Disable';
 
   @override
-  String get apiconfigDeactivateConfirm => 'Switch to platform default';
+  String get apiconfigDeactivateConfirm => 'Disable this config';
 
   @override
   String get apiconfigDeactivateConfirmBody =>
-      'Your API key will be deactivated. Future chats will use the platform default model. The config is kept and can be re-activated anytime.';
+      'Your API key will be deactivated. Future chats will use the platform default model. The config is kept and can be re-enabled anytime.';
+
+  @override
+  String get apiconfigSavedAndActivated => 'Config saved and activated';
+
+  @override
+  String get apiconfigSavedOfferUse => 'Config saved.';
+
+  @override
+  String get apiconfigUseNow => 'Use now';
 
   @override
   String get apiconfigEdit => 'Edit config';
@@ -975,6 +987,80 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpCommonHeaderApiKey => 'X-API-Key';
+
+  @override
+  String get mcpRemoteServersTab => 'Remote';
+
+  @override
+  String get mcpLocalServersTab => 'Local';
+
+  @override
+  String get mcpLocalAddServer => 'Add local server';
+
+  @override
+  String get mcpLocalEmptyTitle => 'No local MCP servers';
+
+  @override
+  String get mcpLocalEmptySubtitle =>
+      'Add a local stdio MCP server (e.g. npx @modelcontextprotocol/server-filesystem) to let the AI use tools on your PC';
+
+  @override
+  String get mcpLocalServerCommand => 'Command';
+
+  @override
+  String get mcpLocalServerCommandHint =>
+      'e.g. npx, uvx, python, /usr/local/bin/my-server';
+
+  @override
+  String get mcpLocalServerCommandRequired => 'Please enter a command';
+
+  @override
+  String get mcpLocalServerArgs => 'Arguments';
+
+  @override
+  String get mcpLocalServerArgsHint =>
+      'e.g. -y @modelcontextprotocol/server-filesystem ~/Desktop';
+
+  @override
+  String get mcpLocalServerRunning => 'Running';
+
+  @override
+  String get mcpLocalServerStopped => 'Stopped';
+
+  @override
+  String get mcpLocalServerStarting => 'Starting';
+
+  @override
+  String get mcpLocalServerError => 'Error';
+
+  @override
+  String get mcpLocalServerStart => 'Start';
+
+  @override
+  String get mcpLocalServerStop => 'Stop';
+
+  @override
+  String get mcpLocalDeleteServer => 'Delete';
+
+  @override
+  String get mcpLocalDeleteConfirm => 'Delete server';
+
+  @override
+  String mcpLocalDeleteConfirmBody(String name) {
+    return 'Delete \"$name\"?';
+  }
+
+  @override
+  String get mcpLocalDeleteConfirmYes => 'Delete';
+
+  @override
+  String mcpLocalToolsCount(int count) {
+    return '$count tool(s) available';
+  }
+
+  @override
+  String get mcpImportJsonHintWithLocal =>
+      'Paste standard mcpServers JSON. Remote servers (url field) and local stdio servers (command field) are supported.';
 
   @override
   String get memoryTitle => 'Memory Management';
@@ -1492,4 +1578,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get imageLocalFile => 'Local file';
+
+  @override
+  String get capabilityVision => 'Vision';
+
+  @override
+  String get capabilityAudio => 'Audio';
+
+  @override
+  String get capabilityVideo => 'Video';
+
+  @override
+  String get capabilityImageGen => 'Image Gen';
+
+  @override
+  String get capabilityReasoning => 'Reasoning';
+
+  @override
+  String get capabilityTools => 'Tools';
+
+  @override
+  String get relatedImagesTitle => 'Related Images';
+
+  @override
+  String get relatedVideosTitle => 'Recommended Videos';
+
+  @override
+  String get tapToView => 'Tap to view';
 }

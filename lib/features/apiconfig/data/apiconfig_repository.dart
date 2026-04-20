@@ -45,6 +45,7 @@ class ApiConfigRepository {
     bool supportsVision = true,
     bool enableThinking = false,
     String? visionModel,
+    int? contextWindow,
   }) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/apiconfig/create',
@@ -58,6 +59,7 @@ class ApiConfigRepository {
         'enableThinking': enableThinking,
         if (visionModel != null && visionModel.isNotEmpty)
           'visionModel': visionModel,
+        if (contextWindow != null) 'contextWindow': contextWindow,
       },
     );
     final data =
@@ -77,6 +79,7 @@ class ApiConfigRepository {
     bool? supportsVision,
     bool? enableThinking,
     String? visionModel,
+    int? contextWindow,
   }) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/apiconfig/update',
@@ -89,6 +92,7 @@ class ApiConfigRepository {
         if (supportsVision != null) 'supportsVision': supportsVision,
         if (enableThinking != null) 'enableThinking': enableThinking,
         if (visionModel != null) 'visionModel': visionModel,
+        if (contextWindow != null) 'contextWindow': contextWindow,
       },
     );
     final data =

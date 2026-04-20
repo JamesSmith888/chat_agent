@@ -127,9 +127,12 @@ class McpNotifier extends StateNotifier<McpState> {
     }
   }
 
-  /// Parse standard mcpServers JSON and import only HTTP entries.
-  /// Returns (importResult, skippedCommandCount) or an error string.
-  Future<({McpServerImportResult result, int commandSkipped})?>
+  /// Parse standard mcpServers JSON and import HTTP entries.
+  /// On desktop, also returns stdio (command-based) entries for the caller to
+  /// add to [LocalMcpNotifier].
+  ///
+  /// Returns null on JSON parse failure.
+  Future<({McpServerImportResult result, int commandSkipped, List<({String name, String command, List<String> args})> stdioEntries})?>
   importFromJsonString(String jsonString) async {
     Map<String, dynamic> parsed;
     try {
@@ -143,31 +146,39 @@ class McpNotifier extends StateNotifier<McpState> {
 
     final httpEntries = <McpServerImportEntry>[];
     int commandSkipped = 0;
+    final stdioEntries = <({String name, String command, List<String> args})>[];
 
     for (final entry in mcpServers.entries) {
       final cfg = entry.value as Map<String, dynamic>;
       final url = cfg['url'] as String?;
+      final command = cfg['command'] as String?;
       if (url != null && url.isNotEmpty) {
         httpEntries.add(McpServerImportEntry(name: entry.key, url: url));
+      } else if (command != null && command.isNotEmpty) {
+        // Stdio entry — collect for desktop import, count as skipped on mobile.
+        final rawArgs = cfg['args'];
+        final args = rawArgs is List
+            ? rawArgs.whereType<String>().toList()
+            : <String>[];
+        stdioEntries.add((name: entry.key, command: command, args: args));
       } else {
         commandSkipped++;
       }
     }
 
-    if (httpEntries.isEmpty) {
-      return (
-        result: McpServerImportResult(
-          imported: 0,
-          skipped: 0,
-          skippedNames: [],
-        ),
-        commandSkipped: commandSkipped,
-      );
+    final McpServerImportResult result;
+    if (httpEntries.isNotEmpty) {
+      result = await _repo.importFromJson(httpEntries);
+      await load();
+    } else {
+      result = McpServerImportResult(imported: 0, skipped: 0, skippedNames: []);
     }
 
-    final result = await _repo.importFromJson(httpEntries);
-    await load();
-    return (result: result, commandSkipped: commandSkipped);
+    return (
+      result: result,
+      commandSkipped: commandSkipped,
+      stdioEntries: stdioEntries,
+    );
   }
 }
 

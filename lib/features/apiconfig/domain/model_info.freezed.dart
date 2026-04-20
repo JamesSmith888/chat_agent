@@ -21,12 +21,21 @@ ModelInfo _$ModelInfoFromJson(Map<String, dynamic> json) {
 
 /// @nodoc
 mixin _$ModelInfo {
-  String get id =>
-      throw _privateConstructorUsedError; // ignore: invalid_annotation_target
+  String get id => throw _privateConstructorUsedError;
   @JsonKey(name: 'name')
   String get displayName => throw _privateConstructorUsedError;
+  @JsonKey(name: 'supports_vision')
   bool get supportsVision => throw _privateConstructorUsedError;
+  @JsonKey(name: 'context_window')
   int? get contextWindow => throw _privateConstructorUsedError;
+  @JsonKey(name: 'input_modalities')
+  List<String> get inputModalities => throw _privateConstructorUsedError;
+  @JsonKey(name: 'output_modalities')
+  List<String> get outputModalities => throw _privateConstructorUsedError;
+  @JsonKey(name: 'supports_tool_use')
+  bool get supportsToolUse => throw _privateConstructorUsedError;
+  @JsonKey(name: 'supports_reasoning')
+  bool get supportsReasoning => throw _privateConstructorUsedError;
 
   /// Serializes this ModelInfo to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -46,8 +55,12 @@ abstract class $ModelInfoCopyWith<$Res> {
   $Res call({
     String id,
     @JsonKey(name: 'name') String displayName,
-    bool supportsVision,
-    int? contextWindow,
+    @JsonKey(name: 'supports_vision') bool supportsVision,
+    @JsonKey(name: 'context_window') int? contextWindow,
+    @JsonKey(name: 'input_modalities') List<String> inputModalities,
+    @JsonKey(name: 'output_modalities') List<String> outputModalities,
+    @JsonKey(name: 'supports_tool_use') bool supportsToolUse,
+    @JsonKey(name: 'supports_reasoning') bool supportsReasoning,
   });
 }
 
@@ -70,6 +83,10 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
     Object? displayName = null,
     Object? supportsVision = null,
     Object? contextWindow = freezed,
+    Object? inputModalities = null,
+    Object? outputModalities = null,
+    Object? supportsToolUse = null,
+    Object? supportsReasoning = null,
   }) {
     return _then(
       _value.copyWith(
@@ -89,6 +106,22 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
                 ? _value.contextWindow
                 : contextWindow // ignore: cast_nullable_to_non_nullable
                       as int?,
+            inputModalities: null == inputModalities
+                ? _value.inputModalities
+                : inputModalities // ignore: cast_nullable_to_non_nullable
+                      as List<String>,
+            outputModalities: null == outputModalities
+                ? _value.outputModalities
+                : outputModalities // ignore: cast_nullable_to_non_nullable
+                      as List<String>,
+            supportsToolUse: null == supportsToolUse
+                ? _value.supportsToolUse
+                : supportsToolUse // ignore: cast_nullable_to_non_nullable
+                      as bool,
+            supportsReasoning: null == supportsReasoning
+                ? _value.supportsReasoning
+                : supportsReasoning // ignore: cast_nullable_to_non_nullable
+                      as bool,
           )
           as $Val,
     );
@@ -107,8 +140,12 @@ abstract class _$$ModelInfoImplCopyWith<$Res>
   $Res call({
     String id,
     @JsonKey(name: 'name') String displayName,
-    bool supportsVision,
-    int? contextWindow,
+    @JsonKey(name: 'supports_vision') bool supportsVision,
+    @JsonKey(name: 'context_window') int? contextWindow,
+    @JsonKey(name: 'input_modalities') List<String> inputModalities,
+    @JsonKey(name: 'output_modalities') List<String> outputModalities,
+    @JsonKey(name: 'supports_tool_use') bool supportsToolUse,
+    @JsonKey(name: 'supports_reasoning') bool supportsReasoning,
   });
 }
 
@@ -130,6 +167,10 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
     Object? displayName = null,
     Object? supportsVision = null,
     Object? contextWindow = freezed,
+    Object? inputModalities = null,
+    Object? outputModalities = null,
+    Object? supportsToolUse = null,
+    Object? supportsReasoning = null,
   }) {
     return _then(
       _$ModelInfoImpl(
@@ -149,6 +190,22 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
             ? _value.contextWindow
             : contextWindow // ignore: cast_nullable_to_non_nullable
                   as int?,
+        inputModalities: null == inputModalities
+            ? _value._inputModalities
+            : inputModalities // ignore: cast_nullable_to_non_nullable
+                  as List<String>,
+        outputModalities: null == outputModalities
+            ? _value._outputModalities
+            : outputModalities // ignore: cast_nullable_to_non_nullable
+                  as List<String>,
+        supportsToolUse: null == supportsToolUse
+            ? _value.supportsToolUse
+            : supportsToolUse // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        supportsReasoning: null == supportsReasoning
+            ? _value.supportsReasoning
+            : supportsReasoning // ignore: cast_nullable_to_non_nullable
+                  as bool,
       ),
     );
   }
@@ -156,32 +213,65 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
 
 /// @nodoc
 @JsonSerializable()
-class _$ModelInfoImpl implements _ModelInfo {
+class _$ModelInfoImpl extends _ModelInfo {
   const _$ModelInfoImpl({
     required this.id,
     @JsonKey(name: 'name') required this.displayName,
-    this.supportsVision = true,
-    this.contextWindow,
-  });
+    @JsonKey(name: 'supports_vision') this.supportsVision = true,
+    @JsonKey(name: 'context_window') this.contextWindow,
+    @JsonKey(name: 'input_modalities')
+    final List<String> inputModalities = const ['text'],
+    @JsonKey(name: 'output_modalities')
+    final List<String> outputModalities = const ['text'],
+    @JsonKey(name: 'supports_tool_use') this.supportsToolUse = true,
+    @JsonKey(name: 'supports_reasoning') this.supportsReasoning = false,
+  }) : _inputModalities = inputModalities,
+       _outputModalities = outputModalities,
+       super._();
 
   factory _$ModelInfoImpl.fromJson(Map<String, dynamic> json) =>
       _$$ModelInfoImplFromJson(json);
 
   @override
   final String id;
-  // ignore: invalid_annotation_target
   @override
   @JsonKey(name: 'name')
   final String displayName;
   @override
-  @JsonKey()
+  @JsonKey(name: 'supports_vision')
   final bool supportsVision;
   @override
+  @JsonKey(name: 'context_window')
   final int? contextWindow;
+  final List<String> _inputModalities;
+  @override
+  @JsonKey(name: 'input_modalities')
+  List<String> get inputModalities {
+    if (_inputModalities is EqualUnmodifiableListView) return _inputModalities;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_inputModalities);
+  }
+
+  final List<String> _outputModalities;
+  @override
+  @JsonKey(name: 'output_modalities')
+  List<String> get outputModalities {
+    if (_outputModalities is EqualUnmodifiableListView)
+      return _outputModalities;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_outputModalities);
+  }
+
+  @override
+  @JsonKey(name: 'supports_tool_use')
+  final bool supportsToolUse;
+  @override
+  @JsonKey(name: 'supports_reasoning')
+  final bool supportsReasoning;
 
   @override
   String toString() {
-    return 'ModelInfo(id: $id, displayName: $displayName, supportsVision: $supportsVision, contextWindow: $contextWindow)';
+    return 'ModelInfo(id: $id, displayName: $displayName, supportsVision: $supportsVision, contextWindow: $contextWindow, inputModalities: $inputModalities, outputModalities: $outputModalities, supportsToolUse: $supportsToolUse, supportsReasoning: $supportsReasoning)';
   }
 
   @override
@@ -195,13 +285,34 @@ class _$ModelInfoImpl implements _ModelInfo {
             (identical(other.supportsVision, supportsVision) ||
                 other.supportsVision == supportsVision) &&
             (identical(other.contextWindow, contextWindow) ||
-                other.contextWindow == contextWindow));
+                other.contextWindow == contextWindow) &&
+            const DeepCollectionEquality().equals(
+              other._inputModalities,
+              _inputModalities,
+            ) &&
+            const DeepCollectionEquality().equals(
+              other._outputModalities,
+              _outputModalities,
+            ) &&
+            (identical(other.supportsToolUse, supportsToolUse) ||
+                other.supportsToolUse == supportsToolUse) &&
+            (identical(other.supportsReasoning, supportsReasoning) ||
+                other.supportsReasoning == supportsReasoning));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
-  int get hashCode =>
-      Object.hash(runtimeType, id, displayName, supportsVision, contextWindow);
+  int get hashCode => Object.hash(
+    runtimeType,
+    id,
+    displayName,
+    supportsVision,
+    contextWindow,
+    const DeepCollectionEquality().hash(_inputModalities),
+    const DeepCollectionEquality().hash(_outputModalities),
+    supportsToolUse,
+    supportsReasoning,
+  );
 
   /// Create a copy of ModelInfo
   /// with the given fields replaced by the non-null parameter values.
@@ -217,26 +328,45 @@ class _$ModelInfoImpl implements _ModelInfo {
   }
 }
 
-abstract class _ModelInfo implements ModelInfo {
+abstract class _ModelInfo extends ModelInfo {
   const factory _ModelInfo({
     required final String id,
     @JsonKey(name: 'name') required final String displayName,
-    final bool supportsVision,
-    final int? contextWindow,
+    @JsonKey(name: 'supports_vision') final bool supportsVision,
+    @JsonKey(name: 'context_window') final int? contextWindow,
+    @JsonKey(name: 'input_modalities') final List<String> inputModalities,
+    @JsonKey(name: 'output_modalities') final List<String> outputModalities,
+    @JsonKey(name: 'supports_tool_use') final bool supportsToolUse,
+    @JsonKey(name: 'supports_reasoning') final bool supportsReasoning,
   }) = _$ModelInfoImpl;
+  const _ModelInfo._() : super._();
 
   factory _ModelInfo.fromJson(Map<String, dynamic> json) =
       _$ModelInfoImpl.fromJson;
 
   @override
-  String get id; // ignore: invalid_annotation_target
+  String get id;
   @override
   @JsonKey(name: 'name')
   String get displayName;
   @override
+  @JsonKey(name: 'supports_vision')
   bool get supportsVision;
   @override
+  @JsonKey(name: 'context_window')
   int? get contextWindow;
+  @override
+  @JsonKey(name: 'input_modalities')
+  List<String> get inputModalities;
+  @override
+  @JsonKey(name: 'output_modalities')
+  List<String> get outputModalities;
+  @override
+  @JsonKey(name: 'supports_tool_use')
+  bool get supportsToolUse;
+  @override
+  @JsonKey(name: 'supports_reasoning')
+  bool get supportsReasoning;
 
   /// Create a copy of ModelInfo
   /// with the given fields replaced by the non-null parameter values.

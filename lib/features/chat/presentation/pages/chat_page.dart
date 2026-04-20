@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' show min;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -26,6 +27,7 @@ import '../../../apiconfig/domain/model_info.dart';
 import '../../../apiconfig/domain/user_api_config.dart';
 import '../widgets/markdown_image.dart';
 import '../../../apiconfig/presentation/apiconfig_notifier.dart';
+import '../../../apiconfig/presentation/widgets/capability_badges.dart';
 import '../../data/conversation_repository.dart';
 import '../../domain/chat_message.dart';
 import '../chat_notifier.dart';
@@ -1126,7 +1128,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     }
   }
 
-  Future<void> _changeModel(String modelId, {bool? supportsVision}) async {
+  Future<void> _changeModel(String modelId, {bool? supportsVision, int? contextWindow}) async {
     if (_isSaving) return;
     final currentModel =
         _localModel ??
@@ -1168,6 +1170,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
               id: config.id,
               model: modelId,
               supportsVision: selectedInfo.supportsVision,
+              contextWindow: selectedInfo.contextWindow,
             );
         if (error != null && mounted) {
           setState(() => _localModel = null);
@@ -1300,7 +1303,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
 
     final result =
         await showModalBottomSheet<
-          ({String? configId, String? modelId, bool? supportsVision})
+          ({String? configId, String? modelId, bool? supportsVision, int? contextWindow})
         >(
           context: context,
           isScrollControlled: true,
@@ -1360,6 +1363,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
             id: targetId,
             model: newModelId,
             supportsVision: result.supportsVision,
+            contextWindow: result.contextWindow,
           );
       if (error != null && mounted) {
         setState(() => _localModel = null);
@@ -1528,10 +1532,11 @@ class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
   void _onModelTap(ModelInfo m) {
     Navigator.of(
       context,
-    ).pop<({String? configId, String? modelId, bool? supportsVision})>((
+    ).pop<({String? configId, String? modelId, bool? supportsVision, int? contextWindow})>((
       configId: _configId,
       modelId: m.id,
       supportsVision: m.supportsVision,
+      contextWindow: m.contextWindow,
     ));
   }
 
@@ -1728,6 +1733,7 @@ class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
                                 : FontWeight.w400,
                           ),
                         ),
+                        subtitle: CapabilityBadges(model: m, iconSize: 12),
                         onTap: () => _onModelTap(m),
                       );
                     },
@@ -2265,6 +2271,14 @@ class _MessageBubbleState extends State<_MessageBubble>
                     conversationUsages: widget.conversationUsages,
                     citations: widget.message.citations,
                   ),
+                  if (widget.message.relatedImages.isNotEmpty)
+                    _RelatedImagesGallery(
+                      images: widget.message.relatedImages,
+                    ),
+                  if (widget.message.relatedVideos.isNotEmpty)
+                    _VideoRecommendationsRow(
+                      videos: widget.message.relatedVideos,
+                    ),
                 ],
               ),
       ),
@@ -3627,11 +3641,13 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        '参考来源 (${widget.citations.length})',
+                        AppLocalizations.of(context)!.chatCitationsTitle(
+                          widget.citations.length,
+                        ),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colorScheme.primary,
                           fontWeight: FontWeight.w600,
-                        ), // Removed underline
+                        ),
                       ),
                       const SizedBox(width: 2),
                       Icon(
@@ -3755,9 +3771,44 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
                                                     ),
                                               ),
                                             ],
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              Uri.tryParse(src.url)?.host ?? '',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        colorScheme.outline,
+                                                  ),
+                                            ),
                                           ],
                                         ),
                                       ),
+                                      // Thumbnail — shown when Brave / Serper
+                                      // provides one for the citation.
+                                      if (src.thumbnailUrl != null &&
+                                          src.thumbnailUrl!.isNotEmpty) ...[
+                                        const SizedBox(width: 8),
+                                        ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          child: CachedNetworkImage(
+                                            imageUrl: src.thumbnailUrl!,
+                                            width: 48,
+                                            height: 48,
+                                            fit: BoxFit.cover,
+                                            placeholder: (_, __) => Container(
+                                              width: 48,
+                                              height: 48,
+                                              color: colorScheme
+                                                  .surfaceContainerHighest,
+                                            ),
+                                            errorWidget: (_, __, ___) =>
+                                                const SizedBox.shrink(),
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -3769,6 +3820,306 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
                     ),
                   ),
           ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Related Images Gallery
+// ---------------------------------------------------------------------------
+
+/// A horizontally scrollable gallery of related images surfaced by the
+/// supplementary DuckDuckGo image search.  Displayed below the action bar
+/// for assistant messages that triggered a web search.
+class _RelatedImagesGallery extends StatelessWidget {
+  const _RelatedImagesGallery({required this.images});
+
+  final List<RelatedImageItem> images;
+
+  static const double _cardHeight = 130.0;
+  static const double _cardWidth = 155.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 6),
+          child: Text(
+            l10n.relatedImagesTitle,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        SizedBox(
+          height: _cardHeight,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.zero,
+            itemCount: images.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final img = images[i];
+              final thumbUrl =
+                  img.thumbnailUrl.isNotEmpty ? img.thumbnailUrl : img.imageUrl;
+              return GestureDetector(
+                onTap: () {
+                  // Open the full-resolution image fullscreen.
+                  openMarkdownImageFullscreen(
+                    context,
+                    CachedNetworkImageProvider(img.imageUrl),
+                  );
+                },
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: _cardWidth,
+                    height: _cardHeight,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // Thumbnail background.
+                        CachedNetworkImage(
+                          imageUrl: thumbUrl,
+                          fit: BoxFit.cover,
+                          placeholder: (_, __) => Container(
+                            color: colorScheme.surfaceContainerHighest,
+                            child: Center(
+                              child: Icon(
+                                Icons.image_outlined,
+                                color: colorScheme.outline,
+                                size: 32,
+                              ),
+                            ),
+                          ),
+                          errorWidget: (_, __, ___) => Container(
+                            color: colorScheme.surfaceContainerHighest,
+                            child: Center(
+                              child: Icon(
+                                Icons.broken_image_outlined,
+                                color: colorScheme.outline,
+                                size: 32,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Gradient overlay + title at bottom.
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.topCenter,
+                                colors: [
+                                  Color(0xCC000000),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                            padding: const EdgeInsets.fromLTRB(6, 16, 6, 5),
+                            child: Text(
+                              img.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                height: 1.2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Video Recommendations Row
+// ---------------------------------------------------------------------------
+
+/// A horizontally scrollable row of video recommendations surfaced by the
+/// supplementary DuckDuckGo video search.
+class _VideoRecommendationsRow extends StatelessWidget {
+  const _VideoRecommendationsRow({required this.videos});
+
+  final List<RelatedVideoItem> videos;
+
+  static const double _cardWidth = 200.0;
+  static const double _thumbHeight = 112.0; // 16:9 for 200px wide
+  static const double _cardHeight = 170.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 6),
+          child: Text(
+            l10n.relatedVideosTitle,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        SizedBox(
+          height: _cardHeight,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.zero,
+            itemCount: videos.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final vid = videos[i];
+              return GestureDetector(
+                onTap: () async {
+                  final uri = Uri.tryParse(vid.url);
+                  if (uri != null) {
+                    await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+                  }
+                },
+                child: SizedBox(
+                  width: _cardWidth,
+                  height: _cardHeight,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Thumbnail section
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: _cardWidth,
+                          height: _thumbHeight,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              // Thumbnail image.
+                              if (vid.thumbnailUrl.isNotEmpty)
+                                CachedNetworkImage(
+                                  imageUrl: vid.thumbnailUrl,
+                                  fit: BoxFit.cover,
+                                  placeholder: (_, __) => Container(
+                                    color: colorScheme.surfaceContainerHighest,
+                                  ),
+                                  errorWidget: (_, __, ___) => Container(
+                                    color: colorScheme.surfaceContainerHighest,
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.videocam_outlined,
+                                        color: colorScheme.outline,
+                                        size: 32,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Container(
+                                  color: colorScheme.surfaceContainerHighest,
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.videocam_outlined,
+                                      color: colorScheme.outline,
+                                      size: 32,
+                                    ),
+                                  ),
+                                ),
+                              // Centered play button overlay.
+                              Center(
+                                child: Container(
+                                  decoration: const BoxDecoration(
+                                    color: Color(0x99000000),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  padding: const EdgeInsets.all(6),
+                                  child: const Icon(
+                                    Icons.play_arrow_rounded,
+                                    color: Colors.white,
+                                    size: 24,
+                                  ),
+                                ),
+                              ),
+                              // Duration badge — bottom right.
+                              if (vid.duration.isNotEmpty)
+                                Positioned(
+                                  right: 4,
+                                  bottom: 4,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xDD000000),
+                                      borderRadius: BorderRadius.circular(3),
+                                    ),
+                                    child: Text(
+                                      vid.duration,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      // Title
+                      Text(
+                        vid.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      // Publisher
+                      if (vid.publisher.isNotEmpty)
+                        Text(
+                          vid.publisher,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
       ],
     );
   }
