@@ -235,6 +235,10 @@ class LocalMcpManager {
     final delay = Duration(seconds: pow(2, entry.restartAttempts).toInt());
     Future.delayed(delay, () async {
       if (entry.status == LocalMcpServerStatus.running) return;
+      // Clean up dead client/transport from the crashed process before
+      // restarting — without this, _startServer reuses the stale _ServerEntry
+      // whose client and transport point to a dead process.
+      await _stopEntry(entry);
       await _startServer(entry.config);
     });
   }
@@ -258,6 +262,32 @@ class LocalMcpManager {
     return _allowedCommands.contains(command);
   }
 
+  /// Env var keys that must never be passed to child MCP processes.
+  ///
+  /// These are dangerous because they can cause arbitrary code execution
+  /// (LD_PRELOAD, DYLD_INSERT_LIBRARIES), module path hijacking
+  /// (PYTHONPATH, NODE_OPTIONS, CLASSPATH), or credential leakage.
+  static const _blockedEnvKeys = {
+    'LD_PRELOAD',
+    'LD_LIBRARY_PATH',
+    'DYLD_INSERT_LIBRARIES',
+    'DYLD_LIBRARY_PATH',
+    'DYLD_FRAMEWORK_PATH',
+    'NODE_OPTIONS',
+    'NODE_EXTRA_CA_CERTS',
+    'PYTHONPATH',
+    'PYTHONSTARTUP',
+    'CLASSPATH',
+    'JAVA_TOOL_OPTIONS',
+    '_JAVA_OPTIONS',
+    'RUBYOPT',
+    'PERL5OPT',
+    'BASH_ENV',
+    'ENV',
+    'CDPATH',
+    'PROMPT_COMMAND',
+  };
+
   static Map<String, String> _buildEnv(Map<String, String> userEnv) {
     final env = <String, String>{};
     // Inherit safe baseline keys from the parent process environment.
@@ -265,7 +295,14 @@ class LocalMcpManager {
       final val = Platform.environment[key];
       if (val != null) env[key] = val;
     }
-    env.addAll(userEnv);
+    // Merge user overrides, filtering out dangerous keys.
+    for (final entry in userEnv.entries) {
+      if (_blockedEnvKeys.contains(entry.key.toUpperCase())) {
+        debugPrint('[LocalMcpManager] Blocked dangerous env var: ${entry.key}');
+        continue;
+      }
+      env[entry.key] = entry.value;
+    }
     return env;
   }
 

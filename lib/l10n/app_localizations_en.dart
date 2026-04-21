@@ -1605,4 +1605,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tapToView => 'Tap to view';
+
+  @override
+  String get workflowStepMemoryRetrieval => 'Memory retrieval';
+
+  @override
+  String get workflowStepModelCall => 'Generating response';
+
+  @override
+  String get remoteToolExecuting => 'PC executing';
+
+  @override
+  String get remoteToolCompleted => 'PC completed';
+
+  @override
+  String get remoteToolFailed => 'PC failed';
+
+  @override
+  String remoteToolAllCompleted(int count) {
+    return 'PC completed $count operations';
+  }
+
+  @override
+  String remoteToolProgress(int completed, int total) {
+    return 'PC completed $completed/$total';
+  }
+
+  @override
+  String get workerActivityTitle => 'Remote Activity';
+
+  @override
+  String get workerActivityEmpty => 'No remote activity';
+
+  @override
+  String get clearAll => 'Clear';
 }

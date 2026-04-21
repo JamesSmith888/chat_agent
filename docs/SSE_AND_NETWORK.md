@@ -17,6 +17,7 @@
 | `error` | `{"type":"error","message":"..."}` | 服务端错误；Flutter 收到后关闭流 |
 | `skill_activated` | `{"type":"skill_activated","skill_name":"..."}` | Agent Skill Tier 2 激活通知；客户端在消息气泡底部渲染技能名 Chip 徽章 |
 | `plan_update` | `{"type":"plan_update","steps":[...]}` | 多步计划状态快照（`List<PlanStep>` 全量替换）；步骤状态可从 `running` 退回 `pending`（Python Evaluator 拒绝后自动重排队，客户端透明处理）|
+| `workflow_step` | `{"type":"workflow_step","step":"memory_retrieval"\|"model_call","status":"started"\|"completed","duration_ms":860,"cached":false}` | 服务端准备阶段进度指示；Flutter 在模型文本到达前渲染 `_WorkflowStepsIndicator` 紧凑进度行 |
 | `interrupt` | `{"type":"interrupt","interrupt_type":"tool_authorization"\|"clarification","..."}` | Agent 暂停等待用户输入；见 HITL 小节 |
 | `[DONE]` | 纯文本结束符 | 流结束 |
 

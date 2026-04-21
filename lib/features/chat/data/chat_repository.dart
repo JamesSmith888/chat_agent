@@ -175,6 +175,58 @@ class PlanUpdateEvent extends ChatStreamEvent {
   final List<PlanStep> steps;
 }
 
+/// A server-side preparation step has started or completed.
+/// Emitted from ``memory_retrieval_node`` and ``chat_node`` before the model
+/// begins generating text.  The client uses these events to render a compact
+/// workflow progress indicator during the "thinking" phase.
+class WorkflowStepEvent extends ChatStreamEvent {
+  WorkflowStepEvent({
+    required this.step,
+    required this.status,
+    this.durationMs,
+    this.cached = false,
+  });
+
+  /// Step identifier, e.g. ``memory_retrieval``, ``model_call``.
+  final String step;
+
+  /// ``started`` or ``completed``.
+  final String status;
+
+  /// Wall-clock milliseconds (only on ``completed``).
+  final int? durationMs;
+
+  /// True when the result was served from a local cache.
+  final bool cached;
+}
+
+/// A remote PC worker has started or completed executing a tool call.
+///
+/// Emitted by the Python server when a ``desktop__*`` or ``lm_*`` tool is
+/// routed to a connected PC via the desktop worker channel.  The mobile
+/// client uses these events to render compact inline progress indicators
+/// inside the chat bubble, giving the user visibility into remote execution.
+class RemoteToolStatusEvent extends ChatStreamEvent {
+  RemoteToolStatusEvent({
+    required this.toolCallId,
+    required this.toolName,
+    required this.status,
+    this.ok,
+  });
+
+  /// Correlates ``started`` and ``completed`` events for the same call.
+  final String toolCallId;
+
+  /// Full tool name, e.g. ``desktop__read_file`` or ``lm_abc123_search``.
+  final String toolName;
+
+  /// ``started`` or ``completed``.
+  final String status;
+
+  /// Whether the tool execution succeeded (only on ``completed``).
+  final bool? ok;
+}
+
 class ChatRepository {
   ChatRepository(Ref ref) : _manager = ref.read(tokenRefreshManagerProvider);
 
@@ -486,6 +538,24 @@ class ChatRepository {
                       .toList(),
                 ),
               );
+            } else if (eventType == 'workflow_step') {
+              controller.add(
+                WorkflowStepEvent(
+                  step: json['step'] as String? ?? '',
+                  status: json['status'] as String? ?? 'started',
+                  durationMs: json['duration_ms'] as int?,
+                  cached: json['cached'] as bool? ?? false,
+                ),
+              );
+            } else if (eventType == 'remote_tool_status') {
+              controller.add(
+                RemoteToolStatusEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  toolName: json['tool_name'] as String? ?? '',
+                  status: json['status'] as String? ?? 'started',
+                  ok: json['ok'] as bool?,
+                ),
+              );
             } else if (eventType == 'interrupt') {
               // Graph paused — agent needs user input before continuing.
               final interruptType = json['interrupt_type'] as String? ?? '';
@@ -511,8 +581,8 @@ class ChatRepository {
               await controller.close();
               return;
             }
-          } catch (_) {
-            // Malformed SSE event — skip silently
+          } catch (e) {
+            debugPrint('[ChatRepository] Malformed SSE event skipped: $e');
           }
         }
       }
@@ -534,6 +604,15 @@ class ChatRepository {
         return;
       }
       if (e.response?.statusCode == 401 && !retried) {
+        // Guard: if the original CancelToken was cancelled while we were
+        // handling the 401, do NOT retry — the caller has already abandoned
+        // this stream and a recursive call would produce an orphan request.
+        if (cancelToken?.isCancelled ?? false) {
+          debugPrint(
+            '[ChatRepository] 401 retry skipped — CancelToken already cancelled',
+          );
+          return;
+        }
         debugPrint(
           '[ChatRepository] 401 received, attempting token refresh...',
         );
@@ -762,6 +841,24 @@ class ChatRepository {
                       .toList(),
                 ),
               );
+            } else if (eventType == 'workflow_step') {
+              controller.add(
+                WorkflowStepEvent(
+                  step: json['step'] as String? ?? '',
+                  status: json['status'] as String? ?? 'started',
+                  durationMs: json['duration_ms'] as int?,
+                  cached: json['cached'] as bool? ?? false,
+                ),
+              );
+            } else if (eventType == 'remote_tool_status') {
+              controller.add(
+                RemoteToolStatusEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  toolName: json['tool_name'] as String? ?? '',
+                  status: json['status'] as String? ?? 'started',
+                  ok: json['ok'] as bool?,
+                ),
+              );
             } else if (eventType == 'interrupt') {
               controller.add(
                 InterruptEvent(
@@ -780,8 +877,8 @@ class ChatRepository {
               await controller.close();
               return;
             }
-          } catch (_) {
-            // Malformed SSE event — skip
+          } catch (e) {
+            debugPrint('[ChatRepository] Malformed SSE event skipped: $e');
           }
         }
       }

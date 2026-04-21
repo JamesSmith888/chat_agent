@@ -3043,6 +3043,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'点击查看'**
   String get tapToView;
+
+  /// No description provided for @workflowStepMemoryRetrieval.
+  ///
+  /// In zh, this message translates to:
+  /// **'记忆检索'**
+  String get workflowStepMemoryRetrieval;
+
+  /// No description provided for @workflowStepModelCall.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成回复'**
+  String get workflowStepModelCall;
+
+  /// No description provided for @remoteToolExecuting.
+  ///
+  /// In zh, this message translates to:
+  /// **'PC 正在执行'**
+  String get remoteToolExecuting;
+
+  /// No description provided for @remoteToolCompleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'PC 执行完成'**
+  String get remoteToolCompleted;
+
+  /// No description provided for @remoteToolFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'PC 执行失败'**
+  String get remoteToolFailed;
+
+  /// No description provided for @remoteToolAllCompleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'PC 已完成 {count} 项操作'**
+  String remoteToolAllCompleted(int count);
+
+  /// No description provided for @remoteToolProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'PC 已完成 {completed}/{total} 项'**
+  String remoteToolProgress(int completed, int total);
+
+  /// No description provided for @workerActivityTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程活动'**
+  String get workerActivityTitle;
+
+  /// No description provided for @workerActivityEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无远程活动'**
+  String get workerActivityEmpty;
+
+  /// No description provided for @clearAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除'**
+  String get clearAll;
 }
 
 class _AppLocalizationsDelegate

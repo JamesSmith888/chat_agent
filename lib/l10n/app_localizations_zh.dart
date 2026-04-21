@@ -1553,4 +1553,38 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tapToView => '点击查看';
+
+  @override
+  String get workflowStepMemoryRetrieval => '记忆检索';
+
+  @override
+  String get workflowStepModelCall => '生成回复';
+
+  @override
+  String get remoteToolExecuting => 'PC 正在执行';
+
+  @override
+  String get remoteToolCompleted => 'PC 执行完成';
+
+  @override
+  String get remoteToolFailed => 'PC 执行失败';
+
+  @override
+  String remoteToolAllCompleted(int count) {
+    return 'PC 已完成 $count 项操作';
+  }
+
+  @override
+  String remoteToolProgress(int completed, int total) {
+    return 'PC 已完成 $completed/$total 项';
+  }
+
+  @override
+  String get workerActivityTitle => '远程活动';
+
+  @override
+  String get workerActivityEmpty => '暂无远程活动';
+
+  @override
+  String get clearAll => '清除';
 }

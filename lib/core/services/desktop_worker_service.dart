@@ -11,6 +11,8 @@ import '../di/dio_client.dart';
 import '../../features/chat/data/client_result_repository.dart';
 import 'desktop_tool_executor.dart';
 import 'local_mcp_manager.dart';
+import 'worker_activity.dart';
+import 'worker_activity_notifier.dart';
 import '../../features/mcp/presentation/local_mcp_notifier.dart';
 
 /// SSE worker service for the Flutter desktop app.
@@ -231,17 +233,31 @@ class DesktopWorkerService {
 
   void _executeTool(Map<String, dynamic> event) {
     final toolName = event['tool_name'] as String? ?? '';
+    final toolCallId = event['tool_call_id'] as String? ?? toolName;
     final threadId = event['thread_id'] as String? ?? '';
     final args = event['args'] as Map<String, dynamic>? ?? {};
 
     debugPrint('[DesktopWorker] Executing: $toolName');
 
+    // Record activity for the PC-side activity panel.
+    final argsSummary = _summarizeArgs(args);
+    _ref.read(workerActivityNotifierProvider.notifier).addActivity(
+          WorkerActivityEvent(
+            id: toolCallId,
+            toolName: toolName,
+            argsSummary: argsSummary,
+            status: WorkerActivityStatus.executing,
+            startedAt: DateTime.now(),
+          ),
+        );
+
     // Run async but do not block the event loop.
-    unawaited(_runAndReport(toolName, threadId, args));
+    unawaited(_runAndReport(toolName, toolCallId, threadId, args));
   }
 
   Future<void> _runAndReport(
     String toolName,
+    String toolCallId,
     String threadId,
     Map<String, dynamic> args,
   ) async {
@@ -252,6 +268,11 @@ class DesktopWorkerService {
     } catch (e) {
       result = {'ok': false, 'data': null, 'error': e.toString()};
     }
+
+    // Update activity status.
+    final success = result['ok'] == true;
+    _ref.read(workerActivityNotifierProvider.notifier)
+        .completeActivity(toolCallId, success: success);
 
     if (threadId.isEmpty) {
       debugPrint('[DesktopWorker] No thread_id in event — cannot post result');
@@ -315,15 +336,30 @@ class DesktopWorkerService {
   /// Executes an `mcp_tool_request` event from the Python server.
   void _executeMcpTool(Map<String, dynamic> event) {
     final toolName = event['tool_name'] as String? ?? '';
+    final toolCallId = event['tool_call_id'] as String? ?? toolName;
     final threadId = event['thread_id'] as String? ?? '';
     final args = event['args'] as Map<String, dynamic>? ?? {};
 
     debugPrint('[DesktopWorker] MCP tool request: $toolName');
-    unawaited(_runMcpAndReport(toolName, threadId, args));
+
+    // Record activity for the PC-side activity panel.
+    final argsSummary = _summarizeArgs(args);
+    _ref.read(workerActivityNotifierProvider.notifier).addActivity(
+          WorkerActivityEvent(
+            id: toolCallId,
+            toolName: toolName,
+            argsSummary: argsSummary,
+            status: WorkerActivityStatus.executing,
+            startedAt: DateTime.now(),
+          ),
+        );
+
+    unawaited(_runMcpAndReport(toolName, toolCallId, threadId, args));
   }
 
   Future<void> _runMcpAndReport(
     String lmToolName,
+    String toolCallId,
     String threadId,
     Map<String, dynamic> args,
   ) async {
@@ -352,6 +388,11 @@ class DesktopWorkerService {
       result = {'ok': false, 'data': null, 'error': e.toString()};
     }
 
+    // Update activity status.
+    final mcpSuccess = result['ok'] == true;
+    _ref.read(workerActivityNotifierProvider.notifier)
+        .completeActivity(toolCallId, success: mcpSuccess);
+
     if (threadId.isEmpty) {
       debugPrint('[DesktopWorker] No thread_id for MCP result — cannot post');
       return;
@@ -374,6 +415,20 @@ class DesktopWorkerService {
     final newId = const Uuid().v4();
     await prefs.setString(AppConstants.desktopWorkerDeviceIdKey, newId);
     return newId;
+  }
+
+  /// Produces a concise summary of tool arguments for the activity panel.
+  static String _summarizeArgs(Map<String, dynamic> args) {
+    // Prefer the most descriptive field for quick visual identification.
+    final path = args['path'] ?? args['file_path'] ?? args['directory'];
+    if (path is String) return path.length > 80 ? '…${path.substring(path.length - 77)}' : path;
+    final command = args['command'];
+    if (command is String) return command.length > 80 ? '${command.substring(0, 77)}…' : command;
+    final query = args['query'] ?? args['keyword'];
+    if (query is String) return query.length > 80 ? '${query.substring(0, 77)}…' : query;
+    // Fallback: serialize the whole map, truncated.
+    final s = args.toString();
+    return s.length > 80 ? '${s.substring(0, 77)}…' : s;
   }
 }
 

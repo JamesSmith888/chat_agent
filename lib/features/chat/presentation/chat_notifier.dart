@@ -1152,6 +1152,24 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case PlanUpdateEvent(:final steps):
             _updatePlanSteps(messageId, steps);
 
+          case WorkflowStepEvent(
+            :final step,
+            :final status,
+            :final durationMs,
+            :final cached,
+          ):
+            _updateWorkflowStep(messageId, step, status, durationMs, cached);
+
+          case RemoteToolStatusEvent(
+            :final toolCallId,
+            :final toolName,
+            :final status,
+            :final ok,
+          ):
+            _updateRemoteToolStatus(
+              messageId, toolCallId, toolName, status, ok,
+            );
+
           case UsageEvent(
             :final totalTokens,
             :final requestTokens,
@@ -1438,6 +1456,24 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
           case PlanUpdateEvent(:final steps):
             _updatePlanSteps(assistantId, steps);
+
+          case WorkflowStepEvent(
+            :final step,
+            :final status,
+            :final durationMs,
+            :final cached,
+          ):
+            _updateWorkflowStep(assistantId, step, status, durationMs, cached);
+
+          case RemoteToolStatusEvent(
+            :final toolCallId,
+            :final toolName,
+            :final status,
+            :final ok,
+          ):
+            _updateRemoteToolStatus(
+              assistantId, toolCallId, toolName, status, ok,
+            );
 
           case UsageEvent(
             :final totalTokens,
@@ -1841,6 +1877,78 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     if (index == -1) return;
     final updated = List<ChatMessage>.of(messages);
     updated[index] = messages[index].copyWith(planSteps: steps);
+    state = state.copyWith(messages: updated);
+  }
+
+  /// Merge a single ``workflow_step`` SSE event into the message's
+  /// [ChatMessage.workflowSteps] list.  ``started`` creates a new entry;
+  /// ``completed`` replaces the matching entry with its finished version.
+  void _updateWorkflowStep(
+    String messageId,
+    String step,
+    String status,
+    int? durationMs,
+    bool cached,
+  ) {
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+
+    final current = List<WorkflowStep>.of(messages[index].workflowSteps);
+    final existing = current.indexWhere((s) => s.step == step);
+
+    if (status == 'completed' && existing != -1) {
+      // Replace the in-progress entry with the completed one.
+      current[existing] = current[existing].complete(
+        durationMs: durationMs,
+        cached: cached,
+      );
+    } else if (existing == -1) {
+      // New step — add it.
+      current.add(WorkflowStep(
+        step: step,
+        status: status,
+        durationMs: durationMs,
+        cached: cached,
+      ));
+    }
+
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = messages[index].copyWith(workflowSteps: current);
+    state = state.copyWith(messages: updated);
+  }
+
+  /// Merges a ``remote_tool_status`` SSE event into the message's
+  /// [ChatMessage.remoteToolStatuses] list.  ``started`` adds a new entry;
+  /// ``completed`` replaces the matching entry by [toolCallId].
+  void _updateRemoteToolStatus(
+    String messageId,
+    String toolCallId,
+    String toolName,
+    String status,
+    bool? ok,
+  ) {
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+
+    final current =
+        List<RemoteToolStatus>.of(messages[index].remoteToolStatuses);
+    final existing = current.indexWhere((s) => s.toolCallId == toolCallId);
+
+    if (status == 'completed' && existing != -1) {
+      current[existing] = current[existing].complete(ok: ok ?? true);
+    } else if (existing == -1) {
+      current.add(RemoteToolStatus(
+        toolCallId: toolCallId,
+        toolName: toolName,
+        status: status,
+        ok: ok,
+      ));
+    }
+
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = messages[index].copyWith(remoteToolStatuses: current);
     state = state.copyWith(messages: updated);
   }
 

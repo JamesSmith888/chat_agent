@@ -164,6 +164,78 @@ class UsageInfo {
   final int? contextWindow;
 }
 
+/// A single step in the server-side preparation workflow (memory retrieval,
+/// model call, etc.).  Emitted via ``workflow_step`` SSE events before the
+/// model starts generating text, allowing the UI to show a compact progress
+/// indicator during the "thinking" phase.
+class WorkflowStep {
+  const WorkflowStep({
+    required this.step,
+    required this.status,
+    this.durationMs,
+    this.cached = false,
+  });
+
+  /// Identifier for this workflow stage, e.g. ``memory_retrieval``,
+  /// ``model_call``.
+  final String step;
+
+  /// ``started`` or ``completed``.
+  final String status;
+
+  /// Wall-clock time in milliseconds (populated on ``completed``).
+  final int? durationMs;
+
+  /// True when the result came from a local cache hit (e.g. frozen snapshot).
+  final bool cached;
+
+  bool get isCompleted => status == 'completed';
+  bool get isStarted => status == 'started';
+
+  WorkflowStep complete({int? durationMs, bool? cached}) => WorkflowStep(
+        step: step,
+        status: 'completed',
+        durationMs: durationMs ?? this.durationMs,
+        cached: cached ?? this.cached,
+      );
+}
+
+/// Tracks the execution status of a tool call routed to a remote PC worker.
+///
+/// Emitted via ``remote_tool_status`` SSE events.  The mobile client renders
+/// these as compact progress indicators inside the chat bubble, giving the
+/// user visibility into what the remote PC is doing on their behalf.
+class RemoteToolStatus {
+  const RemoteToolStatus({
+    required this.toolCallId,
+    required this.toolName,
+    required this.status,
+    this.ok,
+  });
+
+  /// Unique tool call identifier (correlates started → completed).
+  final String toolCallId;
+
+  /// Full tool name, e.g. ``desktop__read_file`` or ``lm_abc123_search``.
+  final String toolName;
+
+  /// ``started`` or ``completed``.
+  final String status;
+
+  /// Populated on ``completed`` — whether the tool succeeded.
+  final bool? ok;
+
+  bool get isStarted => status == 'started';
+  bool get isCompleted => status == 'completed';
+
+  RemoteToolStatus complete({bool ok = true}) => RemoteToolStatus(
+        toolCallId: toolCallId,
+        toolName: toolName,
+        status: 'completed',
+        ok: ok,
+      );
+}
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -180,6 +252,8 @@ class ChatMessage {
     this.thinkingContent,
     this.relatedImages = const [],
     this.relatedVideos = const [],
+    this.workflowSteps = const [],
+    this.remoteToolStatuses = const [],
   });
 
   final String id;
@@ -226,6 +300,17 @@ class ChatMessage {
   /// scrollable card row below the image gallery.
   final List<RelatedVideoItem> relatedVideos;
 
+  /// Server-side preparation workflow steps (memory retrieval, model call).
+  /// Populated from ``workflow_step`` SSE events.  Only meaningful while
+  /// [isStreaming] is true — once the model starts producing text the widget
+  /// fades out automatically.
+  final List<WorkflowStep> workflowSteps;
+
+  /// Remote PC tool execution statuses.  Populated from
+  /// ``remote_tool_status`` SSE events when desktop/lm_ tools are routed to
+  /// a connected PC worker.  Rendered as compact inline progress indicators.
+  final List<RemoteToolStatus> remoteToolStatuses;
+
   ChatMessage copyWith({
     String? content,
     bool? isStreaming,
@@ -238,6 +323,8 @@ class ChatMessage {
     String? thinkingContent,
     List<RelatedImageItem>? relatedImages,
     List<RelatedVideoItem>? relatedVideos,
+    List<WorkflowStep>? workflowSteps,
+    List<RemoteToolStatus>? remoteToolStatuses,
   }) {
     return ChatMessage(
       id: id,
@@ -254,6 +341,8 @@ class ChatMessage {
       thinkingContent: thinkingContent ?? this.thinkingContent,
       relatedImages: relatedImages ?? this.relatedImages,
       relatedVideos: relatedVideos ?? this.relatedVideos,
+      workflowSteps: workflowSteps ?? this.workflowSteps,
+      remoteToolStatuses: remoteToolStatuses ?? this.remoteToolStatuses,
     );
   }
 

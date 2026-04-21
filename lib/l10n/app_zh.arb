@@ -682,5 +682,26 @@
   "capabilityTools": "工具",
   "relatedImagesTitle": "相关图片",
   "relatedVideosTitle": "推荐视频",
-  "tapToView": "点击查看"
+  "tapToView": "点击查看",
+  "workflowStepMemoryRetrieval": "记忆检索",
+  "workflowStepModelCall": "生成回复",
+  "remoteToolExecuting": "PC 正在执行",
+  "remoteToolCompleted": "PC 执行完成",
+  "remoteToolFailed": "PC 执行失败",
+  "remoteToolAllCompleted": "PC 已完成 {count} 项操作",
+  "@remoteToolAllCompleted": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "remoteToolProgress": "PC 已完成 {completed}/{total} 项",
+  "@remoteToolProgress": {
+    "placeholders": {
+      "completed": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "workerActivityTitle": "远程活动",
+  "workerActivityEmpty": "暂无远程活动",
+  "clearAll": "清除"
 }

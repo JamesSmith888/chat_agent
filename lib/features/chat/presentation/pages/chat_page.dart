@@ -40,7 +40,10 @@ import '../widgets/code_block_widget.dart';
 import '../widgets/mermaid_diagram_widget.dart';
 import '../../../subscriptions/presentation/subscription_notifier.dart';
 import '../../../../core/services/android_accessibility_service.dart';
+import '../../../../core/services/desktop_tool_executor.dart';
 import '../../../../core/services/floating_overlay_service.dart';
+import '../../../../core/services/worker_activity.dart';
+import '../../../../core/services/worker_activity_notifier.dart';
 import '../../../remote_devices/data/remote_device_repository.dart';
 import '../../../remote_devices/domain/remote_device.dart';
 // ---------------------------------------------------------------------------
@@ -380,13 +383,18 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     }
   }
 
+  bool _scrollScheduled = false;
+
   void _scrollToBottom({bool force = false}) {
     if (!_autoScroll && !force) {
       // Uncomment next line for verbose tracing:
       // debugPrint('[AutoScroll] _scrollToBottom SKIPPED (autoScroll=$_autoScroll, force=$force)');
       return;
     }
+    if (_scrollScheduled && !force) return;
+    _scrollScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollScheduled = false;
       // Re-check: the user may have scrolled away between the moment this
       // callback was scheduled and when it actually executes.
       if (!_autoScroll && !force) {
@@ -1770,6 +1778,204 @@ class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
 }
 
 // ---------------------------------------------------------------------------
+// Worker Activity Badge & Panel (PC-only)
+//
+// Shows a compact indicator in the sidebar when the PC is executing tool
+// calls on behalf of a remote mobile client.  Tapping the badge opens a
+// bottom sheet with the activity log.
+// ---------------------------------------------------------------------------
+
+class _WorkerActivityBadge extends ConsumerWidget {
+  const _WorkerActivityBadge();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activities = ref.watch(workerActivityNotifierProvider);
+    final activeCount = activities
+        .where((e) => e.status == WorkerActivityStatus.executing)
+        .length;
+
+    return Badge(
+      isLabelVisible: activeCount > 0,
+      label: Text('$activeCount'),
+      backgroundColor: Theme.of(context).colorScheme.primary,
+      child: IconButton(
+        icon: Icon(
+          Icons.terminal_rounded,
+          color: activeCount > 0
+              ? Theme.of(context).colorScheme.primary
+              : null,
+        ),
+        tooltip: AppLocalizations.of(context)!.workerActivityTitle,
+        onPressed: () => _showActivityPanel(context, ref),
+      ),
+    );
+  }
+
+  void _showActivityPanel(BuildContext context, WidgetRef ref) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.6,
+      ),
+      builder: (_) => ProviderScope(
+        parent: ProviderScope.containerOf(context),
+        child: const _WorkerActivityPanel(),
+      ),
+    );
+  }
+}
+
+class _WorkerActivityPanel extends ConsumerWidget {
+  const _WorkerActivityPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activities = ref.watch(workerActivityNotifierProvider);
+    final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    final ts = Theme.of(context).textTheme;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Handle bar
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 8),
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+        // Title row
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.terminal_rounded, size: 20, color: cs.primary),
+              const SizedBox(width: 8),
+              Text(
+                l10n.workerActivityTitle,
+                style: ts.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const Spacer(),
+              if (activities.isNotEmpty)
+                TextButton(
+                  onPressed: () => ref
+                      .read(workerActivityNotifierProvider.notifier)
+                      .clearAll(),
+                  child: Text(l10n.clearAll),
+                ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        // Activity list
+        if (activities.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 48,
+                  color: cs.onSurfaceVariant.withValues(alpha: 0.3),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  l10n.workerActivityEmpty,
+                  style: ts.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          )
+        else
+          Flexible(
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: activities.length,
+              separatorBuilder: (_, __) => const Divider(height: 1, indent: 56),
+              itemBuilder: (context, index) {
+                final a = activities[index];
+                return _WorkerActivityTile(activity: a);
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _WorkerActivityTile extends StatelessWidget {
+  const _WorkerActivityTile({required this.activity});
+
+  final WorkerActivityEvent activity;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final ts = Theme.of(context).textTheme;
+
+    final IconData icon;
+    final Color iconColor;
+    switch (activity.status) {
+      case WorkerActivityStatus.executing:
+        icon = Icons.sync_rounded;
+        iconColor = cs.primary;
+      case WorkerActivityStatus.completed:
+        icon = Icons.check_circle_outline_rounded;
+        iconColor = cs.primary;
+      case WorkerActivityStatus.failed:
+        icon = Icons.error_outline_rounded;
+        iconColor = cs.error;
+    }
+
+    final duration = activity.durationMs;
+    final durationText =
+        duration != null ? '${(duration / 1000).toStringAsFixed(1)}s' : null;
+
+    return ListTile(
+      dense: true,
+      leading: Icon(icon, size: 20, color: iconColor),
+      title: Text(
+        activity.displayCommand,
+        style: ts.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        activity.argsSummary,
+        style: ts.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: activity.status == WorkerActivityStatus.executing
+          ? SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: cs.primary,
+              ),
+            )
+          : durationText != null
+              ? Text(
+                  durationText,
+                  style: ts.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                )
+              : null,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
 // History Drawer
 // ---------------------------------------------------------------------------
 
@@ -1841,6 +2047,10 @@ class _HistoryDrawer extends ConsumerWidget {
                   tooltip: l10n.settingsTitle,
                   onPressed: onSettingsTap,
                 ),
+                // PC worker activity indicator — only visible on desktop when
+                // remote tool calls have been received.
+                if (DesktopToolExecutor.isSupported)
+                  const _WorkerActivityBadge(),
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
                   icon: const Icon(Icons.add_rounded),
@@ -2262,6 +2472,20 @@ class _MessageBubbleState extends State<_MessageBubble>
                   ),
                   if (widget.message.activatedSkills.isNotEmpty)
                     _ActivatedSkillsRow(skills: widget.message.activatedSkills),
+                  // Collapsed workflow summary — inline between content and
+                  // action bar so it doesn't waste a separate line.
+                  if (!widget.message.isStreaming &&
+                      widget.message.workflowSteps.isNotEmpty)
+                    _WorkflowStepsIndicator(
+                      steps: widget.message.workflowSteps,
+                      isStreaming: false,
+                    ),
+                  if (!widget.message.isStreaming &&
+                      widget.message.remoteToolStatuses.isNotEmpty)
+                    _RemoteToolStatusIndicator(
+                      statuses: widget.message.remoteToolStatuses,
+                      isStreaming: false,
+                    ),
                   const SizedBox(height: 4),
                   _MessageActionButton(
                     isStreaming: widget.message.isStreaming,
@@ -2311,6 +2535,23 @@ List<Widget> _buildInterleavedContent(
             isStreaming: true,
           ),
         ),
+      // Compact workflow progress (memory retrieval, model call, …).
+      if (message.workflowSteps.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _WorkflowStepsIndicator(
+            steps: message.workflowSteps,
+            isStreaming: true,
+          ),
+        ),
+      if (message.remoteToolStatuses.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _RemoteToolStatusIndicator(
+            statuses: message.remoteToolStatuses,
+            isStreaming: true,
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: _TypingIndicator(color: colorScheme.onSurfaceVariant),
@@ -2329,10 +2570,34 @@ List<Widget> _buildInterleavedContent(
         )
       : null;
 
+  // Workflow steps persist after streaming as a collapsed row.
+  final workflowWidget = (message.isStreaming && message.workflowSteps.isNotEmpty)
+      ? Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _WorkflowStepsIndicator(
+            steps: message.workflowSteps,
+            isStreaming: message.isStreaming,
+          ),
+        )
+      : null;
+
+  // Remote PC tool execution status indicators.
+  final remoteToolWidget = (message.isStreaming && message.remoteToolStatuses.isNotEmpty)
+      ? Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _RemoteToolStatusIndicator(
+            statuses: message.remoteToolStatuses,
+            isStreaming: message.isStreaming,
+          ),
+        )
+      : null;
+
   // No tool calls → render a single markdown block (fast path).
   if (message.toolCalls.isEmpty) {
     return [
       if (thinkingWidget != null) thinkingWidget,
+      if (workflowWidget != null) workflowWidget,
+      if (remoteToolWidget != null) remoteToolWidget,
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: _buildMarkdown(
@@ -2350,8 +2615,10 @@ List<Widget> _buildInterleavedContent(
     ..sort((a, b) => a.textOffset.compareTo(b.textOffset));
 
   final widgets = <Widget>[];
-  // Thinking bubble always appears first, before any text or tool cards.
+  // Thinking bubble + workflow steps always appear first, before any text or tool cards.
   if (thinkingWidget != null) widgets.add(thinkingWidget);
+  if (workflowWidget != null) widgets.add(workflowWidget);
+  if (remoteToolWidget != null) widgets.add(remoteToolWidget);
   int cursor = 0;
 
   for (final tc in sortedCalls) {
@@ -4655,6 +4922,388 @@ class _ToolSection extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Workflow Steps Indicator — compact progress rows shown while the server
+// prepares the response (memory retrieval, model call, …).  Displayed
+// expanded while streaming; auto-collapses into a single summary row once
+// the model starts producing text.  Users can tap to expand/collapse.
+// ---------------------------------------------------------------------------
+
+class _WorkflowStepsIndicator extends StatefulWidget {
+  const _WorkflowStepsIndicator({
+    required this.steps,
+    required this.isStreaming,
+  });
+
+  final List<WorkflowStep> steps;
+  final bool isStreaming;
+
+  @override
+  State<_WorkflowStepsIndicator> createState() =>
+      _WorkflowStepsIndicatorState();
+}
+
+class _WorkflowStepsIndicatorState extends State<_WorkflowStepsIndicator> {
+  late bool _expanded = widget.isStreaming;
+
+  @override
+  void didUpdateWidget(_WorkflowStepsIndicator old) {
+    super.didUpdateWidget(old);
+    // Auto-collapse once streaming finishes so the response gets focus.
+    if (old.isStreaming && !widget.isStreaming && _expanded) {
+      setState(() => _expanded = false);
+    }
+  }
+
+  String _label(BuildContext context, String step) {
+    final l10n = AppLocalizations.of(context)!;
+    switch (step) {
+      case 'memory_retrieval':
+        return l10n.workflowStepMemoryRetrieval;
+      case 'model_call':
+        return l10n.workflowStepModelCall;
+      default:
+        return step;
+    }
+  }
+
+  /// Format duration as seconds, e.g. 860 → "0.86s".
+  String _fmtDuration(int ms) => '${(ms / 1000).toStringAsFixed(2)}s';
+
+  /// One-line summary for the collapsed state, e.g. "记忆检索 0.86s · 生成回复 1.23s".
+  String _collapsedSummary(BuildContext context) {
+    final parts = <String>[];
+    for (final s in widget.steps) {
+      final label = _label(context, s.step);
+      if (s.isCompleted && s.cached) {
+        parts.add('$label cached');
+      } else if (s.isCompleted && s.durationMs != null) {
+        parts.add('$label ${_fmtDuration(s.durationMs!)}');
+      } else {
+        parts.add(label);
+      }
+    }
+    return parts.join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.steps.isEmpty) return const SizedBox.shrink();
+
+    final cs = Theme.of(context).colorScheme;
+    final ts = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: _expanded ? _buildExpanded(cs, ts) : _buildCollapsed(cs, ts),
+    );
+  }
+
+  Widget _buildCollapsed(ColorScheme cs, TextTheme ts) {
+    return GestureDetector(
+      onTap: () => setState(() => _expanded = true),
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 2, bottom: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.expand_more_rounded,
+              size: 10,
+              color: cs.onSurfaceVariant.withValues(alpha: 0.25),
+            ),
+            const SizedBox(width: 2),
+            Text(
+              _collapsedSummary(context),
+              style: ts.labelSmall?.copyWith(
+                color: cs.onSurfaceVariant.withValues(alpha: 0.3),
+                fontWeight: FontWeight.w400,
+                fontSize: 9,
+                height: 1.0,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpanded(ColorScheme cs, TextTheme ts) {
+    return GestureDetector(
+      onTap: widget.isStreaming
+          ? null
+          : () => setState(() => _expanded = false),
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final s in widget.steps)
+            _buildStepRow(context, s, cs, ts),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepRow(
+    BuildContext context,
+    WorkflowStep s,
+    ColorScheme cs,
+    TextTheme ts,
+  ) {
+    final label = _label(context, s.step);
+    final completed = s.isCompleted;
+
+    // Duration text — e.g. "0.86s" or "cached".
+    String? trailing;
+    if (completed && s.cached) {
+      trailing = 'cached';
+    } else if (completed && s.durationMs != null) {
+      trailing = _fmtDuration(s.durationMs!);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Icon: checkmark (completed) or mini spinner (in-progress).
+          if (completed)
+            Icon(
+              Icons.check_circle_outline_rounded,
+              size: 13,
+              color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+            )
+          else
+            SizedBox(
+              width: 13,
+              height: 13,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.5,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+              ),
+            ),
+          const SizedBox(width: 5),
+          // Step label.
+          Text(
+            label,
+            style: ts.labelSmall?.copyWith(
+              color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+              fontWeight: FontWeight.w400,
+              fontSize: 11,
+            ),
+          ),
+          // Duration / cached tag.
+          if (trailing != null) ...[
+            const SizedBox(width: 4),
+            Text(
+              trailing,
+              style: ts.labelSmall?.copyWith(
+                color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+                fontWeight: FontWeight.w400,
+                fontSize: 10,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Remote PC tool execution status indicator
+//
+// Renders compact inline progress rows when desktop__* or lm_* tools are
+// routed to a remote PC worker.  Visually similar to _WorkflowStepsIndicator
+// but uses a computer icon and distinguishes started / completed / failed.
+// ---------------------------------------------------------------------------
+
+class _RemoteToolStatusIndicator extends StatefulWidget {
+  const _RemoteToolStatusIndicator({
+    required this.statuses,
+    required this.isStreaming,
+  });
+
+  final List<RemoteToolStatus> statuses;
+  final bool isStreaming;
+
+  @override
+  State<_RemoteToolStatusIndicator> createState() =>
+      _RemoteToolStatusIndicatorState();
+}
+
+class _RemoteToolStatusIndicatorState
+    extends State<_RemoteToolStatusIndicator> {
+  late bool _expanded = widget.isStreaming;
+
+  @override
+  void didUpdateWidget(_RemoteToolStatusIndicator old) {
+    super.didUpdateWidget(old);
+    if (old.isStreaming && !widget.isStreaming && _expanded) {
+      setState(() => _expanded = false);
+    }
+  }
+
+  /// Human-readable label for the desktop/lm_ tool name.
+  String _toolLabel(String toolName) {
+    // Strip prefix to get the semantic command name.
+    if (toolName.startsWith('desktop__')) {
+      final cmd = toolName.replaceFirst('desktop__', '');
+      return _kDesktopToolLabels[cmd] ?? cmd;
+    }
+    if (toolName.startsWith('lm_')) {
+      // lm_{id6}_{originalName} → extract original name
+      final rest = toolName.substring(3); // strip "lm_"
+      final idx = rest.indexOf('_');
+      return idx >= 0 ? rest.substring(idx + 1) : rest;
+    }
+    return toolName;
+  }
+
+  static const _kDesktopToolLabels = <String, String>{
+    'read_file': 'read_file',
+    'write_file': 'write_file',
+    'list_files': 'list_files',
+    'search_files': 'search_files',
+    'create_directory': 'create_directory',
+    'move_file': 'move_file',
+    'delete_file': 'delete_file',
+    'file_info': 'file_info',
+    'preview_image': 'preview_image',
+    'find_images_matching': 'find_images_matching',
+    'run_command': 'run_command',
+    'run_script': 'run_script',
+  };
+
+  String _collapsedSummary(AppLocalizations l10n) {
+    final completed = widget.statuses.where((s) => s.isCompleted).length;
+    final total = widget.statuses.length;
+    if (completed == total) {
+      return l10n.remoteToolAllCompleted(total);
+    }
+    return l10n.remoteToolProgress(completed, total);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.statuses.isEmpty) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    final ts = Theme.of(context).textTheme;
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: _expanded ? _buildExpanded(cs, ts, l10n) : _buildCollapsed(cs, ts, l10n),
+    );
+  }
+
+  Widget _buildCollapsed(ColorScheme cs, TextTheme ts, AppLocalizations l10n) {
+    return GestureDetector(
+      onTap: () => setState(() => _expanded = true),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.expand_more_rounded, size: 14, color: cs.onSurfaceVariant),
+          const SizedBox(width: 2),
+          Icon(Icons.computer_rounded, size: 13, color: cs.primary),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              _collapsedSummary(l10n),
+              style: ts.labelSmall?.copyWith(
+                color: cs.onSurfaceVariant,
+                fontSize: 11,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExpanded(ColorScheme cs, TextTheme ts, AppLocalizations l10n) {
+    return GestureDetector(
+      onTap: widget.isStreaming ? null : () => setState(() => _expanded = false),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final s in widget.statuses)
+            _buildStatusRow(s, cs, ts, l10n),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusRow(
+    RemoteToolStatus s,
+    ColorScheme cs,
+    TextTheme ts,
+    AppLocalizations l10n,
+  ) {
+    final bool isOk = s.ok ?? true;
+    final Widget icon;
+    final Color labelColor;
+
+    if (s.isCompleted) {
+      icon = Icon(
+        isOk ? Icons.check_circle_outline_rounded : Icons.error_outline_rounded,
+        size: 13,
+        color: isOk ? cs.primary : cs.error,
+      );
+      labelColor = cs.onSurfaceVariant;
+    } else {
+      icon = SizedBox(
+        width: 13,
+        height: 13,
+        child: CircularProgressIndicator(
+          strokeWidth: 1.5,
+          color: cs.primary,
+        ),
+      );
+      labelColor = cs.onSurface;
+    }
+
+    final label = _toolLabel(s.toolName);
+    final String statusText;
+    if (s.isCompleted) {
+      statusText = isOk
+          ? l10n.remoteToolCompleted
+          : l10n.remoteToolFailed;
+    } else {
+      statusText = l10n.remoteToolExecuting;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          icon,
+          const SizedBox(width: 4),
+          Icon(Icons.computer_rounded, size: 12, color: cs.primary),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              '$statusText: $label',
+              style: ts.labelSmall?.copyWith(
+                color: labelColor,
+                fontSize: 11,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

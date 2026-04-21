@@ -68,6 +68,10 @@ abstract final class DesktopToolExecutor {
               r'C:\Program Files',
               r'C:\Program Files (x86)',
               r'C:\ProgramData',
+              r'C:\Boot',
+              r'C:\Recovery',
+              r'C:\$Recycle.Bin',
+              r'C:\System Volume Information',
             ]
           : const ['/usr', '/sbin', '/bin', '/etc', '/var'];
 
@@ -220,6 +224,19 @@ abstract final class DesktopToolExecutor {
         if (count >= maxEntries) {
           entries.add('... (truncated at $maxEntries entries)');
           break;
+        }
+        // Validate symlink targets — a symlink inside the sandbox may point
+        // to a system directory outside the allowed roots.  Skip silently to
+        // avoid information disclosure.
+        if (entity is Link) {
+          try {
+            final target = await entity.resolveSymbolicLinks();
+            final (_, targetErr) =
+                _resolveAndValidatePath(target);
+            if (targetErr != null) continue;
+          } catch (_) {
+            continue; // Broken symlink — skip.
+          }
         }
         final stat = await entity.stat();
         final typeTag = stat.type == FileSystemEntityType.directory

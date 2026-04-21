@@ -684,5 +684,26 @@
   "capabilityTools": "Tools",
   "relatedImagesTitle": "Related Images",
   "relatedVideosTitle": "Recommended Videos",
-  "tapToView": "Tap to view"
+  "tapToView": "Tap to view",
+  "workflowStepMemoryRetrieval": "Memory retrieval",
+  "workflowStepModelCall": "Generating response",
+  "remoteToolExecuting": "PC executing",
+  "remoteToolCompleted": "PC completed",
+  "remoteToolFailed": "PC failed",
+  "remoteToolAllCompleted": "PC completed {count} operations",
+  "@remoteToolAllCompleted": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "remoteToolProgress": "PC completed {completed}/{total}",
+  "@remoteToolProgress": {
+    "placeholders": {
+      "completed": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "workerActivityTitle": "Remote Activity",
+  "workerActivityEmpty": "No remote activity",
+  "clearAll": "Clear"
 }
