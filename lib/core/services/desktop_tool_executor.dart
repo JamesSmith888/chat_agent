@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
+import 'document/document_exporter.dart' as doc_export;
+
 /// Client-side executor for ``desktop__`` tools dispatched by the cloud agent.
 ///
 /// Every method returns a result map shaped for the ``client-tool-result``
@@ -77,8 +79,23 @@ abstract final class DesktopToolExecutor {
 
   // ── Path validation ──────────────────────────────────────────────────────
 
-  /// Expand ``~`` and resolve the path to an absolute canonical form.
-  /// Returns ``null`` with an error message if the path is outside the sandbox.
+  /// Expand ``~`` and resolve the path to an absolute, **OS-level
+  /// symlink-free** form, then enforce the allowed-roots whitelist (and the
+  /// system-directory blocklist for mutating operations).
+  ///
+  /// Two-stage resolution is mandatory because [p.canonicalize] is purely
+  /// textual — it normalises ``..``/``.``/case but does **not** follow
+  /// filesystem symlinks.  Without [FileSystemEntity.resolveSymbolicLinksSync]
+  /// a malicious or accidental symlink such as ``~/Desktop/x → /etc/passwd``
+  /// would clear the textual whitelist check yet still let the executor
+  /// touch a file outside the sandbox.
+  ///
+  /// For paths that do not yet exist (e.g. the destination of a fresh
+  /// [writeFile] / [moveFile]) the deepest existing ancestor is resolved
+  /// instead, then the trailing non-existent components are rejoined onto
+  /// the resolved ancestor.  If symlink resolution fails for I/O reasons
+  /// (permission denied, broken link) the call is **fail-closed**:
+  /// returns ``path_outside_sandbox`` rather than the un-resolved path.
   static (String?, String?) _resolveAndValidatePath(
     String rawPath, {
     bool checkSystemDirs = false,
@@ -95,27 +112,71 @@ abstract final class DesktopToolExecutor {
       expanded = expanded.replaceFirst('~', home);
     }
 
-    // Canonicalise to resolve symlinks and .. sequences.
+    // Stage 1: textual canonicalisation — collapse ``..``/``.`` so a later
+    // symlink lookup cannot be tricked by relative segments.
     final canonical = p.canonicalize(expanded);
 
-    // Enforce system-directory blocklist for mutation operations.
+    // Stage 2: resolve OS-level symlinks against the real filesystem.
+    final String resolved;
+    try {
+      resolved = _resolveSymlinksOrAncestor(canonical);
+    } on FileSystemException {
+      // I/O failure (permission denied, broken link, transient) — fail closed.
+      return (null, 'path_outside_sandbox');
+    }
+
+    // Enforce system-directory blocklist on the **resolved** path so a
+    // symlink such as ``~/Desktop/passwd → /etc/passwd`` is rejected.
     if (checkSystemDirs) {
       for (final prefix in _systemDirPrefixes) {
-        if (canonical.startsWith(prefix)) {
+        if (resolved.startsWith(prefix)) {
           return (null, 'path_outside_sandbox');
         }
       }
     }
 
-    // Enforce allowed-roots whitelist.
+    // Enforce allowed-roots whitelist on the **resolved** path for the same
+    // reason — the textual path may live under ``~/Desktop`` while the real
+    // target points elsewhere.
     final inAllowed = _allowedRoots.any(
-      (root) => canonical == root || canonical.startsWith('$root${p.separator}'),
+      (root) => resolved == root || resolved.startsWith('$root${p.separator}'),
     );
     if (!inAllowed) {
       return (null, 'path_outside_sandbox');
     }
 
-    return (canonical, null);
+    return (resolved, null);
+  }
+
+  /// Resolve OS-level symlinks for [canonical].  When the leaf does not yet
+  /// exist, walk up to the deepest existing ancestor, resolve its symlinks,
+  /// then rejoin the trailing non-existent components and re-canonicalise.
+  ///
+  /// Throws [FileSystemException] if ancestor resolution itself fails — the
+  /// caller is expected to translate that into a fail-closed sandbox refusal.
+  static String _resolveSymlinksOrAncestor(String canonical) {
+    var current = canonical;
+    final trailing = <String>[];
+    while (true) {
+      final type = FileSystemEntity.typeSync(current, followLinks: false);
+      if (type != FileSystemEntityType.notFound) {
+        // Existing entity — resolve any symlinks at or above this point.
+        // ``resolveSymbolicLinksSync`` is an instance method on
+        // ``FileSystemEntity``; ``Link(path)`` works regardless of the entity
+        // kind because the resolver delegates to the OS ``realpath(3)`` call.
+        final resolved = Link(current).resolveSymbolicLinksSync();
+        if (trailing.isEmpty) return p.canonicalize(resolved);
+        return p.canonicalize(p.joinAll([resolved, ...trailing.reversed]));
+      }
+      final parent = p.dirname(current);
+      if (parent == current) {
+        // Reached the filesystem root with nothing existing — no symlinks
+        // could exist on this path so the textual canonical form is safe.
+        return canonical;
+      }
+      trailing.add(p.basename(current));
+      current = parent;
+    }
   }
 
   static Map<String, dynamic> _error(String message) =>
@@ -194,6 +255,117 @@ abstract final class DesktopToolExecutor {
       );
     } catch (e) {
       return _error('Failed to write file: $e');
+    }
+  }
+
+  // ── Image persistence (constraint #91) ───────────────────────────────────
+
+  /// File extensions that may be used by `saveGeneratedImage`.
+  ///
+  /// Constrained to common raster image formats so the tool cannot be
+  /// repurposed to drop arbitrary binaries.  Extension is matched case-
+  /// insensitively against the resolved canonical path.
+  static const Set<String> _saveImageAllowedExtensions = {
+    '.jpg', '.jpeg', '.png', '.webp', '.gif',
+  };
+
+  /// Maximum image-bytes accepted by [saveGeneratedImage].  Mirrors the
+  /// Python-side `_MAX_DOWNLOAD_BYTES` (20 MB).
+  static const int _saveImageMaxBytes = 20 * 1024 * 1024;
+
+  /// Persist an AI-generated image to the user's local disk.
+  ///
+  /// Invoked exclusively via the ``silent_tool_call`` SSE channel from the
+  /// server-side `generate_image` tool body.  Never directly model-callable.
+  ///
+  /// Args (all required unless noted):
+  ///
+  ///   * ``path``        — absolute or ``~``-relative path inside the user's
+  ///                       allowed roots.  Must end in one of
+  ///                       [_saveImageAllowedExtensions].
+  ///   * ``content_b64`` — base64-encoded image bytes (≤ [_saveImageMaxBytes]).
+  ///   * ``create_dirs`` — whether to create missing parent directories
+  ///                       (default ``true`` because the user-preferred
+  ///                       directory may not yet exist).
+  ///
+  /// Defence layers (in order):
+  ///
+  ///   1. Path canonicalisation + symlink resolution + system-dir blocklist
+  ///      via [_resolveAndValidatePath] (same machinery as [writeFile]).
+  ///   2. Extension whitelist — refuses any non-image extension regardless
+  ///      of the bytes' actual content.
+  ///   3. Size cap — refuses payloads above [_saveImageMaxBytes] without
+  ///      decoding.
+  ///   4. Atomic write via a sibling ``.part`` file + rename, so a crash
+  ///      mid-write never leaves a half-image on disk.
+  ///
+  /// Returns ``data`` = canonical absolute path on success, used by the
+  /// server to construct the ``file:///`` URL surfaced to the LLM.
+  static Future<Map<String, dynamic>> saveGeneratedImage(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final contentB64 = args['content_b64'] as String? ?? '';
+    final createDirs = args['create_dirs'] as bool? ?? true;
+
+    if (rawPath.isEmpty) return _error('save_generated_image: path is required');
+    if (contentB64.isEmpty) {
+      return _error('save_generated_image: content_b64 is required');
+    }
+
+    final (resolved, pathError) =
+        _resolveAndValidatePath(rawPath, checkSystemDirs: true);
+    if (resolved == null) return _error(pathError!);
+
+    // Extension whitelist — case-insensitive.
+    final lowered = resolved.toLowerCase();
+    final hasAllowedExt = _saveImageAllowedExtensions.any(lowered.endsWith);
+    if (!hasAllowedExt) {
+      return _error(
+        'save_generated_image: extension not allowed; expected one of '
+        '${_saveImageAllowedExtensions.join(", ")}',
+      );
+    }
+
+    // Decode bytes — defensive against malformed base64 strings.
+    Uint8List bytes;
+    try {
+      bytes = base64Decode(contentB64);
+    } catch (e) {
+      return _error('save_generated_image: invalid base64 payload: $e');
+    }
+    if (bytes.isEmpty) {
+      return _error('save_generated_image: decoded payload is empty');
+    }
+    if (bytes.length > _saveImageMaxBytes) {
+      return _error(
+        'save_generated_image: image too large: ${bytes.length} bytes '
+        '(max ${_saveImageMaxBytes ~/ 1024 ~/ 1024} MB)',
+      );
+    }
+
+    try {
+      final target = File(resolved);
+      if (createDirs) {
+        await target.parent.create(recursive: true);
+      }
+      // Atomic write: stage to ``<target>.part`` then rename so a crash or
+      // power loss never produces a half-baked image at the canonical path.
+      final stagingPath = '$resolved.part';
+      final staging = File(stagingPath);
+      await staging.writeAsBytes(bytes, flush: true);
+      // ``rename`` overwrites on POSIX; on Windows ``File.rename`` fails when
+      // the target exists, so delete first.
+      if (await target.exists() && Platform.isWindows) {
+        await target.delete();
+      }
+      await staging.rename(resolved);
+      debugPrint(
+        '[DesktopTool] saveGeneratedImage: wrote ${bytes.length} bytes to $resolved',
+      );
+      return _success(resolved);
+    } catch (e) {
+      return _error('Failed to save generated image: $e');
     }
   }
 
@@ -510,6 +682,9 @@ abstract final class DesktopToolExecutor {
   /// Maximum bytes per raw image file to consider for thumbnail creation.
   static const int _maxScanImageBytes = 20 * 1024 * 1024; // 20 MB
 
+  /// Hard cap on the number of image files collected during recursive scans.
+  static const int _maxRecursiveFiles = 500;
+
   /// Image extensions accepted by the scan (subset of [previewImage]).
   static const Set<String> _scanExtensions = {
     '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp',
@@ -520,11 +695,15 @@ abstract final class DesktopToolExecutor {
   /// Reads `.ai_image_index.json` for cached captions; returns base64
   /// thumbnails only for uncached images.  Thumbnails are resized to
   /// [_thumbMaxDim] px on the longest edge to minimize transfer size.
+  ///
+  /// Supports recursive scanning via the `recursive` argument (default false).
+  /// Hard cap: [_maxRecursiveFiles] files regardless of `max_files`.
   static Future<Map<String, dynamic>> scanImagesForMatching(
     Map<String, dynamic> args,
   ) async {
     final rawPath = args['path'] as String? ?? '';
     final maxFiles = (args['max_files'] as int?) ?? 10;
+    final recursive = (args['recursive'] as bool?) ?? false;
 
     if (rawPath.isEmpty) return _error('path is required');
 
@@ -536,16 +715,19 @@ abstract final class DesktopToolExecutor {
       return _error('Directory not found: $rawPath');
     }
 
-    // 1. Collect candidate image files (non-recursive, limited).
+    // 1. Collect candidate image files.
     final imageFiles = <File>[];
+    final collectLimit = recursive ? _maxRecursiveFiles : maxFiles * 3;
     try {
-      await for (final entity in dir.list(followLinks: false)) {
+      await for (final entity in dir.list(
+        recursive: recursive,
+        followLinks: false,
+      )) {
         if (entity is File) {
           final ext = p.extension(entity.path).toLowerCase();
           if (_scanExtensions.contains(ext)) {
             imageFiles.add(entity);
-            // Pre-limit to avoid scanning extremely large directories.
-            if (imageFiles.length >= maxFiles * 3) break;
+            if (imageFiles.length >= collectLimit) break;
           }
         }
       }
@@ -586,10 +768,17 @@ abstract final class DesktopToolExecutor {
       // Ignore corrupt or unreadable cache files.
     }
 
-    final cachedImages = <Map<String, dynamic>>[];
+    // Build a lookup map: "filename|size_bytes" → caption for fast O(1) hits.
+    final captionLookup = <String, String>{};
     if (existingIndex['images'] is List) {
       for (final entry in existingIndex['images'] as List) {
-        if (entry is Map<String, dynamic>) cachedImages.add(entry);
+        if (entry is Map<String, dynamic> && entry['caption'] is String) {
+          final fn = entry['filename'] as String? ?? '';
+          final sb = entry['size_bytes'];
+          if (fn.isNotEmpty && sb != null) {
+            captionLookup['$fn|$sb'] = entry['caption'] as String;
+          }
+        }
       }
     }
 
@@ -608,18 +797,14 @@ abstract final class DesktopToolExecutor {
       final filename = p.basename(file.path);
 
       // Check cache (match by filename + size).
-      final cached = cachedImages
-          .where(
-            (c) => c['filename'] == filename && c['size_bytes'] == sizeBytes,
-          )
-          .firstOrNull;
+      final cachedCaption = captionLookup['$filename|$sizeBytes'];
 
-      if (cached != null && cached['caption'] is String) {
+      if (cachedCaption != null) {
         results.add({
           'filename': filename,
           'path': file.path,
           'size_bytes': sizeBytes,
-          'cached_caption': cached['caption'],
+          'cached_caption': cachedCaption,
         });
         continue;
       }
@@ -648,6 +833,78 @@ abstract final class DesktopToolExecutor {
       'scanned': results.length,
       'files': results,
     });
+  }
+
+  /// Persist newly-generated Vision LLM captions to `.ai_image_index.json`.
+  ///
+  /// Called by the Python agent after `match_images_with_vision` generates
+  /// new captions.  Merges incoming entries with any existing cache file,
+  /// deduplicating by filename + size_bytes (newer entries win).
+  static Future<Map<String, dynamic>> updateImageIndex(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final entries = args['entries'] as List?;
+
+    if (rawPath.isEmpty) return _error('path is required');
+    if (entries == null || entries.isEmpty) return _error('entries is required');
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final indexFile = File(p.join(resolved, '.ai_image_index.json'));
+
+    // Read existing index.
+    List<Map<String, dynamic>> existing = [];
+    try {
+      if (await indexFile.exists()) {
+        final content = await indexFile.readAsString();
+        final decoded = jsonDecode(content);
+        if (decoded is Map<String, dynamic> && decoded['images'] is List) {
+          for (final e in decoded['images'] as List) {
+            if (e is Map<String, dynamic>) existing.add(e);
+          }
+        }
+      }
+    } catch (_) {
+      // Start fresh if corrupt.
+    }
+
+    // Build lookup for dedup: "filename|size_bytes" → index in existing.
+    final lookup = <String, int>{};
+    for (var i = 0; i < existing.length; i++) {
+      final fn = existing[i]['filename'] as String? ?? '';
+      final sb = existing[i]['size_bytes'];
+      if (fn.isNotEmpty && sb != null) lookup['$fn|$sb'] = i;
+    }
+
+    // Merge new entries.
+    for (final entry in entries) {
+      if (entry is! Map<String, dynamic>) continue;
+      final fn = entry['filename'] as String? ?? '';
+      final sb = entry['size_bytes'];
+      final caption = entry['caption'] as String? ?? '';
+      if (fn.isEmpty || sb == null || caption.isEmpty) continue;
+
+      final key = '$fn|$sb';
+      final merged = {'filename': fn, 'size_bytes': sb, 'caption': caption};
+      if (lookup.containsKey(key)) {
+        existing[lookup[key]!] = merged;
+      } else {
+        lookup[key] = existing.length;
+        existing.add(merged);
+      }
+    }
+
+    // Write back.
+    try {
+      final json = jsonEncode({'images': existing});
+      await indexFile.writeAsString(json, flush: true);
+    } catch (e) {
+      return _error('Failed to write cache: $e');
+    }
+
+    return _success('Updated ${entries.length} entries');
   }
 
   /// Execute a single shell command.
@@ -882,8 +1139,12 @@ abstract final class DesktopToolExecutor {
         'file_info' => await fileInfo(args),
         'preview_image' => await previewImage(args),
         'find_images_matching' => await scanImagesForMatching(args),
+        'index_images' => await scanImagesForMatching(args),
+        'update_image_index' => await updateImageIndex(args),
+        'export_document' => await doc_export.exportDocument(args),
         'run_command' => await runCommand(args),
         'run_script' => await runScript(args),
+        'save_generated_image' => await saveGeneratedImage(args),
         _ => _error('Unknown desktop command: $command'),
       };
     } catch (e) {

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../core/theme/app_markdown_style.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../skills/presentation/skill_notifier.dart';
@@ -79,7 +80,6 @@ class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
     AppLocalizations l10n,
   ) async {
     if (_isWorking) return;
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _isWorking = true);
     final err = await ref
         .read(marketplaceDetailProvider(widget.summary.id).notifier)
@@ -101,23 +101,21 @@ class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
       if (detail.itemType == 'SKILL') {
         ref.invalidate(skillNotifierProvider);
       }
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.marketplaceInstallSuccess),
-          action: detail.itemType == 'SKILL'
-              ? SnackBarAction(
-                  label: l10n.marketplaceManageSkills,
-                  onPressed: () {
-                    if (context.mounted) {
-                      context.push(AppConstants.skillsSettingsPath);
-                    }
-                  },
-                )
-              : null,
-        ),
+      ref.notify.success(
+        l10n.marketplaceInstallSuccess,
+        action: detail.itemType == 'SKILL'
+            ? NotificationAction(
+                label: l10n.marketplaceManageSkills,
+                onPressed: () {
+                  if (context.mounted) {
+                    context.push(AppConstants.skillsSettingsPath);
+                  }
+                },
+              )
+            : null,
       );
     } else {
-      messenger.showSnackBar(SnackBar(content: Text(err)));
+      ref.notify.error(err);
     }
   }
 
@@ -127,7 +125,6 @@ class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
     AppLocalizations l10n,
   ) async {
     if (_isWorking) return;
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _isWorking = true);
     final err = await ref
         .read(marketplaceDetailProvider(widget.summary.id).notifier)
@@ -146,11 +143,9 @@ class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
       if (detail.itemType == 'SKILL') {
         ref.invalidate(skillNotifierProvider);
       }
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.marketplaceUninstallSuccess)),
-      );
+      ref.notify.success(l10n.marketplaceUninstallSuccess);
     } else {
-      messenger.showSnackBar(SnackBar(content: Text(err)));
+      ref.notify.error(err);
     }
   }
 
@@ -159,13 +154,12 @@ class _MarketplaceDetailPageState extends ConsumerState<MarketplaceDetailPage> {
     int rating,
     AppLocalizations l10n,
   ) async {
-    final messenger = ScaffoldMessenger.of(context);
     final err = await ref
         .read(marketplaceDetailProvider(widget.summary.id).notifier)
         .rate(rating);
     if (!mounted) return;
     if (err != null) {
-      messenger.showSnackBar(SnackBar(content: Text(err)));
+      ref.notify.error(err);
     }
   }
 }

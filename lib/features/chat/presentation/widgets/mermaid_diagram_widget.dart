@@ -369,15 +369,19 @@ class _SourcePreview extends StatelessWidget {
             onCopy: () => Clipboard.setData(ClipboardData(text: source)),
           ),
           const Divider(height: 1),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(12),
-            child: SelectableText(
-              source,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 13,
-                height: 1.5,
+          // Opt out of the parent message-level SelectionArea so the inner
+          // SelectableText manages its own selection independently.
+          SelectionContainer.disabled(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(12),
+              child: SelectableText(
+                source,
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  height: 1.5,
+                ),
               ),
             ),
           ),

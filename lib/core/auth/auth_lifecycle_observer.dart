@@ -41,6 +41,23 @@ class AuthLifecycleObserver extends WidgetsBindingObserver {
 
   final WidgetRef _ref;
 
+  /// Minimum interval between two consecutive eager refresh attempts.
+  ///
+  /// On platforms that fire `AppLifecycleState.resumed` whenever the system
+  /// shows a permission dialog (camera / photo / Bluetooth picker on iOS,
+  /// runtime permission grant on Android, file picker on desktop), without
+  /// debouncing this observer can issue 5–10 refresh requests in the same
+  /// second, each consuming an upstream rate-limit slot and (on the
+  /// rotating-refresh-token deployment) invalidating the previous token
+  /// mid-flight.  60 seconds is a conservative ceiling — the access token
+  /// lifetime is 15 minutes by default, so even one refresh per minute
+  /// stays comfortably ahead of expiry.
+  static const Duration _minRefreshInterval = Duration(seconds: 60);
+
+  /// Wall-clock timestamp of the most recent successful (or attempted)
+  /// refresh.  `null` until the first resume.
+  DateTime? _lastRefreshAt;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -54,6 +71,20 @@ class AuthLifecycleObserver extends WidgetsBindingObserver {
     // hasToken is a synchronous in-memory check — avoids a Keychain read
     // on every resume for users who are not logged in.
     if (!manager.hasToken) return;
+
+    final now = DateTime.now();
+    if (_lastRefreshAt != null &&
+        now.difference(_lastRefreshAt!) < _minRefreshInterval) {
+      // Debounce: a quick succession of resume callbacks (permission
+      // dialog, file picker round-trip, …) must not produce a burst of
+      // refresh calls.  See [_minRefreshInterval] doc for rationale.
+      debugPrint(
+        '[AuthLifecycleObserver] App resumed within '
+        '${_minRefreshInterval.inSeconds}s of last refresh — skipping',
+      );
+      return;
+    }
+    _lastRefreshAt = now;
 
     debugPrint(
       '[AuthLifecycleObserver] App resumed — proactively refreshing token',

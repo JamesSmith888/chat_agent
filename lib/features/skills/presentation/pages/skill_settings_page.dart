@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../marketplace/presentation/marketplace_notifier.dart';
 import '../../../skills/domain/skill_file_info.dart';
@@ -121,7 +122,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
               files: pendingFiles.isEmpty ? null : pendingFiles,
             );
         if (error != null && context.mounted) {
-          _showSnackBar(context, error, isError: true);
+          _showSnackBar(error, isError: true);
         }
       }
     } finally {
@@ -203,7 +204,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
 
         final parsed = _parseSkillMd(content);
         if (parsed == null) {
-          _showSnackBar(context, l10n.skillsImportInvalidFormat, isError: true);
+          _showSnackBar(l10n.skillsImportInvalidFormat, isError: true);
           return;
         }
 
@@ -272,16 +273,14 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
   }
 
   void _showSnackBar(
-    BuildContext context,
     String message, {
     bool isError = false,
   }) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
-      ),
-    );
+    if (isError) {
+      ref.notify.error(message);
+    } else {
+      ref.notify.success(message);
+    }
   }
 }
 
@@ -829,12 +828,8 @@ class _ExistingFileRow extends ConsumerWidget {
       );
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.commonError),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        ProviderScope.containerOf(context).read(appNotifierProvider.notifier)
+            .error(AppLocalizations.of(context)!.commonError);
       }
       return;
     }
@@ -1086,12 +1081,8 @@ class _SkillCard extends ConsumerWidget {
               files: pendingFiles.isEmpty ? null : pendingFiles,
             );
         if (error != null && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(error),
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-          );
+          ProviderScope.containerOf(context).read(appNotifierProvider.notifier)
+              .error(error);
         }
       }
     } finally {

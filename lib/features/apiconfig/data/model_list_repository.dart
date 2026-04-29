@@ -37,6 +37,27 @@ class ModelListRepository {
         .map((m) => ModelInfo.fromJson(m as Map<String, dynamic>))
         .toList();
   }
+
+  /// Check whether AI image generation is available for the current user.
+  ///
+  /// Returns a record with `available`, `provider`, and `model` — or a
+  /// fallback "unavailable" result on any network error.
+  Future<({bool available, String? provider, String? model})>
+      checkImageGenCapability() async {
+    try {
+      final response = await _agentDio.post(
+        '${AppConstants.apiPrefix}/models/image-gen-capability',
+      );
+      final data = response.data as Map<String, dynamic>;
+      return (
+        available: data['available'] as bool? ?? false,
+        provider: data['provider'] as String?,
+        model: data['model'] as String?,
+      );
+    } catch (_) {
+      return (available: false, provider: null, model: null);
+    }
+  }
 }
 
 final modelListRepositoryProvider = Provider<ModelListRepository>((ref) {

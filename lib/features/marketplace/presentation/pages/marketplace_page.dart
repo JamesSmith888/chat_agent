@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../marketplace_notifier.dart';
 import '../../domain/marketplace_item.dart';
@@ -131,18 +132,15 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage> {
     String message,
     AppLocalizations l10n,
   ) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Theme.of(context).colorScheme.error,
-      ),
-    );
+    ProviderScope.containerOf(context)
+        .read(appNotifierProvider.notifier)
+        .error(message);
   }
 
   static void _showSuccess(BuildContext context, String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ProviderScope.containerOf(context)
+        .read(appNotifierProvider.notifier)
+        .success(message);
   }
 }
 

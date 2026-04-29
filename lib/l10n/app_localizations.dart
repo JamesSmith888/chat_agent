@@ -275,7 +275,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatWelcomeSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'你可以随时让我使用配置好的技能 (Skills) 与工具 (MCP) 来完成任务，或者直接和我聊天。'**
+  /// **'我可以帮你规划任务、检索资料、生成图文、运行代码、操控你的电脑或手机，并把经验沉淀为长期记忆。\n直接说出你的目标，我会自己挑选合适的技能与工具。'**
   String get chatWelcomeSubtitle;
 
   /// No description provided for @chatErrorSend.
@@ -355,6 +355,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'确认删除这条对话？'**
   String get chatDeleteConversationConfirm;
+
+  /// No description provided for @chatTimeJustNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'刚刚'**
+  String get chatTimeJustNow;
+
+  /// No description provided for @chatTimeMinutesAgo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 分钟前'**
+  String chatTimeMinutesAgo(int count);
+
+  /// No description provided for @chatTimeHoursAgo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 小时前'**
+  String chatTimeHoursAgo(int count);
+
+  /// No description provided for @chatTimeDaysAgo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 天前'**
+  String chatTimeDaysAgo(int count);
 
   /// No description provided for @chatMessageActions.
   ///
@@ -451,6 +475,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已终止'**
   String get chatToolCallTerminated;
+
+  /// No description provided for @chatSubagentProgressTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'子 Agent 进度'**
+  String get chatSubagentProgressTitle;
 
   /// No description provided for @settingsTitle.
   ///
@@ -565,6 +595,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'操作失败，请重试'**
   String get commonError;
+
+  /// No description provided for @notificationViewDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看详情'**
+  String get notificationViewDetails;
+
+  /// No description provided for @notificationCollapseDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起详情'**
+  String get notificationCollapseDetails;
+
+  /// No description provided for @notificationDismiss.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get notificationDismiss;
 
   /// No description provided for @mcpSettingsTitle.
   ///
@@ -1418,18 +1466,6 @@ abstract class AppLocalizations {
   /// **'该服务未提供模型列表，请手动输入模型名称'**
   String get apiconfigCustomModelEmpty;
 
-  /// No description provided for @apiconfigEnableThinking.
-  ///
-  /// In zh, this message translates to:
-  /// **'启用深度思考 (Thinking)'**
-  String get apiconfigEnableThinking;
-
-  /// No description provided for @apiconfigEnableThinkingHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'适用于支持推理的模型（如 Qwen3、DeepSeek-R1），思考更深入但响应更慢'**
-  String get apiconfigEnableThinkingHint;
-
   /// No description provided for @apiconfigVisionModel.
   ///
   /// In zh, this message translates to:
@@ -1453,6 +1489,60 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'未设置'**
   String get apiconfigVisionModelNotSet;
+
+  /// No description provided for @apiconfigContextWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下文窗口'**
+  String get apiconfigContextWindow;
+
+  /// No description provided for @apiconfigContextWindowHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型最大输入 token 数。留空则由系统根据厂商接口返回或内置识别表自动推断。'**
+  String get apiconfigContextWindowHint;
+
+  /// No description provided for @apiconfigContextWindowEditHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'Token 数（例如 200000）'**
+  String get apiconfigContextWindowEditHint;
+
+  /// No description provided for @apiconfigContextWindowReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复为自动'**
+  String get apiconfigContextWindowReset;
+
+  /// No description provided for @apiconfigContextWindowSourceApi.
+  ///
+  /// In zh, this message translates to:
+  /// **'来自厂商'**
+  String get apiconfigContextWindowSourceApi;
+
+  /// No description provided for @apiconfigContextWindowSourceInferred.
+  ///
+  /// In zh, this message translates to:
+  /// **'推断值'**
+  String get apiconfigContextWindowSourceInferred;
+
+  /// No description provided for @apiconfigContextWindowSourceManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动设置'**
+  String get apiconfigContextWindowSourceManual;
+
+  /// No description provided for @apiconfigContextWindowSourceUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知'**
+  String get apiconfigContextWindowSourceUnknown;
+
+  /// No description provided for @apiconfigContextWindowInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入正整数（最大 2,000,000）'**
+  String get apiconfigContextWindowInvalid;
 
   /// No description provided for @apiconfigEmptyTitle.
   ///
@@ -2972,6 +3062,12 @@ abstract class AppLocalizations {
   /// **'断开连接'**
   String get remoteDevicesDisconnect;
 
+  /// No description provided for @remoteDevicesDisconnectFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开失败'**
+  String get remoteDevicesDisconnectFailed;
+
   /// No description provided for @imageLoadError.
   ///
   /// In zh, this message translates to:
@@ -3026,6 +3122,72 @@ abstract class AppLocalizations {
   /// **'工具'**
   String get capabilityTools;
 
+  /// No description provided for @imageGenAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'可生成图片（{provider} {model}）'**
+  String imageGenAvailable(String provider, String model);
+
+  /// No description provided for @imageGenChipLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 画图'**
+  String get imageGenChipLabel;
+
+  /// No description provided for @imageGenInfoTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 图片生成'**
+  String get imageGenInfoTitle;
+
+  /// No description provided for @imageGenInfoBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'直接告诉 AI 你想要什么图片，例如：\n\n• \"帮我画一只在月光下奔跑的猫\"\n• \"生成一张日落海滩的壁纸，16:9\"\n\n支持指定风格、构图和画面比例。'**
+  String get imageGenInfoBody;
+
+  /// No description provided for @imageGenInfoBodyI2I.
+  ///
+  /// In zh, this message translates to:
+  /// **'\n\n你还可以上传参考图片，让 AI 基于参考图进行创作（图生图）。'**
+  String get imageGenInfoBodyI2I;
+
+  /// No description provided for @imageGenInfoGotIt.
+  ///
+  /// In zh, this message translates to:
+  /// **'知道了'**
+  String get imageGenInfoGotIt;
+
+  /// No description provided for @imageGenSuggestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'🎨 试试让 AI 画一张图'**
+  String get imageGenSuggestion;
+
+  /// No description provided for @imageGenSuggestionPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'帮我画一张'**
+  String get imageGenSuggestionPrompt;
+
+  /// No description provided for @imageGenConfigHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'✨ 此配置同时支持 AI 图片生成'**
+  String get imageGenConfigHint;
+
+  /// No description provided for @imageGenConfigHintI2I.
+  ///
+  /// In zh, this message translates to:
+  /// **'✨ 此配置支持 AI 图片生成和图生图'**
+  String get imageGenConfigHintI2I;
+
+  /// No description provided for @imageGenCrossProviderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'💡 添加一个 OpenAI 或 MiniMax 配置即可同时使用 AI 绘图功能，AI 会自动询问你选择哪个绘图模型'**
+  String get imageGenCrossProviderHint;
+
   /// No description provided for @relatedImagesTitle.
   ///
   /// In zh, this message translates to:
@@ -3053,8 +3215,104 @@ abstract class AppLocalizations {
   /// No description provided for @workflowStepModelCall.
   ///
   /// In zh, this message translates to:
-  /// **'生成回复'**
+  /// **'首字响应'**
   String get workflowStepModelCall;
+
+  /// No description provided for @workflowStepTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'总耗时'**
+  String get workflowStepTotal;
+
+  /// No description provided for @memorySheetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本次检索到的记忆'**
+  String get memorySheetTitle;
+
+  /// No description provided for @memorySheetEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'本轮没有检索到任何记忆'**
+  String get memorySheetEmpty;
+
+  /// No description provided for @memorySheetSourceVector.
+  ///
+  /// In zh, this message translates to:
+  /// **'向量'**
+  String get memorySheetSourceVector;
+
+  /// No description provided for @memorySheetSourceKeyword.
+  ///
+  /// In zh, this message translates to:
+  /// **'关键词'**
+  String get memorySheetSourceKeyword;
+
+  /// No description provided for @memorySheetSourceUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知'**
+  String get memorySheetSourceUnknown;
+
+  /// No description provided for @memorySheetItemCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {count} 条'**
+  String memorySheetItemCount(int count);
+
+  /// No description provided for @memoryGroupProfile.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户画像'**
+  String get memoryGroupProfile;
+
+  /// No description provided for @memoryGroupBehavioralRule.
+  ///
+  /// In zh, this message translates to:
+  /// **'行为规则'**
+  String get memoryGroupBehavioralRule;
+
+  /// No description provided for @memoryGroupLesson.
+  ///
+  /// In zh, this message translates to:
+  /// **'经验教训'**
+  String get memoryGroupLesson;
+
+  /// No description provided for @memoryGroupSkillSuggestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'技能建议'**
+  String get memoryGroupSkillSuggestion;
+
+  /// No description provided for @memoryGroupSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话摘要'**
+  String get memoryGroupSummary;
+
+  /// No description provided for @memoryGroupNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'事实笔记'**
+  String get memoryGroupNote;
+
+  /// No description provided for @memoryGroupEpisodic.
+  ///
+  /// In zh, this message translates to:
+  /// **'历史事件'**
+  String get memoryGroupEpisodic;
+
+  /// No description provided for @memoryGroupOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get memoryGroupOther;
+
+  /// No description provided for @memorySheetTapHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击查看本次检索到的记忆条目'**
+  String get memorySheetTapHint;
 
   /// No description provided for @remoteToolExecuting.
   ///
@@ -3103,6 +3361,126 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'清除'**
   String get clearAll;
+
+  /// No description provided for @workerExecutingTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在执行远程任务: {name}'**
+  String workerExecutingTask(String name);
+
+  /// No description provided for @workerExecutingTasks.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在执行 {count} 个远程任务'**
+  String workerExecutingTasks(int count);
+
+  /// No description provided for @approvalSettingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动审批模式'**
+  String get approvalSettingsTitle;
+
+  /// No description provided for @approvalSettingsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具调用授权策略'**
+  String get approvalSettingsSubtitle;
+
+  /// No description provided for @approvalSettingsHelpTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'什么是自动审批？'**
+  String get approvalSettingsHelpTitle;
+
+  /// No description provided for @approvalSettingsHelpContent.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 调用敏感工具（如执行系统命令、写入文件）时需要授权。开启自动审批后，Agent 会先用静态规则拦截高危操作，再由 LLM 评估剩余请求；危险操作永远会停下来征询您的同意。'**
+  String get approvalSettingsHelpContent;
+
+  /// No description provided for @approvalModeManualTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动审批（默认）'**
+  String get approvalModeManualTitle;
+
+  /// No description provided for @approvalModeManualSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有工具调用都弹出授权窗'**
+  String get approvalModeManualSubtitle;
+
+  /// No description provided for @approvalModeConservativeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'保守自动审批'**
+  String get approvalModeConservativeTitle;
+
+  /// No description provided for @approvalModeConservativeSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅自动批准明显安全的操作'**
+  String get approvalModeConservativeSubtitle;
+
+  /// No description provided for @approvalModePermissiveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'宽松自动审批'**
+  String get approvalModePermissiveTitle;
+
+  /// No description provided for @approvalModePermissiveSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'对常规读写操作放行，仅高危请求弹窗'**
+  String get approvalModePermissiveSubtitle;
+
+  /// No description provided for @approvalModeUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动审批模式已更新'**
+  String get approvalModeUpdated;
+
+  /// No description provided for @approvalModeSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存失败：{error}'**
+  String approvalModeSaveFailed(String error);
+
+  /// No description provided for @approvalAutoApproved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自动批准'**
+  String get approvalAutoApproved;
+
+  /// No description provided for @approvalAutoDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自动拒绝'**
+  String get approvalAutoDenied;
+
+  /// No description provided for @approvalSourceRule.
+  ///
+  /// In zh, this message translates to:
+  /// **'静态规则'**
+  String get approvalSourceRule;
+
+  /// No description provided for @approvalSourceLlm.
+  ///
+  /// In zh, this message translates to:
+  /// **'LLM 判定'**
+  String get approvalSourceLlm;
+
+  /// No description provided for @approvalSourceUserPref.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户偏好'**
+  String get approvalSourceUserPref;
+
+  /// No description provided for @approvalSourceFallback.
+  ///
+  /// In zh, this message translates to:
+  /// **'安全降级'**
+  String get approvalSourceFallback;
 }
 
 class _AppLocalizationsDelegate

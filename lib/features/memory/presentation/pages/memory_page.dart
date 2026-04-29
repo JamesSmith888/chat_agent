@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../memory_notifier.dart';
 import '../../domain/user_memory.dart';
@@ -106,11 +107,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
   Future<void> _deleteItem(String id) async {
     final success = await ref.read(memoryProvider.notifier).delete(id);
     if (!success && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.memoryDeleteError),
-        ),
-      );
+      ref.notify.error(AppLocalizations.of(context)!.memoryDeleteError);
     }
   }
 
@@ -140,13 +137,11 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
     if (confirmed == true && mounted) {
       final success = await ref.read(memoryProvider.notifier).clearAll();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              success ? l10n.memoryClearAllSuccess : l10n.memoryDeleteError,
-            ),
-          ),
-        );
+        if (success) {
+          ref.notify.success(l10n.memoryClearAllSuccess);
+        } else {
+          ref.notify.error(l10n.memoryDeleteError);
+        }
       }
     }
   }

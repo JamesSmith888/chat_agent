@@ -20,10 +20,15 @@ class CapabilityBadges extends StatelessWidget {
   Widget build(BuildContext context) {
     final badges = _buildBadges(context);
     if (badges.isEmpty) return const SizedBox.shrink();
-    return Wrap(
-      spacing: 2,
-      runSpacing: 0,
-      children: badges,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        for (int i = 0; i < badges.length; i++) ...[
+          if (i > 0) const SizedBox(width: 2),
+          badges[i],
+        ],
+      ],
     );
   }
 
@@ -70,7 +75,8 @@ class CapabilityBadges extends StatelessWidget {
         fontSize: iconSize - 2,
         color: color,
         fontWeight: FontWeight.w500,
-        height: 1.4,
+        height: 1.0,
+        leadingDistribution: TextLeadingDistribution.even,
       ),
     );
   }

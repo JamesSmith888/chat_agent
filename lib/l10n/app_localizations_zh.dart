@@ -97,7 +97,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatWelcomeSubtitle =>
-      '你可以随时让我使用配置好的技能 (Skills) 与工具 (MCP) 来完成任务，或者直接和我聊天。';
+      '我可以帮你规划任务、检索资料、生成图文、运行代码、操控你的电脑或手机，并把经验沉淀为长期记忆。\n直接说出你的目标，我会自己挑选合适的技能与工具。';
 
   @override
   String get chatErrorSend => '发送失败，请重试';
@@ -139,6 +139,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatDeleteConversationConfirm => '确认删除这条对话？';
+
+  @override
+  String get chatTimeJustNow => '刚刚';
+
+  @override
+  String chatTimeMinutesAgo(int count) {
+    return '$count 分钟前';
+  }
+
+  @override
+  String chatTimeHoursAgo(int count) {
+    return '$count 小时前';
+  }
+
+  @override
+  String chatTimeDaysAgo(int count) {
+    return '$count 天前';
+  }
 
   @override
   String get chatMessageActions => '消息操作';
@@ -189,6 +207,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatToolCallTerminated => '已终止';
+
+  @override
+  String get chatSubagentProgressTitle => '子 Agent 进度';
 
   @override
   String get settingsTitle => '设置';
@@ -246,6 +267,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get commonError => '操作失败，请重试';
+
+  @override
+  String get notificationViewDetails => '查看详情';
+
+  @override
+  String get notificationCollapseDetails => '收起详情';
+
+  @override
+  String get notificationDismiss => '关闭';
 
   @override
   String get mcpSettingsTitle => 'MCP 工具管理';
@@ -706,13 +736,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apiconfigCustomModelEmpty => '该服务未提供模型列表，请手动输入模型名称';
 
   @override
-  String get apiconfigEnableThinking => '启用深度思考 (Thinking)';
-
-  @override
-  String get apiconfigEnableThinkingHint =>
-      '适用于支持推理的模型（如 Qwen3、DeepSeek-R1），思考更深入但响应更慢';
-
-  @override
   String get apiconfigVisionModel => '视觉模型';
 
   @override
@@ -723,6 +746,34 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get apiconfigVisionModelNotSet => '未设置';
+
+  @override
+  String get apiconfigContextWindow => '上下文窗口';
+
+  @override
+  String get apiconfigContextWindowHint =>
+      '模型最大输入 token 数。留空则由系统根据厂商接口返回或内置识别表自动推断。';
+
+  @override
+  String get apiconfigContextWindowEditHint => 'Token 数（例如 200000）';
+
+  @override
+  String get apiconfigContextWindowReset => '恢复为自动';
+
+  @override
+  String get apiconfigContextWindowSourceApi => '来自厂商';
+
+  @override
+  String get apiconfigContextWindowSourceInferred => '推断值';
+
+  @override
+  String get apiconfigContextWindowSourceManual => '手动设置';
+
+  @override
+  String get apiconfigContextWindowSourceUnknown => '未知';
+
+  @override
+  String get apiconfigContextWindowInvalid => '请输入正整数（最大 2,000,000）';
 
   @override
   String get apiconfigEmptyTitle => '尚未添加 API Key 配置';
@@ -1519,6 +1570,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteDevicesDisconnect => '断开连接';
 
   @override
+  String get remoteDevicesDisconnectFailed => '断开失败';
+
+  @override
   String get imageLoadError => '图片加载失败';
 
   @override
@@ -1546,6 +1600,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get capabilityTools => '工具';
 
   @override
+  String imageGenAvailable(String provider, String model) {
+    return '可生成图片（$provider $model）';
+  }
+
+  @override
+  String get imageGenChipLabel => 'AI 画图';
+
+  @override
+  String get imageGenInfoTitle => 'AI 图片生成';
+
+  @override
+  String get imageGenInfoBody =>
+      '直接告诉 AI 你想要什么图片，例如：\n\n• \"帮我画一只在月光下奔跑的猫\"\n• \"生成一张日落海滩的壁纸，16:9\"\n\n支持指定风格、构图和画面比例。';
+
+  @override
+  String get imageGenInfoBodyI2I => '\n\n你还可以上传参考图片，让 AI 基于参考图进行创作（图生图）。';
+
+  @override
+  String get imageGenInfoGotIt => '知道了';
+
+  @override
+  String get imageGenSuggestion => '🎨 试试让 AI 画一张图';
+
+  @override
+  String get imageGenSuggestionPrompt => '帮我画一张';
+
+  @override
+  String get imageGenConfigHint => '✨ 此配置同时支持 AI 图片生成';
+
+  @override
+  String get imageGenConfigHintI2I => '✨ 此配置支持 AI 图片生成和图生图';
+
+  @override
+  String get imageGenCrossProviderHint =>
+      '💡 添加一个 OpenAI 或 MiniMax 配置即可同时使用 AI 绘图功能，AI 会自动询问你选择哪个绘图模型';
+
+  @override
   String get relatedImagesTitle => '相关图片';
 
   @override
@@ -1558,7 +1649,57 @@ class AppLocalizationsZh extends AppLocalizations {
   String get workflowStepMemoryRetrieval => '记忆检索';
 
   @override
-  String get workflowStepModelCall => '生成回复';
+  String get workflowStepModelCall => '首字响应';
+
+  @override
+  String get workflowStepTotal => '总耗时';
+
+  @override
+  String get memorySheetTitle => '本次检索到的记忆';
+
+  @override
+  String get memorySheetEmpty => '本轮没有检索到任何记忆';
+
+  @override
+  String get memorySheetSourceVector => '向量';
+
+  @override
+  String get memorySheetSourceKeyword => '关键词';
+
+  @override
+  String get memorySheetSourceUnknown => '未知';
+
+  @override
+  String memorySheetItemCount(int count) {
+    return '共 $count 条';
+  }
+
+  @override
+  String get memoryGroupProfile => '用户画像';
+
+  @override
+  String get memoryGroupBehavioralRule => '行为规则';
+
+  @override
+  String get memoryGroupLesson => '经验教训';
+
+  @override
+  String get memoryGroupSkillSuggestion => '技能建议';
+
+  @override
+  String get memoryGroupSummary => '对话摘要';
+
+  @override
+  String get memoryGroupNote => '事实笔记';
+
+  @override
+  String get memoryGroupEpisodic => '历史事件';
+
+  @override
+  String get memoryGroupOther => '其他';
+
+  @override
+  String get memorySheetTapHint => '点击查看本次检索到的记忆条目';
 
   @override
   String get remoteToolExecuting => 'PC 正在执行';
@@ -1587,4 +1728,71 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clearAll => '清除';
+
+  @override
+  String workerExecutingTask(String name) {
+    return '正在执行远程任务: $name';
+  }
+
+  @override
+  String workerExecutingTasks(int count) {
+    return '正在执行 $count 个远程任务';
+  }
+
+  @override
+  String get approvalSettingsTitle => '自动审批模式';
+
+  @override
+  String get approvalSettingsSubtitle => '工具调用授权策略';
+
+  @override
+  String get approvalSettingsHelpTitle => '什么是自动审批？';
+
+  @override
+  String get approvalSettingsHelpContent =>
+      'Agent 调用敏感工具（如执行系统命令、写入文件）时需要授权。开启自动审批后，Agent 会先用静态规则拦截高危操作，再由 LLM 评估剩余请求；危险操作永远会停下来征询您的同意。';
+
+  @override
+  String get approvalModeManualTitle => '手动审批（默认）';
+
+  @override
+  String get approvalModeManualSubtitle => '所有工具调用都弹出授权窗';
+
+  @override
+  String get approvalModeConservativeTitle => '保守自动审批';
+
+  @override
+  String get approvalModeConservativeSubtitle => '仅自动批准明显安全的操作';
+
+  @override
+  String get approvalModePermissiveTitle => '宽松自动审批';
+
+  @override
+  String get approvalModePermissiveSubtitle => '对常规读写操作放行，仅高危请求弹窗';
+
+  @override
+  String get approvalModeUpdated => '自动审批模式已更新';
+
+  @override
+  String approvalModeSaveFailed(String error) {
+    return '保存失败：$error';
+  }
+
+  @override
+  String get approvalAutoApproved => '已自动批准';
+
+  @override
+  String get approvalAutoDenied => '已自动拒绝';
+
+  @override
+  String get approvalSourceRule => '静态规则';
+
+  @override
+  String get approvalSourceLlm => 'LLM 判定';
+
+  @override
+  String get approvalSourceUserPref => '用户偏好';
+
+  @override
+  String get approvalSourceFallback => '安全降级';
 }

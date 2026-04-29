@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../chat/data/conversation_repository.dart';
 import '../../../../core/responsive/responsive_center.dart';
@@ -49,9 +50,7 @@ class _SystemPromptPageState extends ConsumerState<SystemPromptPage> {
     // Invalidate the provider so other widgets see the updated value.
     ref.invalidate(systemPromptProvider);
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.systemPromptSaved)));
+      ref.notify.success(l10n.systemPromptSaved);
       context.pop();
     }
   }
@@ -62,9 +61,7 @@ class _SystemPromptPageState extends ConsumerState<SystemPromptPage> {
     await prefs.remove(AppConstants.customSystemPromptKey);
     ref.invalidate(systemPromptProvider);
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.systemPromptCleared)));
+      ref.notify.success(l10n.systemPromptCleared);
       context.pop();
     }
   }

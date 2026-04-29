@@ -98,3 +98,62 @@ chat_agent/
 │   └── shared/widgets/loading_button.dart
 └── test/
 ```
+
+---
+
+## 桌面平台架构
+
+### DesktopToolExecutor
+
+`DesktopToolExecutor`（`lib/core/services/desktop_tool_executor.dart`）在 macOS / Windows / Linux 平台可用（`isSupported` 属性检测），提供文件系统（read / write / list / search / create / move / delete / info）和终端（run_command / run_script）操作。
+
+**安全模型**：
+1. 路径规范化（`p.canonicalize`）+ 符号链接解析阻断遍历攻击
+2. 系统目录黑名单（`/System`、`/usr`、`/bin`、`/etc`、`/sbin`、`/var`、`C:\Windows`、`C:\Program Files`）禁止任何变更操作
+3. 白名单根目录（用户 HOME 及其子目录）限定操作范围
+4. 终端命令使用清洗后的环境变量（仅 PATH / HOME / LANG）
+5. 输出截断（stdout+stderr 合计 100 KB）
+
+`_streamResponse` 在每次 SSE 请求前通过 `DesktopToolExecutor.isSupported` 检测并在请求体中设置 `desktop_connected: bool`。Python 侧 `prepare_tools` 回调据此动态移除 `desktop__*` 工具。
+
+### 桌面安全存储
+
+`DesktopSafeStorage`（`lib/core/di/desktop_secure_storage.dart`）在所有平台均使用 `FlutterSecureStorage`，**不再回退到 `SharedPreferences`**（明文）。macOS 使用 `MacOsOptions(useDataProtectionKeyChain: false)` 访问 Keychain，无需 Keychain Sharing 授权；Windows 使用 DPAPI-backed Credential Manager；Linux 使用 libsecret / GNOME Keyring。**禁止**在任何新的存储逻辑中使用 `SharedPreferences` 存储 Token 或敏感数据。
+
+### 远程 PC Worker 服务
+
+`DesktopWorkerService`（`lib/core/services/desktop_worker_service.dart`）：PC 客户端通过 `start()` 自动连接 Python 服务器。`start()` 由 `main.dart` `_AppState` 通过 `ref.listenManual(authHasTokenProvider, ..., fireImmediately: true)` 监听认证状态自动驱动——`AsyncData(true)` 时启动，`AsyncData(false)` 时调用 `stop()` 停止；`AsyncLoading` / `AsyncError` 保持服务当前状态不变，避免瞬态重评估打断活跃连接。mobile 平台 `start()` 因 `DesktopToolExecutor.isSupported == false` 为 no-op，可安全在所有平台调用。
+
+`_connectLoop()` 指数退避重连（初始 2s，上限 30s）；收到 HTTP **401** 时先调用 `manager.refreshToken()` 尝试续签，续签成功则 `continue`（跳过退避延迟、立即重连），续签失败或 refresh token 已过期则 `_running = false` 永久停止；HTTP **403** 为硬权限失败直接停止，不尝试续签。每次连接调用 `_getOrCreateDeviceId()`（SharedPreferences key `desktop_worker_device_id`，首次随机生成 UUID 并持久化）获取稳定设备 ID，再发起 `GET /api/v1/desktop/worker/stream?device_id=<uuid>` SSE 长连接。
+
+收到 `{type: "desktop_tool_request"}` 事件后，`_runAndReport()` 调用 `DesktopToolExecutor.executeCommand()` 本地执行，将结果 POST 到 `/api/v1/chat/client-tool-result`。**禁止**对 mobile (Android / iOS) 平台启动此服务。
+
+### 远程设备选择
+
+`ChatState.targetDeviceId: String?` 存储当前会话选中的远程 PC 设备 ID，通过 `selectTargetDevice(deviceId)` 持久化到 SharedPreferences（key `conv_<convId>_targetDeviceId`）。`_streamResponse()` 将 `state.targetDeviceId` 作为 `targetDeviceId` 传入 `_repo.streamChat()`，Python 侧将 `desktop__*` 工具路由至该 PC。聊天页顶栏（仅登录用户可见）展示 `_DeviceSelectorChip`（`computer_rounded` 图标，选中时显示 Badge 小圆点），点击后弹出底通 Sheet 展示当前在线设备列表。远程设备管理页（`RemoteDevicesPage`，路径 `AppConstants.remoteDevicesPath`）可查看所有在线 PC 并强制断开；通过 Settings → AI Config 卡片 → 远程 PC 设备 进入。
+
+### 本地 stdio MCP 服务器
+
+桌面平台用户可在本机运行 stdio MCP server（如 `npx @modelcontextprotocol/server-filesystem`），Agent 通过 Desktop Worker 双向信道透明调用这些本地工具。
+
+- **依赖**：`mcp_dart: ^2.1.0`，正确 API：`McpClient(Implementation(name:, version:))`、`StdioClientTransport(StdioServerParameters(command:, args:, environment:))`、`client.connect(transport)`、`client.listTools()`、`client.callTool(CallToolRequest(name:, arguments:))`、`transport.close()`（**非** `client.disconnect()`）
+- **`LocalMcpServerConfig`**（freezed + SharedPreferences）：`id, name, command, args, env, enabled, autoStart, createdAt`；存储 key `local_mcp_servers`
+- **`LocalMcpManager`**（`lib/core/services/local_mcp_manager.dart`）：进程生命周期管理，命令白名单（`npx / uvx / node / python / python3 / deno / bun` + 绝对路径），`_buildEnv()` 用 `Platform.environment` 读取 PATH / HOME / LANG 等基线键 + 用户 env 覆盖（**禁止用 `String.fromEnvironment` 替代，那是编译期常量**），用户环境变量经 `_blockedEnvKeys` 黑名单过滤（`LD_PRELOAD` / `DYLD_*` / `NODE_OPTIONS` / `PYTHONPATH` / `CLASSPATH` 等 25 个危险变量），crash 后指数退避重启（最多 3 次，重启前显式 `_stopEntry` 清理死进程的 client/transport）；`isSupported` 仅桌面平台返回 true
+- **Provider 链**：`sharedPreferencesProvider` → `_localMcpStorageProvider` → `localMcpManagerProvider`（`ref.onDispose(manager.dispose)`）→ `localMcpNotifierProvider`（`StateNotifierProvider`）。`localMcpManagerProvider` 从 `conversation_repository.dart` 导入 `sharedPreferencesProvider`，无需修改 `main.dart`
+- **DesktopWorkerService 集成**：`connected` 事件触发 `unawaited(_startMcpServersAndReport(deviceId))`；`mcp_tool_request` 事件调用 `_executeMcpTool()`；`stop()` 中追加 `manager.stopAll()`。`_reportMcpTools()` 通过 `dioProvider` POST 到 `/api/v1/desktop/worker/mcp-tools` 上报工具清单
+- **chat_notifier 路由**：`_isClientExecutedTool()` 增加 `toolName.startsWith('lm_')` 分支；`_handleClientTool()` 中 `lm_` 工具复用 `_desktopToolQueue` 串行队列，调用 `_handleLocalMcpTool()` 解析 `lm_{id6}_{toolName}` → 找到完整 serverId → `manager.callTool()` → POST 结果到 `/client-tool-result`
+- **MCP Settings UI**：`mcp_settings_page.dart` 在桌面平台显示 Remote / Local 两个 Tab，Local tab 提供增删改、单独启停、状态指示（`LocalMcpServerStatus`：stopped / starting / running / error）、从 JSON 导入 `command` 类型条目
+- **l10n 键**：`mcpRemoteServersTab` / `mcpLocalServersTab` / `mcpLocalAddServer` / `mcpLocalEmptyTitle` / `mcpLocalEmptySubtitle` / `mcpLocalServerCommand` / `mcpLocalServerCommandHint` / `mcpLocalServerCommandRequired` / `mcpLocalServerArgs` / `mcpLocalServerArgsHint` / `mcpLocalServerRunning` / `mcpLocalServerStopped` / `mcpLocalServerStarting` / `mcpLocalServerError` / `mcpLocalServerStart` / `mcpLocalServerStop` / `mcpLocalDeleteServer` / `mcpLocalDeleteConfirm` / `mcpLocalDeleteConfirmBody` / `mcpLocalDeleteConfirmYes` / `mcpLocalToolsCount` / `mcpImportJsonHintWithLocal`
+
+### 文档导出
+
+`desktop__export_document` 工具触发的客户端 Markdown → DOCX / PDF 转换管线（`lib/core/services/document/`）。经典编译器三阶段：Parse（`markdown_parser.dart`，`package:markdown` GFM）→ IR（`doc_elements.dart`，密封类层次 9 块级 + 7 行内）→ Render（`docx_generator.dart` OOXML ZIP / `pdf_generator.dart` `package:pdf`）。
+
+`image_resolver.dart` 并发解析 `file:///`（本地）和 `https://`（网络）图片；**本地图片模糊匹配**：精确路径未命中时在同目录下按大小写不敏感文件名和子串匹配查找最佳候选（补偿 LLM 修改文件名的问题）。
+
+`document_exporter.dart` 顶层协调器，`DesktopToolExecutor.executeCommand` switch 中 `'export_document'` 分支调用（`'index_images'` 命令映射到 `scanImagesForMatching`，与 `'find_images_matching'` 共用实现）。
+
+DOCX CJK 引用系统字体（零成本），PDF CJK 懒加载 Noto Sans SC 至 `applicationSupportDirectory/fonts/`。**字体下载多 CDN 瀑布**（`pdf_generator.dart`）：jsDelivr（主，中国有节点）→ raw.githubusercontent.com → 原始 github.com，每个 URL 失败后自动尝试下一个；下载后校验文件 ≥1MB（拒绝 Git LFS 指针和错误页）；失败后 60s 冷却期内不重试，但冷却结束后允许重试。
+
+输出至 `~/Documents/`，文件名自动去重。依赖：`markdown: ^7.2.2` / `pdf: ^3.11.2` / `archive: ^4.0.4` / `path_provider: ^2.1.5`。
+

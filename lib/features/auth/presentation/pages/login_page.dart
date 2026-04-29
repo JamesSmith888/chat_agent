@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../shared/widgets/loading_button.dart';
 import '../login_notifier.dart';
 import '../../data/auth_repository.dart';
@@ -54,17 +55,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         }
       }
       if (next is AuthError) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(next.message),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: colorScheme.error,
-            margin: const EdgeInsets.all(16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
+        ref.notify.error(next.message);
       }
     });
 

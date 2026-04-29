@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/auth/auth_lifecycle_observer.dart';
 import 'core/di/dio_client.dart';
 import 'core/locale/locale_provider.dart';
+import 'core/notifications/app_notification_overlay.dart';
 import 'core/services/desktop_worker_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
@@ -120,6 +121,19 @@ class _AppState extends ConsumerState<App> {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [Locale('zh'), Locale('en')],
+      // Mount the global notification overlay above every route so toast-style
+      // feedback survives navigation, dialogs, and the keyboard.  All app
+      // notifications flow through `appNotifierProvider`; direct calls to
+      // `ScaffoldMessenger.showSnackBar` are forbidden outside the
+      // `core/notifications/` package (see CODING_STANDARDS.md).
+      builder: (context, child) {
+        return Stack(
+          children: [
+            child ?? const SizedBox.shrink(),
+            const Positioned.fill(child: AppNotificationOverlay()),
+          ],
+        );
+      },
     );
   }
 }

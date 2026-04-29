@@ -57,6 +57,9 @@ dependencies:
   # Path manipulation (used by DesktopToolExecutor)
   path: ^1.9.0
 
+  # Desktop clipboard image reading for paste-to-attach (macOS / Windows / Linux)
+  pasteboard: ^0.2.0
+
   # Cached network images with shimmer placeholder (used by MarkdownImage widget)
   cached_network_image: ^3.4.1
 
@@ -70,6 +73,16 @@ dependencies:
   # pub get does not fail, but LocalMcpManager guards all usage behind a
   # DesktopToolExecutor.isSupported check.
   mcp_dart: ^2.1.0
+
+  # Document export (desktop__export_document tool).
+  # Markdown AST parser for converting AI-generated Markdown to DocElement IR.
+  markdown: ^7.2.2
+  # PDF generation from DocElement IR (pure Dart, no native dependencies).
+  pdf: ^3.11.2
+  # ZIP archive creation for DOCX (OOXML = ZIP of XML + images).
+  archive: ^4.0.4
+  # Application support directory for CJK font caching (PDF generator).
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:

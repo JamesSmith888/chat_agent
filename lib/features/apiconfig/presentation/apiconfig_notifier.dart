@@ -136,6 +136,12 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
 
   /// Updates an existing API config by [id].  All fields are optional —
   /// null means keep the existing value.
+  ///
+  /// [clearContextWindow] = `true` instructs the backend to clear any
+  /// user-supplied context-window override so the Python agent will
+  /// re-resolve it from the provider response or its built-in heuristic
+  /// table.  When set, [contextWindow] is ignored.
+  ///
   /// Returns an error message string on failure, or null on success.
   Future<String?> update({
     required String id,
@@ -147,6 +153,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
     bool? enableThinking,
     String? visionModel,
     int? contextWindow,
+    bool clearContextWindow = false,
   }) async {
     try {
       final updated = await _repo.update(
@@ -159,6 +166,7 @@ class ApiConfigNotifier extends StateNotifier<ApiConfigState> {
         enableThinking: enableThinking,
         visionModel: visionModel,
         contextWindow: contextWindow,
+        clearContextWindow: clearContextWindow,
       );
       final current = state;
       if (current is ApiConfigLoaded) {

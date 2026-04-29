@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/user_search_config.dart';
 import '../websearch_notifier.dart';
@@ -350,15 +351,11 @@ class _SavePageState extends ConsumerState<_SavePage> {
       setState(() => _isSaving = false);
       if (success) {
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.of(context)!.websearchSaveSuccess),
-          ),
+        ref.notify.success(
+          AppLocalizations.of(context)!.websearchSaveSuccess,
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppLocalizations.of(context)!.genericError)),
-        );
+        ref.notify.error(AppLocalizations.of(context)!.genericError);
       }
     }
   }

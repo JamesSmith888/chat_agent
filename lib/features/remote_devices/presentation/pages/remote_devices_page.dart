@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../core/responsive/responsive_center.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../data/remote_device_repository.dart';
@@ -53,15 +54,14 @@ class _RemoteDevicesPageState extends ConsumerState<RemoteDevicesPage> {
   }
 
   Future<void> _disconnect(RemoteDevice device) async {
+    final l10n = AppLocalizations.of(context)!;
     try {
       final repo = ref.read(remoteDeviceRepositoryProvider);
       await repo.disconnectDevice(device.deviceId);
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('断开失败: $e')),
-        );
+        ref.notify.error('${l10n.remoteDevicesDisconnectFailed}: $e');
       }
     }
   }

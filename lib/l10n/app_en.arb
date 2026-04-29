@@ -29,7 +29,7 @@
   "chatTitle": "AI Assistant",
   "chatInputHint": "Type a message...",
   "chatWelcomeTitle": "Hi, I'm your AI Agent",
-  "chatWelcomeSubtitle": "You can ask me to use your configured Skills and tools (MCP) to complete tasks, or just chat with me.",
+  "chatWelcomeSubtitle": "I can plan multi-step tasks, search the web, generate text and images, run code, control your PC or phone, and remember what we've learned.\nJust describe your goal — I'll pick the right Skills and tools.",
   "chatErrorSend": "Failed to send, please try again",
   "chatLoginPrompt": "Sign in to save your conversation history",
   "chatLoginButton": "Sign in / Register",
@@ -50,6 +50,19 @@
   "chatHistoryEmpty": "No conversations yet",
   "chatDeleteConversation": "Delete",
   "chatDeleteConversationConfirm": "Delete this conversation?",
+  "chatTimeJustNow": "Just now",
+  "chatTimeMinutesAgo": "{count} min ago",
+  "@chatTimeMinutesAgo": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "chatTimeHoursAgo": "{count} h ago",
+  "@chatTimeHoursAgo": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "chatTimeDaysAgo": "{count} d ago",
+  "@chatTimeDaysAgo": {
+    "placeholders": { "count": { "type": "int" } }
+  },
   "chatMessageActions": "Message actions",
   "chatMessageCopy": "Copy",
   "chatMessageCopied": "Copied to clipboard",
@@ -73,6 +86,7 @@
   "chatToolCallResult": "Result",
   "chatToolCallRunning": "Running...",
   "chatToolCallTerminated": "Terminated",
+  "chatSubagentProgressTitle": "Sub-agent progress",
   "settingsTitle": "Settings",
   "settingsTheme": "Theme",
   "settingsThemeLight": "Light",
@@ -99,6 +113,9 @@
   "commonConfirm": "Confirm",
   "commonBack": "Back",
   "commonRetry": "Retry",
+  "notificationViewDetails": "View details",
+  "notificationCollapseDetails": "Collapse",
+  "notificationDismiss": "Dismiss",
   "commonError": "Operation failed, please try again",
   "mcpSettingsTitle": "MCP Tools",
   "mcpAddServer": "Add server",
@@ -339,12 +356,19 @@
   "apiconfigShowLess": "Collapse",
   "apiconfigCustomModelHint": "Enter model name, e.g. gpt-4o",
   "apiconfigCustomModelEmpty": "This service does not provide a model list. Please enter the model name manually",
-  "apiconfigEnableThinking": "Enable Deep Thinking (Thinking Mode)",
-  "apiconfigEnableThinkingHint": "For reasoning-capable models (e.g. Qwen3, DeepSeek-R1). Deeper analysis, but slower responses",
   "apiconfigVisionModel": "Vision Model",
   "apiconfigVisionModelHint": "Dedicated model for image analysis. Uses your chat model when not set",
   "apiconfigVisionModelUseCurrent": "Use Current Model",
   "apiconfigVisionModelNotSet": "Not set",
+  "apiconfigContextWindow": "Context Window",
+  "apiconfigContextWindowHint": "Maximum input tokens. Leave blank to auto-resolve from the provider response or built-in table.",
+  "apiconfigContextWindowEditHint": "Tokens (e.g. 200000)",
+  "apiconfigContextWindowReset": "Reset to auto",
+  "apiconfigContextWindowSourceApi": "From provider",
+  "apiconfigContextWindowSourceInferred": "Inferred",
+  "apiconfigContextWindowSourceManual": "Manual",
+  "apiconfigContextWindowSourceUnknown": "Unknown",
+  "apiconfigContextWindowInvalid": "Enter a positive integer (max 2,000,000)",
   "apiconfigEmptyTitle": "No API key configured",
   "apiconfigEmptySubtitle": "Add your own API key to use a specific provider and model",
   "mcpHelpTitle": "What is MCP?",
@@ -673,6 +697,7 @@
   "remoteDevicesSelectTitle": "Select Remote PC",
   "remoteDevicesNone": "No remote PC",
   "remoteDevicesDisconnect": "Disconnect",
+  "remoteDevicesDisconnectFailed": "Disconnect failed",
   "imageLoadError": "Image failed to load",
   "imageViewerClose": "Close",
   "imageLocalFile": "Local file",
@@ -682,11 +707,49 @@
   "capabilityImageGen": "Image Gen",
   "capabilityReasoning": "Reasoning",
   "capabilityTools": "Tools",
+  "imageGenAvailable": "Image generation available ({provider} {model})",
+  "@imageGenAvailable": {
+    "placeholders": {
+      "provider": { "type": "String" },
+      "model": { "type": "String" }
+    }
+  },
+  "imageGenChipLabel": "AI Art",
+  "imageGenInfoTitle": "AI Image Generation",
+  "imageGenInfoBody": "Just tell the AI what image you want, for example:\n\n• \"Draw a cat running under the moonlight\"\n• \"Generate a sunset beach wallpaper, 16:9\"\n\nYou can specify style, composition, and aspect ratio.",
+  "imageGenInfoBodyI2I": "\n\nYou can also upload a reference image for image-to-image generation.",
+  "imageGenInfoGotIt": "Got it",
+  "imageGenSuggestion": "🎨 Try asking AI to draw",
+  "imageGenSuggestionPrompt": "Draw me a picture of",
+  "imageGenConfigHint": "✨ This config also supports AI image generation",
+  "imageGenConfigHintI2I": "✨ This config supports AI image generation and image-to-image",
+  "imageGenCrossProviderHint": "💡 Add an OpenAI or MiniMax config to enable AI image generation — AI will ask which model to use",
   "relatedImagesTitle": "Related Images",
   "relatedVideosTitle": "Recommended Videos",
   "tapToView": "Tap to view",
   "workflowStepMemoryRetrieval": "Memory retrieval",
-  "workflowStepModelCall": "Generating response",
+  "workflowStepModelCall": "First token",
+  "workflowStepTotal": "Total",
+  "memorySheetTitle": "Memories retrieved this turn",
+  "memorySheetEmpty": "No memories were retrieved this turn",
+  "memorySheetSourceVector": "vector",
+  "memorySheetSourceKeyword": "keyword",
+  "memorySheetSourceUnknown": "unknown",
+  "memorySheetItemCount": "{count} item(s)",
+  "@memorySheetItemCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "memoryGroupProfile": "Profile",
+  "memoryGroupBehavioralRule": "Behaviour rules",
+  "memoryGroupLesson": "Lessons learned",
+  "memoryGroupSkillSuggestion": "Skill suggestions",
+  "memoryGroupSummary": "Conversation summary",
+  "memoryGroupNote": "Notes",
+  "memoryGroupEpisodic": "Recent events",
+  "memoryGroupOther": "Other",
+  "memorySheetTapHint": "Tap to view the memories retrieved this turn",
   "remoteToolExecuting": "PC executing",
   "remoteToolCompleted": "PC completed",
   "remoteToolFailed": "PC failed",
@@ -705,5 +768,41 @@
   },
   "workerActivityTitle": "Remote Activity",
   "workerActivityEmpty": "No remote activity",
-  "clearAll": "Clear"
+  "clearAll": "Clear",
+  "workerExecutingTask": "Executing remote task: {name}",
+  "@workerExecutingTask": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "workerExecutingTasks": "Executing {count} remote tasks",
+  "@workerExecutingTasks": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "approvalSettingsTitle": "Auto-approval mode",
+  "approvalSettingsSubtitle": "Tool-call authorization policy",
+  "approvalSettingsHelpTitle": "What is auto-approval?",
+  "approvalSettingsHelpContent": "The agent needs your approval before calling sensitive tools (system commands, file writes, etc.). When auto-approval is on, static rules block dangerous operations first; an LLM judge then decides on the rest. Truly destructive actions always pause for explicit consent.",
+  "approvalModeManualTitle": "Manual approval (default)",
+  "approvalModeManualSubtitle": "Every tool call asks for confirmation",
+  "approvalModeConservativeTitle": "Conservative auto-approval",
+  "approvalModeConservativeSubtitle": "Only obviously safe operations are auto-approved",
+  "approvalModePermissiveTitle": "Permissive auto-approval",
+  "approvalModePermissiveSubtitle": "Routine read/write actions go through; high-risk ones still pause",
+  "approvalModeUpdated": "Auto-approval mode updated",
+  "approvalModeSaveFailed": "Save failed: {error}",
+  "@approvalModeSaveFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "approvalAutoApproved": "Auto-approved",
+  "approvalAutoDenied": "Auto-denied",
+  "approvalSourceRule": "static rule",
+  "approvalSourceLlm": "LLM judge",
+  "approvalSourceUserPref": "user preference",
+  "approvalSourceFallback": "safe fallback"
 }

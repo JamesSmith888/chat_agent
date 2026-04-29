@@ -12,6 +12,19 @@ class ModelInfo with _$ModelInfo {
     @JsonKey(name: 'name') required String displayName,
     @JsonKey(name: 'supports_vision') @Default(true) bool supportsVision,
     @JsonKey(name: 'context_window') int? contextWindow,
+    /// Provenance of [contextWindow] as reported by the agent’s
+    /// `/models/list` endpoint:
+    ///   - `api`      — supplied by the provider’s `/models` response field
+    ///                  (most reliable; some providers don’t expose it).
+    ///   - `inferred` — resolved from the agent’s static lookup table /
+    ///                  keyword heuristics. Best-effort, may be wrong for
+    ///                  fine-tuned variants.
+    ///   - `unknown`  — no value could be determined; the UI hides the
+    ///                  percentage indicator and prompts the user to enter
+    ///                  the value manually.
+    @JsonKey(name: 'context_window_source')
+    @Default('unknown')
+    String contextWindowSource,
     @JsonKey(name: 'input_modalities') @Default(['text']) List<String> inputModalities,
     @JsonKey(name: 'output_modalities') @Default(['text']) List<String> outputModalities,
     @JsonKey(name: 'supports_tool_use') @Default(true) bool supportsToolUse,

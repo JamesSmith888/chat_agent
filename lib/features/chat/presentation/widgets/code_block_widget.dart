@@ -91,10 +91,16 @@ class _CodeBlockWidgetState extends State<CodeBlockWidget> {
           ),
           const Divider(height: 1, thickness: 1),
           // ── Code body ────────────────────────────────────────────────────
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(12),
-            child: _buildCodeContent(lang, hlTheme, isDark),
+          // Opt out of the parent SelectionArea: the horizontal scroll view
+          // does not support text selection, and HighlightView uses RichText
+          // which would conflict with the registrar.  Users copy via the
+          // header button instead.
+          SelectionContainer.disabled(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(12),
+              child: _buildCodeContent(lang, hlTheme, isDark),
+            ),
           ),
         ],
       ),
@@ -106,8 +112,10 @@ class _CodeBlockWidgetState extends State<CodeBlockWidget> {
     Map<String, TextStyle> hlTheme,
     bool isDark,
   ) {
-    // For plain-text / unknown language use a simple SelectableText so we
-    // don't waste cycles running the highlight parser.
+    // Plain-text uses a simple Text widget — selection is handled at the
+    // message level via SelectionArea; the code block itself is opted out
+    // (SelectionContainer.disabled) because horizontal ScrollView doesn't
+    // support it.  Users copy code via the header copy button.
     final baseStyle = const TextStyle(
       fontFamily: 'monospace',
       fontSize: 13,
@@ -115,7 +123,7 @@ class _CodeBlockWidgetState extends State<CodeBlockWidget> {
     );
 
     if (lang.isEmpty || lang == 'text' || lang == 'plain') {
-      return SelectableText(widget.code, style: baseStyle);
+      return Text(widget.code, style: baseStyle);
     }
 
     return HighlightView(

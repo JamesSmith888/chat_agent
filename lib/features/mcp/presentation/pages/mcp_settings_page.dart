@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../domain/mcp_server_config.dart';
 import '../../domain/local_mcp_server_config.dart';
@@ -165,7 +166,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
               headers: headers.isEmpty ? null : headers,
             );
         if (error != null && context.mounted) {
-          _showSnackBar(context, error, isError: true);
+          _showSnackBar(error, isError: true);
         }
       }
     } finally {
@@ -257,7 +258,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
         if (!context.mounted) return;
 
         if (result == null) {
-          _showSnackBar(context, l10n.mcpImportInvalidJson, isError: true);
+          _showSnackBar(l10n.mcpImportInvalidJson, isError: true);
           return;
         }
 
@@ -291,7 +292,6 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
             : '';
 
         _showSnackBar(
-          context,
           l10n.mcpImportSuccess(imported, skipped) + commandNote + stdioNote,
         );
       }
@@ -346,16 +346,14 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
   }
 
   void _showSnackBar(
-    BuildContext context,
     String message, {
     bool isError = false,
   }) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
-      ),
-    );
+    if (isError) {
+      ref.notify.error(message);
+    } else {
+      ref.notify.success(message);
+    }
   }
 }
 
@@ -957,12 +955,9 @@ class _ServerCard extends ConsumerWidget {
               headers: headers.isNotEmpty ? headers : null,
             );
         if (error != null && context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(error),
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-          );
+          ProviderScope.containerOf(context)
+              .read(appNotifierProvider.notifier)
+              .error(error);
         }
       }
     } finally {

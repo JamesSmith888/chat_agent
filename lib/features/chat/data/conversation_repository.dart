@@ -76,6 +76,9 @@ Map<String, dynamic> _messageToJson(ChatMessage m) => {
     'relatedImages': m.relatedImages.map((i) => i.toJson()).toList(),
   if (m.relatedVideos.isNotEmpty)
     'relatedVideos': m.relatedVideos.map((v) => v.toJson()).toList(),
+  if (m.workflowSteps.isNotEmpty)
+    'workflowSteps': m.workflowSteps.map((s) => s.toJson()).toList(),
+  if (m.totalDurationMs != null) 'totalDurationMs': m.totalDurationMs,
 };
 
 Map<String, dynamic> _usageToJson(UsageInfo u) => {
@@ -123,6 +126,10 @@ ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
   relatedVideos: ((json['relatedVideos'] as List<dynamic>?) ?? const [])
       .map((item) => RelatedVideoItem.fromJson(item as Map<String, dynamic>))
       .toList(),
+  workflowSteps: ((json['workflowSteps'] as List<dynamic>?) ?? const [])
+      .map((item) => WorkflowStep.fromJson(item as Map<String, dynamic>))
+      .toList(),
+  totalDurationMs: (json['totalDurationMs'] as num?)?.toInt(),
 );
 
 UsageInfo _usageFromJson(Map<String, dynamic> json) => UsageInfo(

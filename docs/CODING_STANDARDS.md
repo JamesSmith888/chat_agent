@@ -99,3 +99,90 @@ add chat message streaming via websocket
 fix token refresh loop on 401 response
 refactor chat feature to use Riverpod notifier
 ```
+
+---
+
+## Marketplace ↔ Skills 状态同步
+
+从 Marketplace 详情页安装/卸载后，**禁止**向 `marketplaceNotifierProvider.notifier` 调用 `install()` / `uninstall()`（这两个方法会再次发起 API 请求，导致"已安装/未安装"错误）——应调用 `syncInstalled(itemId)` / `syncUninstalled(itemId)`（仅更新本地 `installedItemIds` + 调用 `invalidateAgentCache()`，不触发 API）。列表页的直接安装按钮（`onInstall` 回调）仍使用 `install()` 因为不经过详情页。
+
+卸载后若 `detail.itemType == 'SKILL'`，必须同时执行 `ref.invalidate(skillNotifierProvider)`，与安装路径对称。
+
+从 Skills 管理页删除 skill 后，必须执行 `ref.invalidate(marketplaceNotifierProvider)`，使商店在下次进入时从服务器重新拉取已安装列表，防止"删了还显示已安装"的状态残留。
+
+## 桌面剪贴板图片粘贴
+
+桌面平台（macOS / Windows / Linux）在聊天输入框中支持 Cmd+V / Ctrl+V 直接粘贴剪贴板中的图片为附件（`lib/core/services/clipboard_image_reader.dart` + `chat_page.dart` `_ClipboardImagePasteOverride` / `_PasteWithImageAction` + `_AttachmentThumb`）。
+
+**架构**：通过 Flutter `Actions` 机制覆盖 `PasteTextIntent`（而非 `onKeyEvent` 拦截），统一处理键盘快捷键和 macOS 菜单栏 `Edit → Paste` 两个粘贴路径。`_ClipboardImagePasteOverride` 仅在 `canAttach=true`（模型支持 vision 或图片生成可用）且桌面平台时包裹 `TextField`。`_PasteWithImageAction.invoke()` 同步捕获 `callingAction`（默认 `_PasteSelectionAction`），再异步调用 `ClipboardImageReader`：剪贴板含图片 → `onPasteAttachments` 添加 `ChatAttachment`；无图片 → `fallback.invoke(intent)` 委托默认文本粘贴。
+
+`ClipboardImageReader`（`pasteboard` 包）：magic-byte MIME 检测（PNG/JPEG/GIF/WebP/BMP）、20 MB 上限、平台门控 `isSupported`、fail-safe（任何异常返回 null）。移动端不受影响——桌面平台门控 `isDesktop && widget.canAttach`。
+
+**`_AttachmentThumb` 渲染优先级**：`AttachmentType.image` 时优先渲染 `attachment.bytes`（`Image.memory`，剪贴板粘贴/刚选择的图片走此分支），其次渲染 `attachment.filePath`（相册选择的有磁盘路径），均无则展示占位图标。**禁止**仅以 `filePath.isNotEmpty` 作为图片预览判断条件——剪贴板图片的 `filePath` 始终为空，否则会回退到通用文件 chip 仅显示"附件"label 而非缩略图。
+
+## 图片生成 UX 解耦
+
+附件按钮（`canAttach`）的可见性从单一 `supportsVision` 解耦为 `modelSupportsVision || imageGenAvailable`——即使用户配置的 LLM 不支持 vision（如 MiniMax M2.7），只要 API key 对应的 provider 支持图片生成（openai/minimax），附件按钮仍然可见，用户可上传参考图片用于图生图（I2I）或 Agent 在 prompt 中描述附件内容。`_imageGenCapabilityProvider`（`FutureProvider`）通过 `/models/image-gen-capability` 接口检测可用性。
+
+**`_ImageGenIndicator`**：从 14px 图标升级为 `ActionChip`（`l10n.imageGenChipLabel`），点击弹出 `ModalBottomSheet` 展示使用指南（含 I2I 提示，按 provider 动态显示）。
+
+**空态建议芯片**：对话为空且 imageGen 可用时，在 suggestion chips 下方显示独立的 `🎨 试试让 AI 画一张图` ActionChip，点击预填输入框并聚焦。
+
+**API 配置页提示**：`apiconfig_settings_page.dart` 在保存按钮下方根据 `_imageGenProviders` / `_i2iProviders` 常量显示对应提示；当 provider 不支持图片生成时显示 `imageGenCrossProviderHint`，引导用户添加跨 provider 绘图配置。
+
+l10n 键：`imageGenChipLabel` / `imageGenInfoTitle` / `imageGenInfoBody` / `imageGenInfoBodyI2I` / `imageGenInfoGotIt` / `imageGenSuggestion` / `imageGenSuggestionPrompt` / `imageGenConfigHint` / `imageGenConfigHintI2I` / `imageGenCrossProviderHint`。
+
+## 用户消息气泡 tap 语义与流式自动滚动接管
+
+两条独立的聊天交互规范（`lib/features/chat/presentation/pages/chat_page.dart`）。
+
+### 整行点菜单 & 文本选择
+
+用户消息（右对齐气泡）外层包 `_UserMessageRow`——`GestureDetector(behavior: HitTestBehavior.translucent, onTap/onLongPress: _openMenu) → Row(end-aligned) → Flexible(_UserMessageSurface(key: GlobalKey))`，使气泡左侧空白也能命中"复制/编辑"菜单，同时 `translucent` 让气泡内的 `SelectionArea` 手势正常穿透。`_UserMessageSurface` 暴露公开方法 `openMenu(BuildContext)`（注意**不能命名为 `showMenu`**——会与 `package:flutter/material.dart` 全局函数冲突），由 `_UserMessageRow` 通过 `GlobalKey<_UserMessageSurfaceState>` 调用，菜单仍以气泡 `RenderBox` 为锚点定位。
+
+气泡文本内容包裹在 `SelectionArea(contextMenuBuilder: _buildContextMenu)` 中，支持桌面拖选与移动端长按选择。`contextMenuBuilder` 在平台默认的 Copy / Select All 之外追加自定义"编辑并重发"按钮（通过 `AdaptiveTextSelectionToolbar.buttonItems`）。展开/收起改为底部 chevron 行的独立 `GestureDetector(behavior: opaque, onTap: setState(_expanded=!_expanded))` 触发，并以 `Semantics(button: true)` 标注。
+
+### Assistant 消息文本选择
+
+Assistant 消息的全部可选内容（markdown 文本段 + 工具卡）统一包裹在**单一** `SelectionArea` 中（`_buildSelectableContent`），仅对已完成（非 streaming）的消息启用。好处：用户可跨工具卡片段连续选中文本。Streaming 期间不包裹 `SelectionArea`（内容高频变化，选择体验极差；ChatGPT / Claude 标准行为）。
+
+**代码块**（`CodeBlockWidget`）使用 `SelectionContainer.disabled` 隔离——`SingleChildScrollView(horizontal)` 不支持 `SelectionArea` 子级选择；用户通过 header copy 按钮复制代码。
+
+**ThinkingBubble** 使用 `SelectionContainer.disabled` 隔离——内部 `SelectableText` 保持独立选择能力，不与父级 `SelectionArea` registrar 冲突。
+
+**MermaidDiagramWidget** `_SourcePreview` 同理：`SelectionContainer.disabled` + 内部 `SelectableText` 独立选择。
+
+### 流式自动滚动接管
+
+`NotificationListener<ScrollNotification>` 中**禁止**用 `direction == ScrollDirection.reverse` 判断（`reverse` 是手指向上滑看下方新内容，而非历史方向）——必须改为 `direction != ScrollDirection.idle`，覆盖手指上下两个方向（`forward` 是手指向下滑看历史，是更常见的接管意图）。`UserScrollNotification` 仅由真实用户手势触发（`jumpTo` / `animateTo` 不会发射），任何非 idle 方向均视为接管，立即 `setState(_autoScroll = false)`。
+
+新增 `_lastUserScrollAt: DateTime?` 字段在 `UserScrollNotification` 与 `_onPointerSignal` 触发时刷新；`_checkReEnableAutoScroll` 增加 600ms 去抖（`_userScrollDebounce`）防止 trackpad/触控的惯性 settle 在用户刚接管后立即被 80px 近底部阈值误重启；正常的"用户主动滑回近底部并停留"路径不受影响（settle 600ms 后仍会 re-enable）。`_send` / `regenerateAssistantResponse` / 切换会话路径保持显式重置 `_autoScroll=true` 的强制 scroll-to-bottom 行为。
+
+## 应用级通知系统（顶部 Toast）
+
+所有面向用户的提示、警告、错误、成功反馈**必须**通过统一的应用级通知系统弹出，**禁止**使用 `ScaffoldMessenger.showSnackBar` 或任何形式的底部 SnackBar / BottomSheet 提示。
+
+### 核心契约
+
+- **单一入口**：基础设施集中在 [lib/core/notifications/](../lib/core/notifications/) 三个文件——`app_notification.dart`（不可变模型 `AppNotification` + `NotificationAction` + `NotificationSeverity` 枚举）、`app_notifier.dart`（Riverpod `Notifier<List<AppNotification>>` + 共享 `Timer.periodic` 自动过期 + 公共扩展 `AppNotifierRefX` / `AppNotifierWidgetRefX` 提供 `.notify` getter）、`app_notification_overlay.dart`（`ConsumerWidget` 渲染顶部 Material 卡片栈）。
+- **挂载点**：`MaterialApp.router.builder` 通过 `Stack(children: [child, Positioned.fill(child: AppNotificationOverlay())])` 挂载（[lib/main.dart](../lib/main.dart)），确保所有页面均覆盖；空队列时 overlay 返回 `IgnorePointer(child: SizedBox.shrink())` 不阻挡命中测试。
+- **公共 API**：`ref.notify.error(message, {title, details, action, duration})` / `.warning(...)` / `.success(...)` / `.info(...)`；返回通知 `id`，可后续 `ref.notify.dismiss(id)` 或 `dismissAll()`。**严禁**直接读 `appNotifierProvider.notifier`（除非身处无 `WidgetRef` / `Ref` 的静态方法或纯 `StatelessWidget` 中——此时**必须**用 `ProviderScope.containerOf(context).read(appNotifierProvider.notifier).<severity>(...)`，不得绕过 Riverpod）。
+- **默认时长**：`error: 6s` / `warning: 5s` / `info: 4s` / `success: 3s`；`duration: Duration.zero` 表示常驻直到用户手动关闭。
+- **交互**：水平 swipe 通过 `Dismissible` 直接关闭；按住卡片暂停计时（`Listener` 监听 `PointerDown` 暂停、`PointerUp` 调 `resumeTimer(id)` 重置 `createdAt`）；`hasDetails=true` 时显示"展开/收起"按钮（i18n key `notificationViewDetails` / `notificationCollapseDetails`），通过 `AnimatedCrossFade` 切换；可选 `NotificationAction(label, onPressed, dismissOnPressed=true)` 渲染右下角文本按钮。
+- **样式**：`_SeverityStyle.resolve(context, severity)` 根据 `Theme.of(context).colorScheme` 派生背景色（error → `errorContainer`，warning → 自定义 amber，success → 自定义 green，info → `secondaryContainer`），左侧 4px accent bar 指示严重级；`maxWidth: 560` 在桌面与大屏 tablet 自适应。
+- **可见上限**：`kMaxVisibleNotifications = 3`，超出由队列保留但不渲染——FIFO 自动晋升。
+
+### 红线（不可妥协）
+
+1. **`ScaffoldMessenger.of(context).showSnackBar(...)` / `SnackBar(...)` 禁止出现在 `lib/` 下任何文件**（除 `lib/core/notifications/` 自身的注释引用）。新增 PR 在 review 阶段必须通过 `grep -r "showSnackBar\|ScaffoldMessenger\.of" lib/ | grep -v 'core/notifications'` 0 命中验证。
+2. **i18n 同步**：所有 toast 文案必须通过 `AppLocalizations.of(context)!.<key>` 取值；新增字符串必须**同步**写入 `app_zh.arb` + `app_en.arb`，缺一不可（与项目根 `AGENTS.md` 核心约束 #3 同源）。
+3. **`NotificationAction.onPressed` 中的导航 / 业务回调禁止再次发起 `ref.notify` 同步循环**（避免无限重入）；如需后续提示请用 `Future.microtask(() => ref.notify.error(...))` 跳出当前通知 dispatch 帧。
+4. **静态 / `StatelessWidget` 上下文**：在没有 `WidgetRef` / `Ref` 的位置（如 `_AttachmentPickerSheet` 这类 `StatelessWidget`、静态工厂方法、`onPressed` 闭包跨 widget 边界传递）一律使用 `ProviderScope.containerOf(context).read(appNotifierProvider.notifier).<severity>(message)`；**禁止**为方便而把 widget 改写成 `ConsumerWidget`——这会污染 widget 树语义。
+5. **新增严重级或时长配置必须改 `_defaultDurations` 与 `NotificationSeverity` 同步**，禁止业务侧硬编码 `Duration(seconds: X)` 覆盖默认值——除非该提示天然需要常驻或显著长于默认（如 SavedNeedsActivation 的 10s 倒计时配 `NotificationAction`，作为业务级 deliberate exception）。
+
+### 适用范围与未来扩展
+
+- 当前覆盖：聊天页（语音 / 复制 / 模型更新 / 附件大小）、登录 / 注册 / 改密、API Config / Skills / MCP / WebSearch / Marketplace / Memory / Settings / Approval / Remote Devices / 系统提示词。
+- **待接入的服务端事件**：SSE `context_pressure` 与 `interrupt_expired` 事件目前已在 [docs/SSE_AND_NETWORK.md](SSE_AND_NETWORK.md) 中定义但 Flutter 端尚未解析；后续接入时**必须**通过 `ref.notify.warning(...)` 配合 `NotificationAction`（`/compact` / `/clear` REST 调用）surface，不得新建独立的 banner 组件——保单一通知通道。
+
+

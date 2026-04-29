@@ -101,7 +101,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatWelcomeSubtitle =>
-      'You can ask me to use your configured Skills and tools (MCP) to complete tasks, or just chat with me.';
+      'I can plan multi-step tasks, search the web, generate text and images, run code, control your PC or phone, and remember what we\'ve learned.\nJust describe your goal — I\'ll pick the right Skills and tools.';
 
   @override
   String get chatErrorSend => 'Failed to send, please try again';
@@ -143,6 +143,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatDeleteConversationConfirm => 'Delete this conversation?';
+
+  @override
+  String get chatTimeJustNow => 'Just now';
+
+  @override
+  String chatTimeMinutesAgo(int count) {
+    return '$count min ago';
+  }
+
+  @override
+  String chatTimeHoursAgo(int count) {
+    return '$count h ago';
+  }
+
+  @override
+  String chatTimeDaysAgo(int count) {
+    return '$count d ago';
+  }
 
   @override
   String get chatMessageActions => 'Message actions';
@@ -193,6 +211,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatToolCallTerminated => 'Terminated';
+
+  @override
+  String get chatSubagentProgressTitle => 'Sub-agent progress';
 
   @override
   String get settingsTitle => 'Settings';
@@ -250,6 +271,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonError => 'Operation failed, please try again';
+
+  @override
+  String get notificationViewDetails => 'View details';
+
+  @override
+  String get notificationCollapseDetails => 'Collapse';
+
+  @override
+  String get notificationDismiss => 'Dismiss';
 
   @override
   String get mcpSettingsTitle => 'MCP Tools';
@@ -727,13 +757,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This service does not provide a model list. Please enter the model name manually';
 
   @override
-  String get apiconfigEnableThinking => 'Enable Deep Thinking (Thinking Mode)';
-
-  @override
-  String get apiconfigEnableThinkingHint =>
-      'For reasoning-capable models (e.g. Qwen3, DeepSeek-R1). Deeper analysis, but slower responses';
-
-  @override
   String get apiconfigVisionModel => 'Vision Model';
 
   @override
@@ -745,6 +768,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get apiconfigVisionModelNotSet => 'Not set';
+
+  @override
+  String get apiconfigContextWindow => 'Context Window';
+
+  @override
+  String get apiconfigContextWindowHint =>
+      'Maximum input tokens. Leave blank to auto-resolve from the provider response or built-in table.';
+
+  @override
+  String get apiconfigContextWindowEditHint => 'Tokens (e.g. 200000)';
+
+  @override
+  String get apiconfigContextWindowReset => 'Reset to auto';
+
+  @override
+  String get apiconfigContextWindowSourceApi => 'From provider';
+
+  @override
+  String get apiconfigContextWindowSourceInferred => 'Inferred';
+
+  @override
+  String get apiconfigContextWindowSourceManual => 'Manual';
+
+  @override
+  String get apiconfigContextWindowSourceUnknown => 'Unknown';
+
+  @override
+  String get apiconfigContextWindowInvalid =>
+      'Enter a positive integer (max 2,000,000)';
 
   @override
   String get apiconfigEmptyTitle => 'No API key configured';
@@ -1571,6 +1623,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteDevicesDisconnect => 'Disconnect';
 
   @override
+  String get remoteDevicesDisconnectFailed => 'Disconnect failed';
+
+  @override
   String get imageLoadError => 'Image failed to load';
 
   @override
@@ -1598,6 +1653,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get capabilityTools => 'Tools';
 
   @override
+  String imageGenAvailable(String provider, String model) {
+    return 'Image generation available ($provider $model)';
+  }
+
+  @override
+  String get imageGenChipLabel => 'AI Art';
+
+  @override
+  String get imageGenInfoTitle => 'AI Image Generation';
+
+  @override
+  String get imageGenInfoBody =>
+      'Just tell the AI what image you want, for example:\n\n• \"Draw a cat running under the moonlight\"\n• \"Generate a sunset beach wallpaper, 16:9\"\n\nYou can specify style, composition, and aspect ratio.';
+
+  @override
+  String get imageGenInfoBodyI2I =>
+      '\n\nYou can also upload a reference image for image-to-image generation.';
+
+  @override
+  String get imageGenInfoGotIt => 'Got it';
+
+  @override
+  String get imageGenSuggestion => '🎨 Try asking AI to draw';
+
+  @override
+  String get imageGenSuggestionPrompt => 'Draw me a picture of';
+
+  @override
+  String get imageGenConfigHint =>
+      '✨ This config also supports AI image generation';
+
+  @override
+  String get imageGenConfigHintI2I =>
+      '✨ This config supports AI image generation and image-to-image';
+
+  @override
+  String get imageGenCrossProviderHint =>
+      '💡 Add an OpenAI or MiniMax config to enable AI image generation — AI will ask which model to use';
+
+  @override
   String get relatedImagesTitle => 'Related Images';
 
   @override
@@ -1610,7 +1705,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get workflowStepMemoryRetrieval => 'Memory retrieval';
 
   @override
-  String get workflowStepModelCall => 'Generating response';
+  String get workflowStepModelCall => 'First token';
+
+  @override
+  String get workflowStepTotal => 'Total';
+
+  @override
+  String get memorySheetTitle => 'Memories retrieved this turn';
+
+  @override
+  String get memorySheetEmpty => 'No memories were retrieved this turn';
+
+  @override
+  String get memorySheetSourceVector => 'vector';
+
+  @override
+  String get memorySheetSourceKeyword => 'keyword';
+
+  @override
+  String get memorySheetSourceUnknown => 'unknown';
+
+  @override
+  String memorySheetItemCount(int count) {
+    return '$count item(s)';
+  }
+
+  @override
+  String get memoryGroupProfile => 'Profile';
+
+  @override
+  String get memoryGroupBehavioralRule => 'Behaviour rules';
+
+  @override
+  String get memoryGroupLesson => 'Lessons learned';
+
+  @override
+  String get memoryGroupSkillSuggestion => 'Skill suggestions';
+
+  @override
+  String get memoryGroupSummary => 'Conversation summary';
+
+  @override
+  String get memoryGroupNote => 'Notes';
+
+  @override
+  String get memoryGroupEpisodic => 'Recent events';
+
+  @override
+  String get memoryGroupOther => 'Other';
+
+  @override
+  String get memorySheetTapHint =>
+      'Tap to view the memories retrieved this turn';
 
   @override
   String get remoteToolExecuting => 'PC executing';
@@ -1639,4 +1785,74 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearAll => 'Clear';
+
+  @override
+  String workerExecutingTask(String name) {
+    return 'Executing remote task: $name';
+  }
+
+  @override
+  String workerExecutingTasks(int count) {
+    return 'Executing $count remote tasks';
+  }
+
+  @override
+  String get approvalSettingsTitle => 'Auto-approval mode';
+
+  @override
+  String get approvalSettingsSubtitle => 'Tool-call authorization policy';
+
+  @override
+  String get approvalSettingsHelpTitle => 'What is auto-approval?';
+
+  @override
+  String get approvalSettingsHelpContent =>
+      'The agent needs your approval before calling sensitive tools (system commands, file writes, etc.). When auto-approval is on, static rules block dangerous operations first; an LLM judge then decides on the rest. Truly destructive actions always pause for explicit consent.';
+
+  @override
+  String get approvalModeManualTitle => 'Manual approval (default)';
+
+  @override
+  String get approvalModeManualSubtitle =>
+      'Every tool call asks for confirmation';
+
+  @override
+  String get approvalModeConservativeTitle => 'Conservative auto-approval';
+
+  @override
+  String get approvalModeConservativeSubtitle =>
+      'Only obviously safe operations are auto-approved';
+
+  @override
+  String get approvalModePermissiveTitle => 'Permissive auto-approval';
+
+  @override
+  String get approvalModePermissiveSubtitle =>
+      'Routine read/write actions go through; high-risk ones still pause';
+
+  @override
+  String get approvalModeUpdated => 'Auto-approval mode updated';
+
+  @override
+  String approvalModeSaveFailed(String error) {
+    return 'Save failed: $error';
+  }
+
+  @override
+  String get approvalAutoApproved => 'Auto-approved';
+
+  @override
+  String get approvalAutoDenied => 'Auto-denied';
+
+  @override
+  String get approvalSourceRule => 'static rule';
+
+  @override
+  String get approvalSourceLlm => 'LLM judge';
+
+  @override
+  String get approvalSourceUserPref => 'user preference';
+
+  @override
+  String get approvalSourceFallback => 'safe fallback';
 }

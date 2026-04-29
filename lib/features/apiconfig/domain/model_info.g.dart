@@ -12,6 +12,8 @@ _$ModelInfoImpl _$$ModelInfoImplFromJson(Map<String, dynamic> json) =>
       displayName: json['name'] as String,
       supportsVision: json['supports_vision'] as bool? ?? true,
       contextWindow: (json['context_window'] as num?)?.toInt(),
+      contextWindowSource:
+          json['context_window_source'] as String? ?? 'unknown',
       inputModalities:
           (json['input_modalities'] as List<dynamic>?)
               ?.map((e) => e as String)
@@ -32,6 +34,7 @@ Map<String, dynamic> _$$ModelInfoImplToJson(_$ModelInfoImpl instance) =>
       'name': instance.displayName,
       'supports_vision': instance.supportsVision,
       'context_window': instance.contextWindow,
+      'context_window_source': instance.contextWindowSource,
       'input_modalities': instance.inputModalities,
       'output_modalities': instance.outputModalities,
       'supports_tool_use': instance.supportsToolUse,

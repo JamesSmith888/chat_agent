@@ -51,3 +51,14 @@ android/local.properties
 env/
 
 out/
+
+# Local scratch / one-off patch scripts (must not be committed)
+patch_*.py
+patcher*.py
+python_remover*.py
+python_updater*.py
+*.patch
+mydiff.patch
+old_*.txt
+analyze*.txt
+lines_deleted.txt

@@ -39,6 +39,91 @@ class ToolCallEvent extends ChatStreamEvent {
   final String args;
 }
 
+/// Internal "silent" client-tool dispatch (constraint #91 et al.).
+///
+/// Emitted by the server when a server-side tool body needs to chain a
+/// constrained side-effect through the Flutter desktop executor *as an
+/// implementation detail* — the canonical use case is ``generate_image``
+/// saving its bytes to the user's local disk.  Unlike a regular
+/// [ToolCallEvent]:
+///
+///   - The model never authored the call, so no tool card is rendered
+///     (the surrounding tool's card is the only UI surface the user sees).
+///   - The dispatch still flows through the standard
+///     [DesktopToolExecutor.executeCommand] + ``client-tool-result`` POST
+///     plumbing, so the Python side resolves its waiting future identically.
+///
+/// The arg payload is the same JSON-encoded string the server emits for a
+/// regular tool_call, so the existing handlers in the chat notifier can
+/// reuse all of [_handleClientTool]'s routing logic.
+class SilentToolCallEvent extends ChatStreamEvent {
+  SilentToolCallEvent({
+    required this.toolCallId,
+    required this.toolName,
+    required this.args,
+  });
+  final String toolCallId;
+  final String toolName;
+  final String args;
+}
+
+/// Real-time progress event emitted from inside a research sub-agent
+/// (constraint #113).
+///
+/// Each ``spawn_research_subagent`` invocation may internally trigger
+/// many ``web_search`` / ``fetch_url`` rounds whose intermediate output
+/// the main agent never sees (context isolation by design).  Without
+/// progress events the parent ``spawn_research_subagent`` tool card on
+/// the Flutter side stays in "Running…" for minutes with no signal,
+/// which made users assume the app had hung.
+///
+/// The server emits one event with [phase] ``"tool_start"`` immediately
+/// before each tool body and one with ``"tool_end"`` after.  [toolCallId]
+/// always points at the *parent* ``spawn_research_subagent`` tool call so
+/// the notifier can locate the matching [ToolCallItem] and append the
+/// progress row to it.  [preview] is already redacted server-side
+/// (URLs are stripped of query strings; queries are truncated to 240
+/// chars) so the renderer can use it verbatim.
+class SubagentProgressEvent extends ChatStreamEvent {
+  SubagentProgressEvent({
+    required this.toolCallId,
+    required this.phase,
+    required this.tool,
+    required this.preview,
+    required this.iter,
+    required this.elapsedMs,
+    this.ok,
+    this.hits,
+  });
+  final String toolCallId;
+
+  /// ``"tool_start"`` or ``"tool_end"``.  The notifier appends one row
+  /// per phase value so the UI can show start → end with a duration in
+  /// between (the renderer pairs them by matching [iter]).
+  final String phase;
+
+  /// Sub-tool name (currently ``"web_search"`` or ``"fetch_url"``).
+  final String tool;
+
+  /// Already-truncated server-side display string — search query for
+  /// ``web_search``, ``host + path`` (no query string) for ``fetch_url``.
+  final String preview;
+
+  /// 1-based round counter inside the sub-agent run.
+  final int iter;
+
+  /// Wall-clock ms since the sub-agent started.
+  final int elapsedMs;
+
+  /// Only set on ``"tool_end"``.  ``true`` if the tool produced any
+  /// usable output, ``false`` if it errored / returned empty.
+  final bool? ok;
+
+  /// Only set on ``"tool_end"``.  Search-result count for ``web_search``
+  /// or content-byte length for ``fetch_url`` — purely informational.
+  final int? hits;
+}
+
 /// The model has started generating arguments for a tool call.
 /// Emitted when the model begins streaming tool arguments, before the
 /// tool actually executes.  The client should show a tool-call card with
@@ -65,9 +150,18 @@ class ToolResultEvent extends ChatStreamEvent {
 }
 
 /// A non-fatal error message from the server.
+///
+/// [code] is an optional machine-readable label set by the Python service
+/// (`_classify_error` in `app/api/chat.py`).  The most important value is
+/// `"content_filter"` — the chat notifier checks this to suppress its
+/// auto-resume scheduler, because re-sending the exact same prompt would
+/// just re-trip the upstream content moderation filter and lock the user
+/// in a retry loop.  `null` preserves the historical
+/// "any error → schedule retry" behaviour for unclassified failures.
 class ErrorEvent extends ChatStreamEvent {
-  ErrorEvent(this.message);
+  ErrorEvent(this.message, {this.code});
   final String message;
+  final String? code;
 }
 
 /// A non-fatal warning from the server (e.g. attachments stripped for
@@ -185,6 +279,7 @@ class WorkflowStepEvent extends ChatStreamEvent {
     required this.status,
     this.durationMs,
     this.cached = false,
+    this.items = const [],
   });
 
   /// Step identifier, e.g. ``memory_retrieval``, ``model_call``.
@@ -198,6 +293,10 @@ class WorkflowStepEvent extends ChatStreamEvent {
 
   /// True when the result was served from a local cache.
   final bool cached;
+
+  /// Optional sanitised per-step payload — currently only populated by
+  /// ``memory_retrieval:completed`` to back the tap-to-view sheet.
+  final List<RetrievedMemoryItem> items;
 }
 
 /// A remote PC worker has started or completed executing a tool call.
@@ -227,6 +326,80 @@ class RemoteToolStatusEvent extends ChatStreamEvent {
   final bool? ok;
 }
 
+/// Emitted when the auto-approval cascade (constraint #86) reached a
+/// terminal ``APPROVED`` or ``DENIED`` verdict for a tool call that
+/// would otherwise have triggered the historical interrupt UI.
+///
+/// Always emitted *before* the corresponding ``tool_call`` (or, for
+/// DENIED, the synthetic ``tool_result`` carrying the rejection
+/// message).  ``DEFER_TO_USER`` does NOT emit this event — it falls
+/// through to the existing ``InterruptEvent`` flow.
+///
+/// The Flutter client should render an inline chip above the related
+/// tool card showing ``source`` (``rule`` / ``llm`` / ``user_pref`` /
+/// ``fallback``) and ``reasoning`` so the user always knows why the
+/// agent self-approved an action.
+class AutoApprovedEvent extends ChatStreamEvent {
+  AutoApprovedEvent({
+    required this.toolName,
+    required this.decision,
+    required this.source,
+    required this.reasoning,
+    required this.mode,
+    required this.ts,
+    this.confidence,
+    this.riskLevel,
+    this.description,
+  });
+
+  /// Full tool name (e.g. ``desktop__write_file``).
+  final String toolName;
+
+  /// Either ``APPROVED`` or ``DENIED``.
+  final String decision;
+
+  /// Which layer fired: ``rule`` / ``llm`` / ``user_pref`` / ``fallback`` / ``user``.
+  final String source;
+
+  /// Human-readable explanation; safe to display verbatim.
+  final String reasoning;
+
+  /// User preference snapshot at decision time
+  /// (``manual`` / ``conservative`` / ``permissive``).
+  final String mode;
+
+  /// LLM-judge self-reported confidence (only when ``source == 'llm'``).
+  final double? confidence;
+
+  /// Risk level snapshot from the underlying ``request_authorization`` call.
+  final String? riskLevel;
+
+  /// Original ``description`` field from the underlying request.  Forwarded
+  /// so the chip can show the same text the user *would* have seen had
+  /// the interrupt fired.
+  final String? description;
+
+  /// Unix timestamp recorded when the decision was made.
+  final double ts;
+}
+
+/// Build a [WorkflowStepEvent] from a parsed ``workflow_step`` SSE JSON
+/// object.  Shared by the streamChat / resumeChat parsers so the contract
+/// (including the optional ``items`` payload) lives in exactly one place.
+WorkflowStepEvent _parseWorkflowStepEvent(Map<String, dynamic> json) {
+  final itemsJson = json['items'] as List<dynamic>? ?? const [];
+  return WorkflowStepEvent(
+    step: json['step'] as String? ?? '',
+    status: json['status'] as String? ?? 'started',
+    durationMs: json['duration_ms'] as int?,
+    cached: json['cached'] as bool? ?? false,
+    items: itemsJson
+        .whereType<Map<String, dynamic>>()
+        .map(RetrievedMemoryItem.fromJson)
+        .toList(growable: false),
+  );
+}
+
 class ChatRepository {
   ChatRepository(Ref ref) : _manager = ref.read(tokenRefreshManagerProvider);
 
@@ -253,6 +426,7 @@ class ChatRepository {
     bool accessibilityConnected = false,
     bool desktopConnected = false,
     String? targetDeviceId,
+    bool regenerate = false,
   }) {
     final controller = StreamController<ChatStreamEvent>();
 
@@ -269,6 +443,7 @@ class ChatRepository {
       accessibilityConnected: accessibilityConnected,
       desktopConnected: desktopConnected,
       targetDeviceId: targetDeviceId,
+      regenerate: regenerate,
     );
 
     return controller.stream;
@@ -312,6 +487,7 @@ class ChatRepository {
     bool accessibilityConnected = false,
     bool desktopConnected = false,
     String? targetDeviceId,
+    bool regenerate = false,
   }) async {
     var shouldCloseOnFinally = true;
     debugPrint(
@@ -365,6 +541,7 @@ class ChatRepository {
           'desktop_connected': desktopConnected,
           if (targetDeviceId != null && targetDeviceId.isNotEmpty)
             'target_device_id': targetDeviceId,
+          if (regenerate) 'regenerate': true,
         },
         cancelToken: cancelToken,
       );
@@ -459,6 +636,34 @@ class ChatRepository {
                   args: json['args'] as String? ?? '',
                 ),
               );
+            } else if (eventType == 'silent_tool_call') {
+              // Internal client-tool dispatch (no UI tool card).
+              eventCount++;
+              controller.add(
+                SilentToolCallEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  toolName: json['tool_name'] as String? ?? '',
+                  args: json['args'] as String? ?? '',
+                ),
+              );
+            } else if (eventType == 'subagent_progress') {
+              // Live progress emitted from inside a research sub-agent
+              // (constraint #113).  See [SubagentProgressEvent] for the
+              // wire schema; the notifier appends one entry per event
+              // to the parent ``spawn_research_subagent`` tool card.
+              eventCount++;
+              controller.add(
+                SubagentProgressEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  phase: json['phase'] as String? ?? 'tool_start',
+                  tool: json['tool'] as String? ?? '',
+                  preview: json['preview'] as String? ?? '',
+                  iter: (json['iter'] as num?)?.toInt() ?? 0,
+                  elapsedMs: (json['elapsed_ms'] as num?)?.toInt() ?? 0,
+                  ok: json['ok'] as bool?,
+                  hits: (json['hits'] as num?)?.toInt(),
+                ),
+              );
             } else if (eventType == 'tool_result') {
               eventCount++;
               controller.add(
@@ -502,8 +707,11 @@ class ChatRepository {
               );
             } else if (eventType == 'error') {
               final message = json['message'] as String? ?? 'Unknown error';
-              debugPrint('[ChatRepository] SSE error: $message');
-              controller.add(ErrorEvent(message));
+              final code = json['code'] as String?;
+              debugPrint(
+                '[ChatRepository] SSE error: $message (code: ${code ?? '<none>'})',
+              );
+              controller.add(ErrorEvent(message, code: code));
               // Do NOT return here: drain remaining buffered chunks so we process
               // any usage / tool_summary event that the server may have already
               // written before the error event.  The stream will close naturally
@@ -539,14 +747,7 @@ class ChatRepository {
                 ),
               );
             } else if (eventType == 'workflow_step') {
-              controller.add(
-                WorkflowStepEvent(
-                  step: json['step'] as String? ?? '',
-                  status: json['status'] as String? ?? 'started',
-                  durationMs: json['duration_ms'] as int?,
-                  cached: json['cached'] as bool? ?? false,
-                ),
-              );
+              controller.add(_parseWorkflowStepEvent(json));
             } else if (eventType == 'remote_tool_status') {
               controller.add(
                 RemoteToolStatusEvent(
@@ -554,6 +755,22 @@ class ChatRepository {
                   toolName: json['tool_name'] as String? ?? '',
                   status: json['status'] as String? ?? 'started',
                   ok: json['ok'] as bool?,
+                ),
+              );
+            } else if (eventType == 'auto_approved') {
+              // Auto-approval cascade reached a terminal verdict for a
+              // tool call — render an inline chip above the tool card.
+              controller.add(
+                AutoApprovedEvent(
+                  toolName: json['tool_name'] as String? ?? '',
+                  decision: json['decision'] as String? ?? '',
+                  source: json['source'] as String? ?? '',
+                  reasoning: json['reasoning'] as String? ?? '',
+                  mode: json['mode'] as String? ?? '',
+                  confidence: (json['confidence'] as num?)?.toDouble(),
+                  riskLevel: json['risk_level'] as String?,
+                  description: json['description'] as String?,
+                  ts: (json['ts'] as num?)?.toDouble() ?? 0.0,
                 ),
               );
             } else if (eventType == 'interrupt') {
@@ -635,6 +852,7 @@ class ChatRepository {
             accessibilityConnected: accessibilityConnected,
             desktopConnected: desktopConnected,
             targetDeviceId: targetDeviceId,
+            regenerate: regenerate,
           );
           return;
         }
@@ -777,6 +995,27 @@ class ChatRepository {
                   args: json['args'] as String? ?? '',
                 ),
               );
+            } else if (eventType == 'silent_tool_call') {
+              controller.add(
+                SilentToolCallEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  toolName: json['tool_name'] as String? ?? '',
+                  args: json['args'] as String? ?? '',
+                ),
+              );
+            } else if (eventType == 'subagent_progress') {
+              controller.add(
+                SubagentProgressEvent(
+                  toolCallId: json['tool_call_id'] as String? ?? '',
+                  phase: json['phase'] as String? ?? 'tool_start',
+                  tool: json['tool'] as String? ?? '',
+                  preview: json['preview'] as String? ?? '',
+                  iter: (json['iter'] as num?)?.toInt() ?? 0,
+                  elapsedMs: (json['elapsed_ms'] as num?)?.toInt() ?? 0,
+                  ok: json['ok'] as bool?,
+                  hits: (json['hits'] as num?)?.toInt(),
+                ),
+              );
             } else if (eventType == 'tool_result') {
               controller.add(
                 ToolResultEvent(
@@ -842,14 +1081,7 @@ class ChatRepository {
                 ),
               );
             } else if (eventType == 'workflow_step') {
-              controller.add(
-                WorkflowStepEvent(
-                  step: json['step'] as String? ?? '',
-                  status: json['status'] as String? ?? 'started',
-                  durationMs: json['duration_ms'] as int?,
-                  cached: json['cached'] as bool? ?? false,
-                ),
-              );
+              controller.add(_parseWorkflowStepEvent(json));
             } else if (eventType == 'remote_tool_status') {
               controller.add(
                 RemoteToolStatusEvent(
@@ -857,6 +1089,20 @@ class ChatRepository {
                   toolName: json['tool_name'] as String? ?? '',
                   status: json['status'] as String? ?? 'started',
                   ok: json['ok'] as bool?,
+                ),
+              );
+            } else if (eventType == 'auto_approved') {
+              controller.add(
+                AutoApprovedEvent(
+                  toolName: json['tool_name'] as String? ?? '',
+                  decision: json['decision'] as String? ?? '',
+                  source: json['source'] as String? ?? '',
+                  reasoning: json['reasoning'] as String? ?? '',
+                  mode: json['mode'] as String? ?? '',
+                  confidence: (json['confidence'] as num?)?.toDouble(),
+                  riskLevel: json['risk_level'] as String?,
+                  description: json['description'] as String?,
+                  ts: (json['ts'] as num?)?.toDouble() ?? 0.0,
                 ),
               );
             } else if (eventType == 'interrupt') {
@@ -872,7 +1118,10 @@ class ChatRepository {
               );
             } else if (eventType == 'error') {
               controller.add(
-                ErrorEvent(json['message'] as String? ?? 'Unknown error'),
+                ErrorEvent(
+                  json['message'] as String? ?? 'Unknown error',
+                  code: json['code'] as String?,
+                ),
               );
               await controller.close();
               return;

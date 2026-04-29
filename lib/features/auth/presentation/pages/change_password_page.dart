@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../change_password_notifier.dart';
 
 class ChangePasswordPage extends ConsumerStatefulWidget {
@@ -43,17 +44,10 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
     ref.listen<ChangePasswordState>(changePasswordProvider, (_, state) {
       if (state is ChangePasswordSuccess) {
         ref.read(changePasswordProvider.notifier).reset();
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.changePasswordSuccess)));
+        ref.notify.success(l10n.changePasswordSuccess);
         Navigator.of(context).pop();
       } else if (state is ChangePasswordError) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(state.message),
-            backgroundColor: colorScheme.error,
-          ),
-        );
+        ref.notify.error(state.message);
         ref.read(changePasswordProvider.notifier).reset();
       }
     });

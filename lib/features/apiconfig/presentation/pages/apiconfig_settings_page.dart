@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../apiconfig/domain/model_info.dart';
 import '../../../apiconfig/domain/user_api_config.dart';
@@ -68,9 +69,6 @@ class _ApiConfigSettingsPageState extends ConsumerState<ApiConfigSettingsPage> {
 
   Future<void> _openSavePage(BuildContext context) async {
     ref.read(apiConfigNotifierProvider.notifier).resetModelList();
-    // Capture messenger and l10n before the async gap to avoid
-    // BuildContext use across async gaps (use_build_context_synchronously).
-    final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context)!;
     final result = await Navigator.of(context).push<_SavePageResult?>(
       MaterialPageRoute(
@@ -80,24 +78,21 @@ class _ApiConfigSettingsPageState extends ConsumerState<ApiConfigSettingsPage> {
     );
     if (!mounted) return;
     if (result is _SavedAndActivated) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.apiconfigSavedAndActivated)),
-      );
+      ref.notify.success(l10n.apiconfigSavedAndActivated);
     } else if (result is _SavedNeedsActivation) {
       final notifier = ref.read(apiConfigNotifierProvider.notifier);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.apiconfigSavedOfferUse),
-          action: SnackBarAction(
-            label: l10n.apiconfigUseNow,
-            onPressed: () async {
-              final err = await notifier.activate(result.id);
-              if (err != null) {
-                messenger.showSnackBar(SnackBar(content: Text(err)));
-              }
-            },
-          ),
-          duration: const Duration(seconds: 10),
+      ref.notify.info(
+        l10n.apiconfigSavedOfferUse,
+        duration: const Duration(seconds: 10),
+        action: NotificationAction(
+          label: l10n.apiconfigUseNow,
+          dismissOnPressed: false,
+          onPressed: () async {
+            final err = await notifier.activate(result.id);
+            if (err != null && mounted) {
+              ref.notify.error(err);
+            }
+          },
         ),
       );
     }
@@ -147,13 +142,21 @@ class _SavePageState extends ConsumerState<_SavePage> {
   final _labelCtrl = TextEditingController();
   final _modelSearchCtrl = TextEditingController();
   final _customModelCtrl = TextEditingController();
+  final _contextWindowCtrl = TextEditingController();
   late String _provider;
   String? _selectedModel;
   String? _existingModel; // auto-selected when models load in edit mode
   ModelInfo? _selectedModelInfo; // full info for supportsVision tracking
-  bool _enableThinking =
-      false; // opt-in; initialized from editingConfig in edit mode
   String? _visionModel; // dedicated vision model; null = use chat model
+  /// User-supplied context-window override.
+  ///   - `null` and pristine: defer to the auto-resolved value from the
+  ///     selected ModelInfo (or the existing config when editing).
+  ///   - non-null int: explicit override the user typed in.
+  /// [_contextWindowCleared] disambiguates the "user explicitly cleared an
+  /// existing override" case from "never touched" so we can send the clear
+  /// sentinel on save.
+  int? _contextWindowOverride;
+  bool _contextWindowCleared = false;
   bool _saving = false;
   bool _obscureKey = true;
   bool _isKeyEditable =
@@ -174,16 +177,19 @@ class _SavePageState extends ConsumerState<_SavePage> {
       _existingModel = c.model;
       _selectedModel = c.model;
       _isKeyEditable = false;
-      _enableThinking = c.enableThinking;
       _visionModel = c.visionModel;
+      _contextWindowOverride = c.contextWindow;
+      if (c.contextWindow != null) {
+        _contextWindowCtrl.text = c.contextWindow!.toString();
+      }
       _apiKeyCtrl.text =
           c.maskedApiKey; // pre-fill masked key into read-only field
       if (c.baseUrl != null) _baseUrlCtrl.text = c.baseUrl!;
       if (c.label != null) _labelCtrl.text = c.label!;
       // Auto-expand advanced panel when any advanced field has a non-default value.
       _showAdvanced = (c.label?.isNotEmpty ?? false) ||
-          c.enableThinking ||
-          (c.visionModel?.isNotEmpty ?? false);
+          (c.visionModel?.isNotEmpty ?? false) ||
+          (c.contextWindow != null);
       // Auto-fetch model list using the stored API key (no key transmitted to client).
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _onFetchModels();
@@ -231,6 +237,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
     _labelCtrl.dispose();
     _modelSearchCtrl.dispose();
     _customModelCtrl.dispose();
+    _contextWindowCtrl.dispose();
     super.dispose();
   }
 
@@ -522,27 +529,6 @@ class _SavePageState extends ConsumerState<_SavePage> {
                           border: const OutlineInputBorder(),
                         ),
                       ),
-                      // Deep Thinking toggle
-                      if (_selectedModel != null) ...[
-                        const SizedBox(height: 4),
-                        SwitchListTile(
-                          value: _enableThinking,
-                          onChanged: (v) =>
-                              setState(() => _enableThinking = v),
-                          title: Text(l10n.apiconfigEnableThinking),
-                          subtitle: Text(
-                            l10n.apiconfigEnableThinkingHint,
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ],
                       // Vision Model
                       if (_selectedModel != null &&
                           modelListState is ModelListLoaded) ...[
@@ -643,6 +629,23 @@ class _SavePageState extends ConsumerState<_SavePage> {
                           );
                         }),
                       ],
+                      // ── Context Window ─────────────────────────────────
+                      if (_selectedModel != null) ...[
+                        const SizedBox(height: 16),
+                        _ContextWindowEditor(
+                          controller: _contextWindowCtrl,
+                          modelInfo: _selectedModelInfo,
+                          existingStoredValue: widget.editingConfig?.contextWindow,
+                          manualOverride: _contextWindowOverride,
+                          cleared: _contextWindowCleared,
+                          onChanged: (value, {bool cleared = false}) {
+                            setState(() {
+                              _contextWindowOverride = value;
+                              _contextWindowCleared = cleared;
+                            });
+                          },
+                        ),
+                      ],
                     ],
                   ),
                   // ── Save button ───────────────────────────────────────────
@@ -663,6 +666,70 @@ class _SavePageState extends ConsumerState<_SavePage> {
                           : Text(l10n.apiconfigSave),
                     ),
                   ),
+                  // Hint: image generation capability
+                  if (_imageGenProviders.contains(_provider))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.palette_rounded,
+                            size: 16,
+                            color: Theme.of(context).colorScheme.tertiary,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _i2iProviders.contains(_provider)
+                                  ? l10n.imageGenConfigHintI2I
+                                  : l10n.imageGenConfigHint,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  // Hint: cross-provider image gen — shown when the current
+                  // provider does NOT support image gen, nudging the user to
+                  // add an openai/minimax config for image generation.
+                  if (!_imageGenProviders.contains(_provider))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.add_photo_alternate_outlined,
+                            size: 16,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant
+                                .withValues(alpha: 0.7),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              l10n.imageGenCrossProviderHint,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant
+                                        .withValues(alpha: 0.7),
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -745,8 +812,25 @@ class _SavePageState extends ConsumerState<_SavePage> {
         ? null
         : _baseUrlCtrl.text.trim();
     final supportsVision = _selectedModelInfo?.supportsVision ?? true;
-    final enableThinking = _enableThinking;
-    final contextWindow = _selectedModelInfo?.contextWindow;
+    // Thinking mode is auto-inferred by the Python agent from model capabilities.
+    // Always send false; the stored value is only a fallback for unknown models.
+    const enableThinking = false;
+    // ── Resolve context window for the request ──────────────────────────
+    // Priority: explicit user override (incl. cleared) > model auto-resolved
+    // value (which we cache on save so the value is stable across heuristic
+    // table updates the user did NOT explicitly opt into).
+    final int? contextWindow;
+    final bool clearContextWindow;
+    if (_contextWindowCleared) {
+      contextWindow = null;
+      clearContextWindow = true;
+    } else if (_contextWindowOverride != null) {
+      contextWindow = _contextWindowOverride;
+      clearContextWindow = false;
+    } else {
+      contextWindow = _selectedModelInfo?.contextWindow;
+      clearContextWindow = false;
+    }
     // Send empty string to explicitly clear; null means "keep existing".
     final visionModel = _isEditing
         ? (_visionModel ?? '')  // empty string clears in update mode
@@ -763,13 +847,14 @@ class _SavePageState extends ConsumerState<_SavePage> {
         enableThinking: enableThinking,
         visionModel: visionModel,
         contextWindow: contextWindow,
+        clearContextWindow: clearContextWindow,
       );
       if (mounted) {
         setState(() => _saving = false);
         if (err != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(err)),
-          );
+          ProviderScope.containerOf(context)
+              .read(appNotifierProvider.notifier)
+              .error(err);
         } else {
           Navigator.of(context).pop();
         }
@@ -797,9 +882,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
       setState(() => _saving = false);
 
       if (createErr != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(createErr)),
-        );
+        ProviderScope.containerOf(context)
+            .read(appNotifierProvider.notifier)
+            .error(createErr);
         return;
       }
 
@@ -896,6 +981,220 @@ class _AdvancedOptionsPanel extends StatelessWidget {
   }
 }
 
+// ── Context window editor ─────────────────────────────────────────────────────
+
+/// Inline editor for the per-config context-window override.
+///
+/// Resolution semantics (mirrors the Python agent's three-tier fallback):
+///   1. **Manual** — user typed a value (or explicitly cleared an existing
+///      override).  `override` is non-null, or `cleared == true`.
+///   2. **Auto** — defer to whatever the selected [modelInfo] reports
+///      (`api` from the provider's response, or `inferred` from the agent's
+///      built-in heuristic table).
+///
+/// The displayed source badge follows that resolution; the underlying value
+/// stays a server-side decision.
+class _ContextWindowEditor extends StatefulWidget {
+  const _ContextWindowEditor({
+    required this.controller,
+    required this.modelInfo,
+    required this.existingStoredValue,
+    required this.manualOverride,
+    required this.cleared,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final ModelInfo? modelInfo;
+  final int? existingStoredValue;
+  final int? manualOverride;
+  final bool cleared;
+
+  /// Emitted whenever the effective override changes.  When the user clears
+  /// an existing stored override, [cleared] is `true` and `value` is `null`.
+  final void Function(int? value, {bool cleared}) onChanged;
+
+  @override
+  State<_ContextWindowEditor> createState() => _ContextWindowEditorState();
+}
+
+class _ContextWindowEditorState extends State<_ContextWindowEditor> {
+  String? _validationError;
+
+  void _onSubmit() {
+    final raw = widget.controller.text.trim();
+    if (raw.isEmpty) {
+      // Empty + previously stored value = explicit clear.
+      // Empty + nothing stored = no-op (defer to auto).
+      setState(() => _validationError = null);
+      widget.onChanged(
+        null,
+        cleared: widget.existingStoredValue != null,
+      );
+      return;
+    }
+    final parsed = int.tryParse(raw);
+    if (parsed == null || parsed <= 0 || parsed > 2_000_000) {
+      setState(() => _validationError =
+          AppLocalizations.of(context)!.apiconfigContextWindowInvalid);
+      return;
+    }
+    setState(() => _validationError = null);
+    widget.onChanged(parsed, cleared: false);
+  }
+
+  void _onReset() {
+    widget.controller.clear();
+    setState(() => _validationError = null);
+    widget.onChanged(null, cleared: widget.existingStoredValue != null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    // Effective value (what would actually be sent to the backend).
+    final effective = widget.cleared
+        ? null
+        : (widget.manualOverride ?? widget.modelInfo?.contextWindow);
+
+    // Source label — `manual` wins if user touched the field; otherwise
+    // defer to the ModelInfo provenance.
+    final String sourceKey;
+    if (widget.cleared || widget.manualOverride != null) {
+      sourceKey = 'manual';
+    } else {
+      sourceKey = widget.modelInfo?.contextWindowSource ?? 'unknown';
+    }
+    final sourceLabel = switch (sourceKey) {
+      'api' => l10n.apiconfigContextWindowSourceApi,
+      'inferred' => l10n.apiconfigContextWindowSourceInferred,
+      'manual' => l10n.apiconfigContextWindowSourceManual,
+      _ => l10n.apiconfigContextWindowSourceUnknown,
+    };
+    final sourceColor = switch (sourceKey) {
+      'api' => colorScheme.primary,
+      'inferred' => colorScheme.tertiary,
+      'manual' => colorScheme.secondary,
+      _ => colorScheme.onSurfaceVariant,
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              l10n.apiconfigContextWindow,
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: 8),
+            if (effective != null)
+              Text(
+                _formatTokens(effective),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            else
+              Text(
+                l10n.apiconfigContextWindowSourceUnknown,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: sourceColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: sourceColor.withValues(alpha: 0.4),
+                  width: 0.5,
+                ),
+              ),
+              child: Text(
+                sourceLabel,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: sourceColor,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          l10n.apiconfigContextWindowHint,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: widget.controller,
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  // Debounce-free; commit immediately so the source badge
+                  // updates as the user types.  Validation errors only
+                  // appear on submit / blur.
+                  if (_validationError != null) {
+                    setState(() => _validationError = null);
+                  }
+                },
+                onFieldSubmitted: (_) => _onSubmit(),
+                onTapOutside: (_) => _onSubmit(),
+                decoration: InputDecoration(
+                  hintText: l10n.apiconfigContextWindowEditHint,
+                  errorText: _validationError,
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed: (widget.manualOverride != null ||
+                      widget.cleared ||
+                      widget.controller.text.isNotEmpty)
+                  ? _onReset
+                  : null,
+              icon: const Icon(Icons.restart_alt_rounded, size: 16),
+              label: Text(l10n.apiconfigContextWindowReset),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _formatTokens(int tokens) {
+    if (tokens >= 1_000_000) {
+      final m = tokens / 1_000_000;
+      return m == m.truncate() ? '${m.toInt()}M' : '${m.toStringAsFixed(1)}M';
+    }
+    if (tokens >= 1000) {
+      final k = tokens / 1000;
+      return k == k.truncate() ? '${k.toInt()}K' : '${k.toStringAsFixed(1)}K';
+    }
+    return tokens.toString();
+  }
+}
+
 // ── Provider display (edit mode — provider is immutable) ──────────────────────
 class _ProviderDisplay extends StatelessWidget {
   const _ProviderDisplay({required this.provider});
@@ -963,6 +1262,12 @@ class _ProviderDisplay extends StatelessWidget {
 }
 
 // ── Provider metadata ─────────────────────────────────────────────────────────
+
+/// Providers that support AI image generation.
+const _imageGenProviders = {'openai', 'minimax'};
+
+/// Providers that additionally support image-to-image (I2I) via reference image.
+const _i2iProviders = {'minimax'};
 
 const _kProviderList = [
   ('deepseek', 'DeepSeek'),
@@ -1414,9 +1719,9 @@ class _ConfigCard extends ConsumerWidget {
                     onPressed: () async {
                       final err = await notifier.activate(config.id);
                       if (err != null && context.mounted) {
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(SnackBar(content: Text(err)));
+                        ProviderScope.containerOf(context)
+                            .read(appNotifierProvider.notifier)
+                            .error(err);
                       }
                     },
                     child: Text(l10n.apiconfigActivate),
@@ -1475,9 +1780,9 @@ class _ConfigCard extends ConsumerWidget {
     if (confirmed == true) {
       final err = await notifier.deactivate();
       if (err != null && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(err)));
+        ProviderScope.containerOf(context)
+            .read(appNotifierProvider.notifier)
+            .error(err);
       }
     }
   }
@@ -1510,9 +1815,9 @@ class _ConfigCard extends ConsumerWidget {
     if (confirmed == true) {
       final err = await notifier.delete(config.id);
       if (err != null && context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(err)));
+        ProviderScope.containerOf(context)
+            .read(appNotifierProvider.notifier)
+            .error(err);
       }
     }
   }

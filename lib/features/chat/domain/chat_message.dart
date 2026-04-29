@@ -8,9 +8,16 @@ enum MessageRole { user, assistant }
 ///
 /// `interrupted` is a Flutter-local status used when the mobile app was
 /// backgrounded / killed while a plan step was still running. The backend only
-/// emits `pending|running|done|failed`; the client derives `interrupted` so the
-/// UI can stop showing a spinner for a dead stream and offer a resume action.
-enum PlanStepStatus { pending, running, done, failed, interrupted }
+/// emits `pending|running|done|failed|evaluating`; the client derives
+/// `interrupted` so the UI can stop showing a spinner for a dead stream and
+/// offer a resume action.
+///
+/// `evaluating` is a transient sub-state of `running` emitted by the backend
+/// while the LLM-as-judge gates the step result.  Treat it like `running`
+/// for completion checks (it is still in-flight); only the UI presents a
+/// distinct visual ("评估中…") so users understand the gap between the
+/// chat-completion phase and the next-step kickoff.
+enum PlanStepStatus { pending, running, evaluating, done, failed, interrupted }
 
 /// A single step in a multi-step execution plan created by the ``create_plan``
 /// tool.  Status progresses: pending → running → done | failed.
@@ -21,6 +28,7 @@ class PlanStep {
     required this.description,
     required this.status,
     this.result,
+    this.failureReason,
   });
 
   final String id;
@@ -31,6 +39,11 @@ class PlanStep {
   /// Short summary of the step result (first 500 chars of the LLM response).
   /// Populated only when status == done.
   final String? result;
+
+  /// Diagnostic explanation of WHY the step failed.  Server-side `_failure_reason`
+  /// promoted to public `failure_reason` by `_dispatch_plan_update` (constraint #83 D).
+  /// Populated only when status == failed.
+  final String? failureReason;
 
   factory PlanStep.fromJson(Map<String, dynamic> json) {
     final statusStr = json['status'] as String? ?? 'pending';
@@ -44,6 +57,7 @@ class PlanStep {
       description: json['description'] as String? ?? '',
       status: status,
       result: json['result'] as String?,
+      failureReason: json['failure_reason'] as String?,
     );
   }
 
@@ -53,6 +67,7 @@ class PlanStep {
     'description': description,
     'status': status.name,
     if (result != null) 'result': result,
+    if (failureReason != null) 'failure_reason': failureReason,
   };
 
   PlanStep copyWith({
@@ -61,6 +76,7 @@ class PlanStep {
     String? description,
     PlanStepStatus? status,
     String? result,
+    String? failureReason,
   }) {
     return PlanStep(
       id: id ?? this.id,
@@ -68,6 +84,7 @@ class PlanStep {
       description: description ?? this.description,
       status: status ?? this.status,
       result: result ?? this.result,
+      failureReason: failureReason ?? this.failureReason,
     );
   }
 }
@@ -79,6 +96,7 @@ class ToolCallItem {
     required this.args,
     this.result,
     this.textOffset = 0,
+    this.progress = const [],
   });
 
   final String toolCallId;
@@ -91,6 +109,16 @@ class ToolCallItem {
   /// position relative to the surrounding text.
   final int textOffset;
 
+  /// Live progress rows emitted from inside a research sub-agent
+  /// (constraint #113).  Populated only for tool calls whose [toolName]
+  /// is ``"spawn_research_subagent"``; always empty for every other tool.
+  /// Intentionally **not** persisted to disk by
+  /// `conversation_repository.dart` — when a conversation is reloaded,
+  /// the `result` field already carries the sub-agent's final summary,
+  /// and live progress is by definition only meaningful while the call
+  /// is in flight.
+  final List<SubagentProgressItem> progress;
+
   bool get hasResult => result != null;
 
   ToolCallItem withResult(String result) {
@@ -100,6 +128,7 @@ class ToolCallItem {
       args: args,
       result: result,
       textOffset: textOffset,
+      progress: progress,
     );
   }
 
@@ -110,8 +139,64 @@ class ToolCallItem {
       args: args + delta,
       result: result,
       textOffset: textOffset,
+      progress: progress,
     );
   }
+
+  /// Append one sub-agent progress row, preserving immutability so the
+  /// surrounding [ChatMessage] copy semantics (used by the Riverpod
+  /// notifier to fan state changes out to listeners) keep working.
+  ToolCallItem appendProgress(SubagentProgressItem item) {
+    return ToolCallItem(
+      toolCallId: toolCallId,
+      toolName: toolName,
+      args: args,
+      result: result,
+      textOffset: textOffset,
+      progress: [...progress, item],
+    );
+  }
+}
+
+/// A single live progress row emitted from inside a research sub-agent.
+/// Schema mirrors the server-side ``subagent_progress`` SSE event
+/// (see `app/agent/subagent.py::_trace_tool_call` / constraint #113).
+class SubagentProgressItem {
+  const SubagentProgressItem({
+    required this.phase,
+    required this.tool,
+    required this.preview,
+    required this.iter,
+    required this.elapsedMs,
+    this.ok,
+    this.hits,
+  });
+
+  /// ``"tool_start"`` or ``"tool_end"``.  The renderer pairs them by
+  /// matching [iter] so the UI can show start → end as a single row
+  /// with a duration in between.
+  final String phase;
+
+  /// Sub-tool name (currently ``"web_search"`` or ``"fetch_url"``).
+  final String tool;
+
+  /// Already-truncated server-side display string (≤ 240 chars, with
+  /// query strings stripped from URLs to avoid leaking tracking params).
+  final String preview;
+
+  /// 1-based round counter inside the sub-agent run.
+  final int iter;
+
+  /// Wall-clock ms since the sub-agent started.
+  final int elapsedMs;
+
+  /// Only set on ``"tool_end"``.  ``true`` if the tool produced any
+  /// usable output, ``false`` if it errored / returned empty.
+  final bool? ok;
+
+  /// Only set on ``"tool_end"``.  Search-result count for ``web_search``
+  /// or content-byte length for ``fetch_url``.
+  final int? hits;
 }
 
 /// A single citation source from a web search result.
@@ -174,6 +259,7 @@ class WorkflowStep {
     required this.status,
     this.durationMs,
     this.cached = false,
+    this.items = const [],
   });
 
   /// Identifier for this workflow stage, e.g. ``memory_retrieval``,
@@ -189,14 +275,100 @@ class WorkflowStep {
   /// True when the result came from a local cache hit (e.g. frozen snapshot).
   final bool cached;
 
+  /// Optional structured payload attached to the ``completed`` event of
+  /// supporting steps.  Currently populated only by ``memory_retrieval``
+  /// and used by the UI to render a tap-to-view sheet listing the
+  /// memories actually consulted this turn.  Empty when the server-side
+  /// surfacing setting is disabled or the batch was empty.
+  final List<RetrievedMemoryItem> items;
+
   bool get isCompleted => status == 'completed';
   bool get isStarted => status == 'started';
 
-  WorkflowStep complete({int? durationMs, bool? cached}) => WorkflowStep(
+  /// True when this step has structured user-visible details to expand.
+  bool get hasDetails => items.isNotEmpty;
+
+  WorkflowStep complete({
+    int? durationMs,
+    bool? cached,
+    List<RetrievedMemoryItem>? items,
+  }) =>
+      WorkflowStep(
         step: step,
         status: 'completed',
         durationMs: durationMs ?? this.durationMs,
         cached: cached ?? this.cached,
+        items: (items != null && items.isNotEmpty) ? items : this.items,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'step': step,
+    'status': status,
+    if (durationMs != null) 'durationMs': durationMs,
+    if (cached) 'cached': cached,
+    if (items.isNotEmpty)
+      'items': items.map((i) => i.toJson()).toList(growable: false),
+  };
+
+  factory WorkflowStep.fromJson(Map<String, dynamic> json) => WorkflowStep(
+        step: json['step'] as String? ?? '',
+        status: json['status'] as String? ?? 'completed',
+        durationMs: (json['durationMs'] as num?)?.toInt(),
+        cached: json['cached'] as bool? ?? false,
+        items: ((json['items'] as List<dynamic>?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(RetrievedMemoryItem.fromJson)
+            .toList(growable: false),
+      );
+}
+
+/// One memory entry surfaced to the user via the "记忆检索 / Memory retrieval"
+/// workflow row.  Populated from the optional ``items`` field on the
+/// ``workflow_step`` SSE event emitted by ``memory_retrieval_node``
+/// (Python side: ``app.memory.retrieval.summarise_batch_for_ui``).
+///
+/// All values are pre-sanitised and pre-truncated server-side, so the
+/// client may render them as-is.
+class RetrievedMemoryItem {
+  const RetrievedMemoryItem({
+    required this.type,
+    required this.memKey,
+    required this.valuePreview,
+    this.source = '',
+  });
+
+  /// Bucket the entry belongs to: ``profile`` / ``behavioral_rule`` /
+  /// ``lesson`` / ``skill_suggestion`` / ``summary`` / ``note`` /
+  /// ``episodic``.  Used to group rows in the bottom sheet.
+  final String type;
+
+  /// Memory key (e.g. ``name``, ``rule_speak_chinese``).  Stable
+  /// identifier the user could match against the dedicated Memory page.
+  final String memKey;
+
+  /// Already-sanitised, ellipsis-truncated value preview.  Safe to render
+  /// verbatim — no extra escaping or truncation needed on the client.
+  final String valuePreview;
+
+  /// Run-level retrieval provenance: ``vector`` (embedding upgrade
+  /// succeeded), ``keyword`` (keyword fallback), or empty when unknown.
+  /// Surfaced as a small chip so the user understands *why* a given
+  /// memory was retrieved.
+  final String source;
+
+  Map<String, dynamic> toJson() => {
+    'type': type,
+    'mem_key': memKey,
+    'value_preview': valuePreview,
+    if (source.isNotEmpty) 'source': source,
+  };
+
+  factory RetrievedMemoryItem.fromJson(Map<String, dynamic> json) =>
+      RetrievedMemoryItem(
+        type: json['type'] as String? ?? '',
+        memKey: json['mem_key'] as String? ?? '',
+        valuePreview: json['value_preview'] as String? ?? '',
+        source: json['source'] as String? ?? '',
       );
 }
 
@@ -254,6 +426,7 @@ class ChatMessage {
     this.relatedVideos = const [],
     this.workflowSteps = const [],
     this.remoteToolStatuses = const [],
+    this.totalDurationMs,
   });
 
   final String id;
@@ -311,6 +484,12 @@ class ChatMessage {
   /// a connected PC worker.  Rendered as compact inline progress indicators.
   final List<RemoteToolStatus> remoteToolStatuses;
 
+  /// Client-measured wall-clock time in milliseconds from the start of the
+  /// streaming request to stream completion.  Populated once [isStreaming]
+  /// transitions to false.  Displayed in the workflow-steps summary row as
+  /// the overall "total elapsed" duration.
+  final int? totalDurationMs;
+
   ChatMessage copyWith({
     String? content,
     bool? isStreaming,
@@ -325,6 +504,7 @@ class ChatMessage {
     List<RelatedVideoItem>? relatedVideos,
     List<WorkflowStep>? workflowSteps,
     List<RemoteToolStatus>? remoteToolStatuses,
+    int? totalDurationMs,
   }) {
     return ChatMessage(
       id: id,
@@ -343,6 +523,7 @@ class ChatMessage {
       relatedVideos: relatedVideos ?? this.relatedVideos,
       workflowSteps: workflowSteps ?? this.workflowSteps,
       remoteToolStatuses: remoteToolStatuses ?? this.remoteToolStatuses,
+      totalDurationMs: totalDurationMs ?? this.totalDurationMs,
     );
   }
 

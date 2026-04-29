@@ -267,6 +267,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
   CancelToken? _cancelToken;
 
+  /// Client-side stopwatch started at the beginning of each streaming call
+  /// ([_streamResponse] / [respondToInterrupt]).  Elapsed milliseconds are
+  /// written to [ChatMessage.totalDurationMs] when the stream ends.
+  Stopwatch? _turnElapsedWatch;
+
   /// Subscription to native PiP mode changes.
   StreamSubscription<bool>? _pipSubscription;
 
@@ -301,6 +306,17 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// [_onAppBackgrounded] from killing the still-running SSE stream while the
   /// user is temporarily away.  Cleared on [AppLifecycleState.resumed].
   bool _suppressBackgroundCancel = false;
+
+  /// Timestamp of the last SSE `error` event.  Used by [hasResumablePlan] and
+  /// auto-resume logic to impose a cooldown period that gives the backend
+  /// enough time to detect client disconnect and release the per-thread
+  /// execution lock before a new resume request is issued.
+  DateTime? _lastErrorTimestamp;
+
+  /// Timer that fires a delayed auto-resume after an SSE error interrupts a
+  /// plan step.  The delay allows the backend to release the thread lock.
+  /// Cancelled if the user manually triggers a resume or starts a new message.
+  Timer? _autoResumeTimer;
 
   /// Serial execution queue for `android__` tool commands.
   ///
@@ -648,6 +664,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
   bool get hasResumablePlan {
     if (state.isSending || state.isResuming) return false;
+    // Impose a cooldown after an SSE error so the backend has time to release
+    // the per-thread execution lock before we allow a new resume attempt.
+    if (_lastErrorTimestamp != null &&
+        DateTime.now().difference(_lastErrorTimestamp!) < _autoResumeCooldown) {
+      return false;
+    }
     for (int i = state.messages.length - 1; i >= 0; i--) {
       final message = state.messages[i];
       if (!message.isAssistant) continue;
@@ -655,6 +677,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         (step) =>
             step.status == PlanStepStatus.pending ||
             step.status == PlanStepStatus.running ||
+            step.status == PlanStepStatus.evaluating ||
             step.status == PlanStepStatus.interrupted,
       );
     }
@@ -668,6 +691,21 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       return;
     }
 
+    // If the previous stream's CancelToken has not been cleared yet, the
+    // underlying SSE connection may still be draining / the backend may still
+    // hold the thread lock.  Skip this attempt — the auto-resume timer will
+    // try again after the cooldown.
+    if (_cancelToken != null) {
+      debugPrint(
+        '[ChatNotifier] resumePendingPlan skipped: previous cancelToken '
+        'still active',
+      );
+      return;
+    }
+
+    _autoResumeTimer?.cancel();
+    _autoResumeTimer = null;
+
     final assistantIndex = state.messages.lastIndexWhere(
       (message) =>
           message.isAssistant &&
@@ -675,6 +713,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             (step) =>
                 step.status == PlanStepStatus.pending ||
                 step.status == PlanStepStatus.running ||
+                step.status == PlanStepStatus.evaluating ||
                 step.status == PlanStepStatus.interrupted,
           ),
     );
@@ -718,6 +757,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       (step) =>
           step.status == PlanStepStatus.pending ||
           step.status == PlanStepStatus.running ||
+          step.status == PlanStepStatus.evaluating ||
           step.status == PlanStepStatus.interrupted,
     );
     final payload = {
@@ -784,6 +824,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       // Attachments from history have no bytes, so they cannot be re-encoded;
       // only include them to be stored on the re-sent message for display.
       attachments: promptMessage.attachments,
+      regenerate: true,
     );
   }
 
@@ -793,6 +834,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     String? messageId,
     DateTime? createdAt,
     List<ChatAttachment> attachments = const [],
+    bool regenerate = false,
   }) async {
     final trimmedPrompt = prompt.trim();
     if ((trimmedPrompt.isEmpty && attachments.isEmpty) || state.isSending) {
@@ -805,6 +847,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     // could both see isSending=false (the flag was set too late, after the
     // first await), generate different UUIDs, and create duplicate sessions.
     state = state.copyWith(isSending: true, error: null);
+
+    // A new user message resets the auto-resume machinery — the user is
+    // actively driving the conversation, so any pending retry is stale.
+    _autoResumeTimer?.cancel();
+    _autoResumeTimer = null;
+    _autoResumeAttempts = 0;
 
     debugPrint(
       '[ChatNotifier] submitUserTurn called, text_len=${trimmedPrompt.length}, attachments=${attachments.length}',
@@ -886,6 +934,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       initialContent: '',
       attachments: attachments,
       configId: state.selectedConfigId,
+      regenerate: regenerate,
     );
   }
 
@@ -926,6 +975,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             (step) =>
                 step.status == PlanStepStatus.pending ||
                 step.status == PlanStepStatus.running ||
+                step.status == PlanStepStatus.evaluating ||
                 step.status == PlanStepStatus.interrupted,
           ),
       orElse: () => ChatMessage(
@@ -986,6 +1036,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     String initialContent = '',
     List<ChatAttachment> attachments = const [],
     String? configId,
+    bool regenerate = false,
   }) async {
     // Reset the background-cancel flag at the start of every new stream so
     // that a background cancellation from a PREVIOUS turn does not accidentally
@@ -994,6 +1045,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     // while the app is still technically paused (quick foreground), the resumed
     // callback may not have fired yet, leaving a stale true value.
     _cancelledByBackground = false;
+    _lastErrorTimestamp = null;
+    _autoResumeTimer?.cancel();
+    _autoResumeTimer = null;
+    _turnElapsedWatch = Stopwatch()..start();
 
     String accumulated = initialContent;
     String thinkingAccumulated = '';
@@ -1040,6 +1095,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         accessibilityConnected: accessibilityConnected,
         desktopConnected: desktopConnected,
         targetDeviceId: state.targetDeviceId,
+        regenerate: regenerate,
       );
       // Buffer for tool-call argument deltas — flushed on the same throttle
       // cadence as text deltas to avoid excessive state rebuilds.
@@ -1134,6 +1190,49 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
               );
             }
 
+          case SilentToolCallEvent(:final toolName, :final args):
+            // Internal client-tool dispatch (e.g. generate_image's local
+            // image save).  Execute via the standard client-tool router
+            // but do NOT add a tool card to the assistant message — the
+            // surrounding (model-issued) tool call is the only UI surface.
+            if (_isClientExecutedTool(toolName)) {
+              _handleClientTool(toolName, args);
+            } else {
+              debugPrint(
+                '[ChatNotifier] silent_tool_call for non-client tool: '
+                '$toolName — ignored',
+              );
+            }
+
+          case SubagentProgressEvent(
+            :final toolCallId,
+            :final phase,
+            :final tool,
+            :final preview,
+            :final iter,
+            :final elapsedMs,
+            :final ok,
+            :final hits,
+          ):
+            // Live progress from inside a research sub-agent (constraint
+            // #113).  The toolCallId points at the parent
+            // ``spawn_research_subagent`` tool card; the helper silently
+            // no-ops if that card cannot be located, which can happen
+            // legitimately on stale packets after the call has finished.
+            _appendSubagentProgress(
+              messageId,
+              toolCallId,
+              SubagentProgressItem(
+                phase: phase,
+                tool: tool,
+                preview: preview,
+                iter: iter,
+                elapsedMs: elapsedMs,
+                ok: ok,
+                hits: hits,
+              ),
+            );
+
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(messageId, toolCallId, result);
 
@@ -1157,8 +1256,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final status,
             :final durationMs,
             :final cached,
+            :final items,
           ):
-            _updateWorkflowStep(messageId, step, status, durationMs, cached);
+            _updateWorkflowStep(messageId, step, status, durationMs, cached, items);
 
           case RemoteToolStatusEvent(
             :final toolCallId,
@@ -1168,6 +1268,24 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           ):
             _updateRemoteToolStatus(
               messageId, toolCallId, toolName, status, ok,
+            );
+
+          case AutoApprovedEvent(
+            :final toolName,
+            :final decision,
+            :final source,
+            :final reasoning,
+          ):
+            // Auto-approval cascade (constraint #86) decided this tool
+            // call without an interrupt.  Until Phase 4 wires the
+            // dedicated chip UI, surface the decision via the existing
+            // warning channel so the user is not blind to it.
+            debugPrint(
+              '[ChatNotifier] auto-approved tool=$toolName decision=$decision source=$source',
+            );
+            state = state.copyWith(
+              warning: '自动${decision == 'APPROVED' ? '批准' : '拒绝'} '
+                  '$toolName ($source)：$reasoning',
             );
 
           case UsageEvent(
@@ -1194,11 +1312,44 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             debugPrint('[ChatNotifier] SSE warning event: $message');
             state = state.copyWith(warning: message);
 
-          case ErrorEvent(:final message):
-            debugPrint('[ChatNotifier] SSE error event: $message');
+          case ErrorEvent(:final message, :final code):
+            debugPrint(
+              '[ChatNotifier] SSE error event: $message (code: ${code ?? '<none>'})',
+            );
             _markPlanInterrupted(messageId);
-            _updateAssistantMessage(messageId, accumulated, isStreaming: false);
+            _updateAssistantMessage(
+              messageId, accumulated,
+              isStreaming: false,
+              totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
+            );
             state = state.copyWith(error: message);
+            // Cancel the underlying Dio request so that the backend detects
+            // client disconnect and releases the per-thread execution lock.
+            // Without this, the repository continues draining the SSE buffer
+            // while the UI already shows "stopped", and a subsequent resume
+            // request is rejected with "该对话当前正在执行中".
+            _lastErrorTimestamp = DateTime.now();
+            if (!cancelToken.isCancelled) {
+              cancelToken.cancel('sse_error');
+            }
+            // Schedule an automatic resume attempt if the plan has remaining
+            // steps.  The 3-second delay allows the backend to finish its
+            // cleanup (thread lock release, checkpoint write).
+            //
+            // EXCEPT: code='content_filter' means the upstream model
+            // refused to answer for safety reasons (Alibaba
+            // DataInspectionFailed / OpenAI content_policy_violation /
+            // Azure ResponsibleAIPolicyViolation, …).  Re-sending the
+            // exact same prompt would trip the same filter — auto-resume
+            // would just loop forever.  Surface the message and let the
+            // user revise the prompt instead.
+            if (code == 'content_filter') {
+              debugPrint(
+                '[ChatNotifier] content_filter — suppressing auto-resume',
+              );
+            } else {
+              _scheduleAutoResume();
+            }
             return;
 
           case InterruptEvent(
@@ -1242,6 +1393,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         }
       }
       debugPrint('[ChatNotifier] Stream completed, len=${accumulated.length}');
+      // Successful completion — reset auto-resume counter so future errors
+      // in the same plan session get a fresh set of retry attempts.
+      _autoResumeAttempts = 0;
       if (thinkingAccumulated.isNotEmpty) {
         _updateAssistantThinking(messageId, thinkingAccumulated);
       }
@@ -1250,6 +1404,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         accumulated,
         isStreaming: false,
         usage: pendingUsage,
+        totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
       );
       await _persistCurrentConversation();
     } on DioException catch (e) {
@@ -1270,7 +1425,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       if (thinkingAccumulated.isNotEmpty) {
         _updateAssistantThinking(messageId, thinkingAccumulated);
       }
-      _updateAssistantMessage(messageId, accumulated, isStreaming: false);
+      _updateAssistantMessage(
+        messageId, accumulated,
+        isStreaming: false,
+        totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
+      );
       await _persistCurrentConversation();
     } catch (e) {
       if (_cancelledByBackground || _suppressBackgroundCancel) {
@@ -1285,7 +1444,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       if (thinkingAccumulated.isNotEmpty) {
         _updateAssistantThinking(messageId, thinkingAccumulated);
       }
-      _updateAssistantMessage(messageId, accumulated, isStreaming: false);
+      _updateAssistantMessage(
+        messageId, accumulated,
+        isStreaming: false,
+        totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
+      );
       await _persistCurrentConversation();
     } finally {
       await _tearDownStreamTurn(
@@ -1344,6 +1507,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     _cancelToken = CancelToken();
     final cancelToken = _cancelToken!;
+    _turnElapsedWatch = Stopwatch()..start();
     final throttleWatch = Stopwatch()..start();
     int lastUpdate = 0;
 
@@ -1439,6 +1603,44 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
               );
             }
 
+          case SilentToolCallEvent(:final toolName, :final args):
+            // Internal client-tool dispatch — see the matching case in the
+            // primary SSE loop above for full rationale.
+            if (_isClientExecutedTool(toolName)) {
+              _handleClientTool(toolName, args);
+            } else {
+              debugPrint(
+                '[ChatNotifier] silent_tool_call for non-client tool: '
+                '$toolName — ignored',
+              );
+            }
+
+          case SubagentProgressEvent(
+            :final toolCallId,
+            :final phase,
+            :final tool,
+            :final preview,
+            :final iter,
+            :final elapsedMs,
+            :final ok,
+            :final hits,
+          ):
+            // Live sub-agent progress on the resume path (constraint #113).
+            // Same routing as the primary SSE loop above.
+            _appendSubagentProgress(
+              assistantId,
+              toolCallId,
+              SubagentProgressItem(
+                phase: phase,
+                tool: tool,
+                preview: preview,
+                iter: iter,
+                elapsedMs: elapsedMs,
+                ok: ok,
+                hits: hits,
+              ),
+            );
+
           case ToolResultEvent(:final toolCallId, :final result):
             _updateToolCallResult(assistantId, toolCallId, result);
 
@@ -1462,8 +1664,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final status,
             :final durationMs,
             :final cached,
+            :final items,
           ):
-            _updateWorkflowStep(assistantId, step, status, durationMs, cached);
+            _updateWorkflowStep(assistantId, step, status, durationMs, cached, items);
 
           case RemoteToolStatusEvent(
             :final toolCallId,
@@ -1473,6 +1676,20 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           ):
             _updateRemoteToolStatus(
               assistantId, toolCallId, toolName, status, ok,
+            );
+
+          case AutoApprovedEvent(
+            :final toolName,
+            :final decision,
+            :final source,
+            :final reasoning,
+          ):
+            debugPrint(
+              '[ChatNotifier] resume auto-approved tool=$toolName decision=$decision source=$source',
+            );
+            state = state.copyWith(
+              warning: '自动${decision == 'APPROVED' ? '批准' : '拒绝'} '
+                  '$toolName ($source)：$reasoning',
             );
 
           case UsageEvent(
@@ -1496,14 +1713,28 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case WarnEvent(:final message):
             state = state.copyWith(warning: message);
 
-          case ErrorEvent(:final message):
+          case ErrorEvent(:final message, :final code):
             _markPlanInterrupted(assistantId);
             _updateAssistantMessage(
               assistantId,
               accumulated,
               isStreaming: false,
+              totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
             );
             state = state.copyWith(error: message);
+            // Same disconnect + auto-resume logic as _streamResponse.
+            _lastErrorTimestamp = DateTime.now();
+            if (!cancelToken.isCancelled) {
+              cancelToken.cancel('sse_error');
+            }
+            // content_filter must NOT auto-resume — see _streamResponse.
+            if (code == 'content_filter') {
+              debugPrint(
+                '[ChatNotifier] content_filter on resume — suppressing auto-resume',
+              );
+            } else {
+              _scheduleAutoResume();
+            }
             return;
 
           case InterruptEvent(
@@ -1551,6 +1782,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         accumulated,
         isStreaming: false,
         usage: pendingUsage,
+        totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
       );
       await _persistCurrentConversation();
     } on DioException catch (e) {
@@ -1567,13 +1799,21 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       if (thinkingAccumulated.isNotEmpty) {
         _updateAssistantThinking(assistantId, thinkingAccumulated);
       }
-      _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+      _updateAssistantMessage(
+        assistantId, accumulated,
+        isStreaming: false,
+        totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
+      );
       await _persistCurrentConversation();
     } catch (e) {
       if (thinkingAccumulated.isNotEmpty) {
         _updateAssistantThinking(assistantId, thinkingAccumulated);
       }
-      _updateAssistantMessage(assistantId, accumulated, isStreaming: false);
+      _updateAssistantMessage(
+        assistantId, accumulated,
+        isStreaming: false,
+        totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
+      );
       if (!_cancelledByBackground && !_suppressBackgroundCancel) {
         state = state.copyWith(error: e.toString());
       } else {
@@ -1630,6 +1870,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     // Only clear _cancelToken if it still holds the token we created for this
     // call — a concurrent stream start could have already replaced it.
     if (identical(_cancelToken, cancelToken)) _cancelToken = null;
+    // Stop the turn-level stopwatch so subsequent reads return the final value.
+    _turnElapsedWatch?.stop();
     // Capture before reset so the overlay completion logic below can use it.
     final wasCancelled = _cancelledByBackground;
     _cancelledByBackground = false;
@@ -1732,6 +1974,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     String content, {
     required bool isStreaming,
     UsageInfo? usage,
+    int? totalDurationMs,
   }) {
     final messages = state.messages;
     final index = messages.lastIndexWhere((m) => m.id == messageId);
@@ -1741,6 +1984,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       content: content,
       isStreaming: isStreaming,
       usage: usage,
+      totalDurationMs: totalDurationMs,
     );
     state = state.copyWith(messages: updated);
   }
@@ -1802,6 +2046,34 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     if (tcIndex == -1) return;
     final updatedCalls = List<ToolCallItem>.of(msg.toolCalls);
     updatedCalls[tcIndex] = msg.toolCalls[tcIndex].appendArgs(argsDelta);
+    final updated = List<ChatMessage>.of(messages);
+    updated[msgIndex] = msg.copyWith(toolCalls: updatedCalls);
+    state = state.copyWith(messages: updated);
+  }
+
+  /// Append a single sub-agent progress row to the parent
+  /// ``spawn_research_subagent`` tool card (constraint #113).
+  ///
+  /// Silently no-ops when the parent tool call cannot be located, which
+  /// happens legitimately if the SSE stream raced ahead of the
+  /// orchestrator's ``FunctionToolCallEvent`` (rare) or if a stale
+  /// progress packet arrives after the tool already produced its result
+  /// (we deliberately keep the card stable once finalized).
+  void _appendSubagentProgress(
+    String messageId,
+    String toolCallId,
+    SubagentProgressItem item,
+  ) {
+    final messages = state.messages;
+    final msgIndex = messages.lastIndexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = messages[msgIndex];
+    final tcIndex = msg.toolCalls.indexWhere(
+      (tc) => tc.toolCallId == toolCallId,
+    );
+    if (tcIndex == -1) return;
+    final updatedCalls = List<ToolCallItem>.of(msg.toolCalls);
+    updatedCalls[tcIndex] = msg.toolCalls[tcIndex].appendProgress(item);
     final updated = List<ChatMessage>.of(messages);
     updated[msgIndex] = msg.copyWith(toolCalls: updatedCalls);
     state = state.copyWith(messages: updated);
@@ -1883,12 +2155,19 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// Merge a single ``workflow_step`` SSE event into the message's
   /// [ChatMessage.workflowSteps] list.  ``started`` creates a new entry;
   /// ``completed`` replaces the matching entry with its finished version.
+  ///
+  /// [items] carries the optional sanitised payload attached to the
+  /// ``completed`` event of supporting steps (currently
+  /// ``memory_retrieval``).  Always the latest non-empty list wins so a
+  /// later ``completed`` event can populate the bottom-sheet payload
+  /// even if the prior ``started`` event arrived without one.
   void _updateWorkflowStep(
     String messageId,
     String step,
     String status,
     int? durationMs,
     bool cached,
+    List<RetrievedMemoryItem> items,
   ) {
     final messages = state.messages;
     final index = messages.lastIndexWhere((m) => m.id == messageId);
@@ -1902,6 +2181,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       current[existing] = current[existing].complete(
         durationMs: durationMs,
         cached: cached,
+        items: items.isNotEmpty ? items : null,
       );
     } else if (existing == -1) {
       // New step — add it.
@@ -1910,7 +2190,19 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         status: status,
         durationMs: durationMs,
         cached: cached,
+        items: items,
       ));
+    } else if (items.isNotEmpty) {
+      // Late ``items`` payload arriving on a duplicate ``started`` (rare
+      // — server contract sends them only on ``completed``) — still
+      // upgrade the entry rather than dropping the data.
+      current[existing] = WorkflowStep(
+        step: current[existing].step,
+        status: current[existing].status,
+        durationMs: current[existing].durationMs,
+        cached: current[existing].cached,
+        items: items,
+      );
     }
 
     final updated = List<ChatMessage>.of(messages);
@@ -1989,7 +2281,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     var changed = false;
     final updatedSteps = msg.planSteps.map((step) {
-      if (step.status == PlanStepStatus.running) {
+      if (step.status == PlanStepStatus.running ||
+          step.status == PlanStepStatus.evaluating) {
         changed = true;
         return PlanStep(
           id: step.id,
@@ -2008,13 +2301,79 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     state = state.copyWith(messages: updated);
   }
 
+  // ── Auto-resume after transient SSE errors ──────────────────────────────
+
+  /// Cooldown period between an SSE error and the next resume attempt.
+  ///
+  /// The backend needs time to:
+  /// 1. Detect that the client disconnected (TCP half-close detection ~100ms).
+  /// 2. Run `stream_from_graph`'s finally block to release the thread lock.
+  /// 3. Flush the LangGraph checkpoint with the updated plan state.
+  ///
+  /// 3 seconds covers the worst-case latency with comfortable margin.
+  static const _autoResumeCooldown = Duration(seconds: 3);
+
+  /// Maximum number of consecutive auto-resume attempts before giving up
+  /// and requiring the user to manually tap "继续执行".
+  static const _maxAutoResumeAttempts = 2;
+
+  /// Counter for consecutive auto-resume attempts within the current plan
+  /// execution session.  Reset to 0 when a new user message is sent or
+  /// the plan completes successfully (any turn that ends without error).
+  int _autoResumeAttempts = 0;
+
+  /// Schedules an auto-resume of the current plan if remaining steps exist.
+  ///
+  /// Guard conditions:
+  /// - The plan must have remaining executable steps (pending/interrupted).
+  /// - The auto-resume attempt count must be below [_maxAutoResumeAttempts].
+  /// - The app must be in the foreground (backgrounded apps should not
+  ///   silently retry — the user cannot observe the retry outcome).
+  ///
+  /// If conditions are met, a [Timer] fires after [_autoResumeCooldown] and
+  /// calls [resumePendingPlan].  The timer is cancelled if the user starts a
+  /// new message or manually resumes before it fires.
+  void _scheduleAutoResume() {
+    _autoResumeTimer?.cancel();
+    _autoResumeTimer = null;
+
+    if (_autoResumeAttempts >= _maxAutoResumeAttempts) {
+      debugPrint(
+        '[ChatNotifier] auto-resume skipped: max attempts reached '
+        '($_autoResumeAttempts/$_maxAutoResumeAttempts)',
+      );
+      return;
+    }
+    if (!_isAppInForeground) {
+      debugPrint('[ChatNotifier] auto-resume skipped: app is in background');
+      return;
+    }
+
+    _autoResumeAttempts++;
+    debugPrint(
+      '[ChatNotifier] scheduling auto-resume in '
+      '${_autoResumeCooldown.inSeconds}s '
+      '(attempt $_autoResumeAttempts/$_maxAutoResumeAttempts)',
+    );
+    _autoResumeTimer = Timer(_autoResumeCooldown, () {
+      _autoResumeTimer = null;
+      if (!hasResumablePlan) {
+        debugPrint('[ChatNotifier] auto-resume cancelled: no resumable plan');
+        return;
+      }
+      debugPrint('[ChatNotifier] auto-resume firing');
+      resumePendingPlan();
+    });
+  }
+
   List<ChatMessage> _normalizeInterruptedPlans(List<ChatMessage> messages) {
     return messages.map((message) {
       if (!message.isAssistant || message.planSteps.isEmpty) return message;
 
       var changed = false;
       final normalizedSteps = message.planSteps.map((step) {
-        if (step.status == PlanStepStatus.running) {
+        if (step.status == PlanStepStatus.running ||
+            step.status == PlanStepStatus.evaluating) {
           changed = true;
           return PlanStep(
             id: step.id,

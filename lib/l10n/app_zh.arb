@@ -29,7 +29,7 @@
   "chatTitle": "AI 助手",
   "chatInputHint": "输入消息...",
   "chatWelcomeTitle": "你好，我是你的 AI Agent",
-  "chatWelcomeSubtitle": "你可以随时让我使用配置好的技能 (Skills) 与工具 (MCP) 来完成任务，或者直接和我聊天。",
+  "chatWelcomeSubtitle": "我可以帮你规划任务、检索资料、生成图文、运行代码、操控你的电脑或手机，并把经验沉淀为长期记忆。\n直接说出你的目标，我会自己挑选合适的技能与工具。",
   "chatErrorSend": "发送失败，请重试",
   "chatLoginPrompt": "登录后可保存对话历史",
   "chatLoginButton": "登录 / 注册",
@@ -50,6 +50,19 @@
   "chatHistoryEmpty": "暂无历史对话",
   "chatDeleteConversation": "删除",
   "chatDeleteConversationConfirm": "确认删除这条对话？",
+  "chatTimeJustNow": "刚刚",
+  "chatTimeMinutesAgo": "{count} 分钟前",
+  "@chatTimeMinutesAgo": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "chatTimeHoursAgo": "{count} 小时前",
+  "@chatTimeHoursAgo": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "chatTimeDaysAgo": "{count} 天前",
+  "@chatTimeDaysAgo": {
+    "placeholders": { "count": { "type": "int" } }
+  },
   "chatMessageActions": "消息操作",
   "chatMessageCopy": "复制",
   "chatMessageCopied": "已复制到剪贴板",
@@ -73,6 +86,7 @@
   "chatToolCallResult": "结果",
   "chatToolCallRunning": "执行中...",
   "chatToolCallTerminated": "已终止",
+  "chatSubagentProgressTitle": "子 Agent 进度",
   "settingsTitle": "设置",
   "settingsTheme": "主题",
   "settingsThemeLight": "浅色",
@@ -92,6 +106,9 @@
   "commonBack": "返回",
   "commonRetry": "重试",
   "commonError": "操作失败，请重试",
+  "notificationViewDetails": "查看详情",
+  "notificationCollapseDetails": "收起详情",
+  "notificationDismiss": "关闭",
   "mcpSettingsTitle": "MCP 工具管理",
   "mcpAddServer": "添加服务器",
   "mcpServerName": "名称",
@@ -331,12 +348,19 @@
   "apiconfigShowLess": "收起",
   "apiconfigCustomModelHint": "输入模型名称，如 gpt-4o",
   "apiconfigCustomModelEmpty": "该服务未提供模型列表，请手动输入模型名称",
-  "apiconfigEnableThinking": "启用深度思考 (Thinking)",
-  "apiconfigEnableThinkingHint": "适用于支持推理的模型（如 Qwen3、DeepSeek-R1），思考更深入但响应更慢",
   "apiconfigVisionModel": "视觉模型",
   "apiconfigVisionModelHint": "用于图片内容分析的专用模型，未设置则使用对话模型",
   "apiconfigVisionModelUseCurrent": "一键使用当前模型",
   "apiconfigVisionModelNotSet": "未设置",
+  "apiconfigContextWindow": "上下文窗口",
+  "apiconfigContextWindowHint": "模型最大输入 token 数。留空则由系统根据厂商接口返回或内置识别表自动推断。",
+  "apiconfigContextWindowEditHint": "Token 数（例如 200000）",
+  "apiconfigContextWindowReset": "恢复为自动",
+  "apiconfigContextWindowSourceApi": "来自厂商",
+  "apiconfigContextWindowSourceInferred": "推断值",
+  "apiconfigContextWindowSourceManual": "手动设置",
+  "apiconfigContextWindowSourceUnknown": "未知",
+  "apiconfigContextWindowInvalid": "请输入正整数（最大 2,000,000）",
   "apiconfigEmptyTitle": "尚未添加 API Key 配置",
   "apiconfigEmptySubtitle": "添加你自己的 API Key，使用指定供应商和模型与 AI 对话",
   "mcpHelpTitle": "什么是 MCP？",
@@ -671,6 +695,7 @@
   "remoteDevicesSelectTitle": "选择远程 PC",
   "remoteDevicesNone": "不使用远程 PC",
   "remoteDevicesDisconnect": "断开连接",
+  "remoteDevicesDisconnectFailed": "断开失败",
   "imageLoadError": "图片加载失败",
   "imageViewerClose": "关闭",
   "imageLocalFile": "本地文件",
@@ -680,11 +705,49 @@
   "capabilityImageGen": "绘图",
   "capabilityReasoning": "推理",
   "capabilityTools": "工具",
+  "imageGenAvailable": "可生成图片（{provider} {model}）",
+  "@imageGenAvailable": {
+    "placeholders": {
+      "provider": { "type": "String" },
+      "model": { "type": "String" }
+    }
+  },
+  "imageGenChipLabel": "AI 画图",
+  "imageGenInfoTitle": "AI 图片生成",
+  "imageGenInfoBody": "直接告诉 AI 你想要什么图片，例如：\n\n• \"帮我画一只在月光下奔跑的猫\"\n• \"生成一张日落海滩的壁纸，16:9\"\n\n支持指定风格、构图和画面比例。",
+  "imageGenInfoBodyI2I": "\n\n你还可以上传参考图片，让 AI 基于参考图进行创作（图生图）。",
+  "imageGenInfoGotIt": "知道了",
+  "imageGenSuggestion": "🎨 试试让 AI 画一张图",
+  "imageGenSuggestionPrompt": "帮我画一张",
+  "imageGenConfigHint": "✨ 此配置同时支持 AI 图片生成",
+  "imageGenConfigHintI2I": "✨ 此配置支持 AI 图片生成和图生图",
+  "imageGenCrossProviderHint": "💡 添加一个 OpenAI 或 MiniMax 配置即可同时使用 AI 绘图功能，AI 会自动询问你选择哪个绘图模型",
   "relatedImagesTitle": "相关图片",
   "relatedVideosTitle": "推荐视频",
   "tapToView": "点击查看",
   "workflowStepMemoryRetrieval": "记忆检索",
-  "workflowStepModelCall": "生成回复",
+  "workflowStepModelCall": "首字响应",
+  "workflowStepTotal": "总耗时",
+  "memorySheetTitle": "本次检索到的记忆",
+  "memorySheetEmpty": "本轮没有检索到任何记忆",
+  "memorySheetSourceVector": "向量",
+  "memorySheetSourceKeyword": "关键词",
+  "memorySheetSourceUnknown": "未知",
+  "memorySheetItemCount": "共 {count} 条",
+  "@memorySheetItemCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "memoryGroupProfile": "用户画像",
+  "memoryGroupBehavioralRule": "行为规则",
+  "memoryGroupLesson": "经验教训",
+  "memoryGroupSkillSuggestion": "技能建议",
+  "memoryGroupSummary": "对话摘要",
+  "memoryGroupNote": "事实笔记",
+  "memoryGroupEpisodic": "历史事件",
+  "memoryGroupOther": "其他",
+  "memorySheetTapHint": "点击查看本次检索到的记忆条目",
   "remoteToolExecuting": "PC 正在执行",
   "remoteToolCompleted": "PC 执行完成",
   "remoteToolFailed": "PC 执行失败",
@@ -703,5 +766,41 @@
   },
   "workerActivityTitle": "远程活动",
   "workerActivityEmpty": "暂无远程活动",
-  "clearAll": "清除"
+  "clearAll": "清除",
+  "workerExecutingTask": "正在执行远程任务: {name}",
+  "@workerExecutingTask": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "workerExecutingTasks": "正在执行 {count} 个远程任务",
+  "@workerExecutingTasks": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "approvalSettingsTitle": "自动审批模式",
+  "approvalSettingsSubtitle": "工具调用授权策略",
+  "approvalSettingsHelpTitle": "什么是自动审批？",
+  "approvalSettingsHelpContent": "Agent 调用敏感工具（如执行系统命令、写入文件）时需要授权。开启自动审批后，Agent 会先用静态规则拦截高危操作，再由 LLM 评估剩余请求；危险操作永远会停下来征询您的同意。",
+  "approvalModeManualTitle": "手动审批（默认）",
+  "approvalModeManualSubtitle": "所有工具调用都弹出授权窗",
+  "approvalModeConservativeTitle": "保守自动审批",
+  "approvalModeConservativeSubtitle": "仅自动批准明显安全的操作",
+  "approvalModePermissiveTitle": "宽松自动审批",
+  "approvalModePermissiveSubtitle": "对常规读写操作放行，仅高危请求弹窗",
+  "approvalModeUpdated": "自动审批模式已更新",
+  "approvalModeSaveFailed": "保存失败：{error}",
+  "@approvalModeSaveFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "approvalAutoApproved": "已自动批准",
+  "approvalAutoDenied": "已自动拒绝",
+  "approvalSourceRule": "静态规则",
+  "approvalSourceLlm": "LLM 判定",
+  "approvalSourceUserPref": "用户偏好",
+  "approvalSourceFallback": "安全降级"
 }

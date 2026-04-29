@@ -70,6 +70,13 @@ class ApiConfigRepository {
 
   /// Update an existing API config by [id].  All fields except [provider] are
   /// optional — pass null to keep the existing value.
+  ///
+  /// **Context window semantics**:
+  /// - [contextWindow] = `null` → keep the existing value (default).
+  /// - [contextWindow] = positive int → user-supplied override.
+  /// - [clearContextWindow] = `true` → revert to auto-resolution by the
+  ///   Python agent (sends `0` as the explicit-clear sentinel; backend
+  ///   stores `null`).  When set, [contextWindow] is ignored.
   Future<UserApiConfig> update({
     required String id,
     String? apiKey,
@@ -80,6 +87,7 @@ class ApiConfigRepository {
     bool? enableThinking,
     String? visionModel,
     int? contextWindow,
+    bool clearContextWindow = false,
   }) async {
     final response = await _dio.post(
       '${AppConstants.apiPrefix}/apiconfig/update',
@@ -92,7 +100,9 @@ class ApiConfigRepository {
         if (supportsVision != null) 'supportsVision': supportsVision,
         if (enableThinking != null) 'enableThinking': enableThinking,
         if (visionModel != null) 'visionModel': visionModel,
-        if (contextWindow != null) 'contextWindow': contextWindow,
+        // 0 is the backend sentinel for "explicitly clear & revert to auto".
+        if (clearContextWindow) 'contextWindow': 0
+        else if (contextWindow != null) 'contextWindow': contextWindow,
       },
     );
     final data =

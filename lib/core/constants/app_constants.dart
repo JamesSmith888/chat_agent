@@ -61,6 +61,18 @@ class AppConstants {
   static const String subscriptionsPath = '/subscriptions';
   static const String notificationInboxPath = '/notification-inbox';
 
+  /// Auto-approval mode picker (constraint #86 in ai-chat-agent).
+  static const String approvalSettingsPath = '/approval-settings';
+
+  // ── Java REST endpoints: user preferences ────────────────────────────────
+  static const String preferenceGetPath = '/api/v1/preferences/get';
+  static const String preferenceSetPath = '/api/v1/preferences/set';
+  static const String preferenceDeletePath = '/api/v1/preferences/delete';
+
+  /// Preference key constants (server-side whitelist in
+  /// ``UserPreferenceService.ALLOWED_VALUES_BY_KEY``).
+  static const String prefKeyApprovalMode = 'approval_mode';
+
   // ── Agent API endpoints ──────────────────────────────────────────────────
   /// SSE chat stream: POST ${agentBaseUrl}${chatStreamPath}
   static const String chatStreamPath = '/api/v1/chat/stream';

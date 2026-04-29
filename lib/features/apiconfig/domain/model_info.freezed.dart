@@ -28,6 +28,19 @@ mixin _$ModelInfo {
   bool get supportsVision => throw _privateConstructorUsedError;
   @JsonKey(name: 'context_window')
   int? get contextWindow => throw _privateConstructorUsedError;
+
+  /// Provenance of [contextWindow] as reported by the agent’s
+  /// `/models/list` endpoint:
+  ///   - `api`      — supplied by the provider’s `/models` response field
+  ///                  (most reliable; some providers don’t expose it).
+  ///   - `inferred` — resolved from the agent’s static lookup table /
+  ///                  keyword heuristics. Best-effort, may be wrong for
+  ///                  fine-tuned variants.
+  ///   - `unknown`  — no value could be determined; the UI hides the
+  ///                  percentage indicator and prompts the user to enter
+  ///                  the value manually.
+  @JsonKey(name: 'context_window_source')
+  String get contextWindowSource => throw _privateConstructorUsedError;
   @JsonKey(name: 'input_modalities')
   List<String> get inputModalities => throw _privateConstructorUsedError;
   @JsonKey(name: 'output_modalities')
@@ -57,6 +70,7 @@ abstract class $ModelInfoCopyWith<$Res> {
     @JsonKey(name: 'name') String displayName,
     @JsonKey(name: 'supports_vision') bool supportsVision,
     @JsonKey(name: 'context_window') int? contextWindow,
+    @JsonKey(name: 'context_window_source') String contextWindowSource,
     @JsonKey(name: 'input_modalities') List<String> inputModalities,
     @JsonKey(name: 'output_modalities') List<String> outputModalities,
     @JsonKey(name: 'supports_tool_use') bool supportsToolUse,
@@ -83,6 +97,7 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
     Object? displayName = null,
     Object? supportsVision = null,
     Object? contextWindow = freezed,
+    Object? contextWindowSource = null,
     Object? inputModalities = null,
     Object? outputModalities = null,
     Object? supportsToolUse = null,
@@ -106,6 +121,10 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
                 ? _value.contextWindow
                 : contextWindow // ignore: cast_nullable_to_non_nullable
                       as int?,
+            contextWindowSource: null == contextWindowSource
+                ? _value.contextWindowSource
+                : contextWindowSource // ignore: cast_nullable_to_non_nullable
+                      as String,
             inputModalities: null == inputModalities
                 ? _value.inputModalities
                 : inputModalities // ignore: cast_nullable_to_non_nullable
@@ -142,6 +161,7 @@ abstract class _$$ModelInfoImplCopyWith<$Res>
     @JsonKey(name: 'name') String displayName,
     @JsonKey(name: 'supports_vision') bool supportsVision,
     @JsonKey(name: 'context_window') int? contextWindow,
+    @JsonKey(name: 'context_window_source') String contextWindowSource,
     @JsonKey(name: 'input_modalities') List<String> inputModalities,
     @JsonKey(name: 'output_modalities') List<String> outputModalities,
     @JsonKey(name: 'supports_tool_use') bool supportsToolUse,
@@ -167,6 +187,7 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
     Object? displayName = null,
     Object? supportsVision = null,
     Object? contextWindow = freezed,
+    Object? contextWindowSource = null,
     Object? inputModalities = null,
     Object? outputModalities = null,
     Object? supportsToolUse = null,
@@ -190,6 +211,10 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
             ? _value.contextWindow
             : contextWindow // ignore: cast_nullable_to_non_nullable
                   as int?,
+        contextWindowSource: null == contextWindowSource
+            ? _value.contextWindowSource
+            : contextWindowSource // ignore: cast_nullable_to_non_nullable
+                  as String,
         inputModalities: null == inputModalities
             ? _value._inputModalities
             : inputModalities // ignore: cast_nullable_to_non_nullable
@@ -219,6 +244,8 @@ class _$ModelInfoImpl extends _ModelInfo {
     @JsonKey(name: 'name') required this.displayName,
     @JsonKey(name: 'supports_vision') this.supportsVision = true,
     @JsonKey(name: 'context_window') this.contextWindow,
+    @JsonKey(name: 'context_window_source')
+    this.contextWindowSource = 'unknown',
     @JsonKey(name: 'input_modalities')
     final List<String> inputModalities = const ['text'],
     @JsonKey(name: 'output_modalities')
@@ -243,6 +270,20 @@ class _$ModelInfoImpl extends _ModelInfo {
   @override
   @JsonKey(name: 'context_window')
   final int? contextWindow;
+
+  /// Provenance of [contextWindow] as reported by the agent’s
+  /// `/models/list` endpoint:
+  ///   - `api`      — supplied by the provider’s `/models` response field
+  ///                  (most reliable; some providers don’t expose it).
+  ///   - `inferred` — resolved from the agent’s static lookup table /
+  ///                  keyword heuristics. Best-effort, may be wrong for
+  ///                  fine-tuned variants.
+  ///   - `unknown`  — no value could be determined; the UI hides the
+  ///                  percentage indicator and prompts the user to enter
+  ///                  the value manually.
+  @override
+  @JsonKey(name: 'context_window_source')
+  final String contextWindowSource;
   final List<String> _inputModalities;
   @override
   @JsonKey(name: 'input_modalities')
@@ -271,7 +312,7 @@ class _$ModelInfoImpl extends _ModelInfo {
 
   @override
   String toString() {
-    return 'ModelInfo(id: $id, displayName: $displayName, supportsVision: $supportsVision, contextWindow: $contextWindow, inputModalities: $inputModalities, outputModalities: $outputModalities, supportsToolUse: $supportsToolUse, supportsReasoning: $supportsReasoning)';
+    return 'ModelInfo(id: $id, displayName: $displayName, supportsVision: $supportsVision, contextWindow: $contextWindow, contextWindowSource: $contextWindowSource, inputModalities: $inputModalities, outputModalities: $outputModalities, supportsToolUse: $supportsToolUse, supportsReasoning: $supportsReasoning)';
   }
 
   @override
@@ -286,6 +327,8 @@ class _$ModelInfoImpl extends _ModelInfo {
                 other.supportsVision == supportsVision) &&
             (identical(other.contextWindow, contextWindow) ||
                 other.contextWindow == contextWindow) &&
+            (identical(other.contextWindowSource, contextWindowSource) ||
+                other.contextWindowSource == contextWindowSource) &&
             const DeepCollectionEquality().equals(
               other._inputModalities,
               _inputModalities,
@@ -308,6 +351,7 @@ class _$ModelInfoImpl extends _ModelInfo {
     displayName,
     supportsVision,
     contextWindow,
+    contextWindowSource,
     const DeepCollectionEquality().hash(_inputModalities),
     const DeepCollectionEquality().hash(_outputModalities),
     supportsToolUse,
@@ -334,6 +378,7 @@ abstract class _ModelInfo extends ModelInfo {
     @JsonKey(name: 'name') required final String displayName,
     @JsonKey(name: 'supports_vision') final bool supportsVision,
     @JsonKey(name: 'context_window') final int? contextWindow,
+    @JsonKey(name: 'context_window_source') final String contextWindowSource,
     @JsonKey(name: 'input_modalities') final List<String> inputModalities,
     @JsonKey(name: 'output_modalities') final List<String> outputModalities,
     @JsonKey(name: 'supports_tool_use') final bool supportsToolUse,
@@ -355,6 +400,20 @@ abstract class _ModelInfo extends ModelInfo {
   @override
   @JsonKey(name: 'context_window')
   int? get contextWindow;
+
+  /// Provenance of [contextWindow] as reported by the agent’s
+  /// `/models/list` endpoint:
+  ///   - `api`      — supplied by the provider’s `/models` response field
+  ///                  (most reliable; some providers don’t expose it).
+  ///   - `inferred` — resolved from the agent’s static lookup table /
+  ///                  keyword heuristics. Best-effort, may be wrong for
+  ///                  fine-tuned variants.
+  ///   - `unknown`  — no value could be determined; the UI hides the
+  ///                  percentage indicator and prompts the user to enter
+  ///                  the value manually.
+  @override
+  @JsonKey(name: 'context_window_source')
+  String get contextWindowSource;
   @override
   @JsonKey(name: 'input_modalities')
   List<String> get inputModalities;

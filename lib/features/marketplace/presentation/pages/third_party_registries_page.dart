@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../data/marketplace_repository.dart';
 import '../../domain/marketplace_item.dart';
@@ -210,12 +211,9 @@ class _RegistryCard extends StatelessWidget {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.marketplaceOpenFailed),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      ProviderScope.containerOf(context)
+          .read(appNotifierProvider.notifier)
+          .error(l10n.marketplaceOpenFailed);
     }
   }
 }

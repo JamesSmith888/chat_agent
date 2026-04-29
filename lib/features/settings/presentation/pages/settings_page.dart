@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/locale/locale_provider.dart';
+import '../../../../core/notifications/app_notifier.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/services/android_accessibility_service.dart';
 import '../../../../core/services/floating_overlay_service.dart';
@@ -381,6 +382,20 @@ class SettingsPage extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: isLoggedIn
                       ? () => context.push(AppConstants.remoteDevicesPath)
+                      : null,
+                ),
+                const Divider(indent: 16, endIndent: 16, height: 1),
+                ListTile(
+                  enabled: isLoggedIn,
+                  leading: Icon(
+                    Icons.verified_user_outlined,
+                    color: colorScheme.primary,
+                  ),
+                  title: Text(l10n.approvalSettingsTitle),
+                  subtitle: Text(l10n.approvalSettingsSubtitle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: isLoggedIn
+                      ? () => context.push(AppConstants.approvalSettingsPath)
                       : null,
                 ),
                 if (Platform.isAndroid) ...[
@@ -794,18 +809,13 @@ class SettingsPage extends ConsumerWidget {
       ref.invalidate(inboxNotifierProvider);
       ref.invalidate(memoryProvider);
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.settingsDeleteAccountSuccess)),
-        );
+        ref.notify.success(l10n.settingsDeleteAccountSuccess);
         context.pop();
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().replaceFirst('Exception: ', '')),
-            backgroundColor: colorScheme.error,
-          ),
+        ref.notify.error(
+          e.toString().replaceFirst('Exception: ', ''),
         );
       }
     }
