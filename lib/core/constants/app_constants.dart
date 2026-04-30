@@ -40,6 +40,8 @@ class AppConstants {
   static const String changePasswordPath = '/change-password';
   static const String mcpSettingsPath = '/mcp-settings';
   static const String skillsSettingsPath = '/skills-settings';
+  static const String workspaceSettingsPath = '/workspace-settings';
+  static const String workspaceFormPath = '/workspace-form';
   static const String apiconfigSettingsPath = '/apiconfig-settings';
   static const String systemPromptSettingsPath = '/system-prompt-settings';
 
@@ -86,6 +88,16 @@ class AppConstants {
   /// Android tool result callback: POST ${agentBaseUrl}${clientToolResultPath}
   /// Called by Flutter after executing a client-side tool (android__ / desktop__).
   static const String clientToolResultPath = '/api/v1/chat/client-tool-result';
+
+  /// In-flight user supplement endpoint (constraint #49):
+  /// POST ${agentBaseUrl}/api/v1/chat/{thread_id}/supplement
+  /// While the agent is streaming, the user can append clarifying text via
+  /// this path instead of starting a fresh /stream POST (which would be
+  /// rejected by the per-thread execution lock).  Returns 200+ok=true on
+  /// queued, 200+ok=false (no_active_stream), 422 (text_empty/text_too_long),
+  /// or 429 (rate_limited/queue_full).
+  static const String chatSupplementPathTemplate =
+      '/api/v1/chat/{thread_id}/supplement';
 
   /// Desktop worker SSE stream: GET ${agentBaseUrl}${desktopWorkerStreamPath}?device_id=<uuid>
   /// Flutter desktop app connects here to receive desktop_tool_request events.

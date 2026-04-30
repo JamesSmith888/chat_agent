@@ -4,6 +4,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/responsive/breakpoints.dart';
+
 /// Widget that renders a single image referenced from Markdown.
 ///
 /// Handles three URL schemes:
@@ -26,23 +28,33 @@ class MarkdownImage extends StatelessWidget {
     super.key,
     required this.url,
     this.maxWidth,
+    this.maxHeight,
   });
 
   final String url;
 
-  /// Maximum width constraint passed down from the parent.  When null, the
-  /// widget sizes itself to the available width.
+  /// Maximum width constraint. When null, defaults to [kChatImageMaxWidth]
+  /// so chat-bubble imagery stays compact regardless of the surrounding
+  /// content-column width. Pass an explicit value (or [double.infinity]) to
+  /// opt out for full-bleed surfaces such as the fullscreen viewer.
   final double? maxWidth;
+
+  /// Maximum height constraint. When null, defaults to [kChatImageMaxHeight]
+  /// so very tall portrait images don't dominate the message thread.
+  final double? maxHeight;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final effectiveMaxWidth = maxWidth ?? kChatImageMaxWidth;
+    final effectiveMaxHeight = maxHeight ?? kChatImageMaxHeight;
 
     if (url.startsWith('https://')) {
       return _NetworkMarkdownImage(
         url: url,
-        maxWidth: maxWidth,
+        maxWidth: effectiveMaxWidth,
+        maxHeight: effectiveMaxHeight,
         colorScheme: colorScheme,
       );
     }
@@ -51,7 +63,8 @@ class MarkdownImage extends StatelessWidget {
       final filePath = Uri.tryParse(url)?.toFilePath() ?? url.substring(7);
       return _LocalFileMarkdownImage(
         filePath: filePath,
-        maxWidth: maxWidth,
+        maxWidth: effectiveMaxWidth,
+        maxHeight: effectiveMaxHeight,
         colorScheme: colorScheme,
       );
     }
@@ -69,31 +82,37 @@ class _NetworkMarkdownImage extends StatelessWidget {
   const _NetworkMarkdownImage({
     required this.url,
     required this.colorScheme,
-    this.maxWidth,
+    required this.maxWidth,
+    required this.maxHeight,
   });
 
   final String url;
-  final double? maxWidth;
+  final double maxWidth;
+  final double maxHeight;
   final ColorScheme colorScheme;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => _openFullscreen(context, _NetworkImageProvider(url)),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: maxWidth ?? double.infinity,
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: CachedNetworkImage(
-            imageUrl: url,
-            fit: BoxFit.contain,
-            placeholder: (context, url) => _ShimmerPlaceholder(
-              colorScheme: colorScheme,
-            ),
-            errorWidget: (context, url, error) => _ErrorPlaceholder(
-              colorScheme: colorScheme,
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: GestureDetector(
+        onTap: () => _openFullscreen(context, _NetworkImageProvider(url)),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: maxWidth,
+            maxHeight: maxHeight,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: CachedNetworkImage(
+              imageUrl: url,
+              fit: BoxFit.contain,
+              placeholder: (context, url) => _ShimmerPlaceholder(
+                colorScheme: colorScheme,
+              ),
+              errorWidget: (context, url, error) => _ErrorPlaceholder(
+                colorScheme: colorScheme,
+              ),
             ),
           ),
         ),
@@ -110,11 +129,13 @@ class _LocalFileMarkdownImage extends StatelessWidget {
   const _LocalFileMarkdownImage({
     required this.filePath,
     required this.colorScheme,
-    this.maxWidth,
+    required this.maxWidth,
+    required this.maxHeight,
   });
 
   final String filePath;
-  final double? maxWidth;
+  final double maxWidth;
+  final double maxHeight;
   final ColorScheme colorScheme;
 
   @override
@@ -122,20 +143,24 @@ class _LocalFileMarkdownImage extends StatelessWidget {
     final file = File(filePath);
     final imageProvider = FileImage(file);
 
-    return GestureDetector(
-      onTap: () => _openFullscreen(context, imageProvider),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: maxWidth ?? double.infinity,
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Image(
-            image: imageProvider,
-            fit: BoxFit.contain,
-            errorBuilder: (context, error, stackTrace) => _ErrorPlaceholder(
-              colorScheme: colorScheme,
-              label: 'Local image not found',
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: GestureDetector(
+        onTap: () => _openFullscreen(context, imageProvider),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: maxWidth,
+            maxHeight: maxHeight,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image(
+              image: imageProvider,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) => _ErrorPlaceholder(
+                colorScheme: colorScheme,
+                label: 'Local image not found',
+              ),
             ),
           ),
         ),
@@ -318,9 +343,12 @@ class _ErrorPlaceholder extends StatelessWidget {
 ///   imageBuilder: markdownImageBuilder(maxWidth: constraints.maxWidth),
 /// )
 /// ```
-Widget Function(BuildContext, String) markdownImageBuilder({double? maxWidth}) {
+Widget Function(BuildContext, String) markdownImageBuilder({
+  double? maxWidth,
+  double? maxHeight,
+}) {
   return (BuildContext context, String url) =>
-      MarkdownImage(url: url, maxWidth: maxWidth);
+      MarkdownImage(url: url, maxWidth: maxWidth, maxHeight: maxHeight);
 }
 
 // ---------------------------------------------------------------------------

@@ -32,10 +32,63 @@ abstract final class DesktopToolExecutor {
   /// Maximum combined stdout + stderr from terminal commands (100 KB).
   static const int _maxOutputBytes = 100 * 1024;
 
-  /// Directories the executor is allowed to operate in.  Expanded on first
-  /// access from ``~/Desktop``, ``~/Documents``, ``~/Downloads``, and the
-  /// user home directory itself.
-  static late final List<String> _allowedRoots = _buildAllowedRoots();
+  /// Directories the executor is allowed to operate in.  Built lazily on
+  /// first access from the user's standard folders, then *augmented* at
+  /// runtime by [setWorkspaceRoots] when the user activates an Agent
+  /// Workspace.  Workspace roots can only **extend** the allow-list — the
+  /// system-directory blacklist below still applies on every call so they
+  /// can never grant access to ``/etc`` etc. by mistake.
+  static List<String>? _defaultRootsCache;
+  static List<String> _workspaceRoots = const <String>[];
+
+  static List<String> get _allowedRoots {
+    final defaults = _defaultRootsCache ??= _buildAllowedRoots();
+    if (_workspaceRoots.isEmpty) return defaults;
+    return [...defaults, ..._workspaceRoots];
+  }
+
+  /// Replace the runtime workspace-roots extension list.
+  ///
+  /// Pass an empty list to clear (e.g. the user closed the active
+  /// workspace).  Callers should canonicalise paths first; entries that
+  /// fail [FileSystemEntity]-style realpath checks at sandbox time are
+  /// silently rejected per-call by [_resolveAndValidatePath], so a slightly
+  /// loose canonical form here is still safe.
+  ///
+  /// **Red-line (chat_agent constraint #12)**: this method only manages
+  /// the **whitelist** layer.  The five-layer security model
+  /// (Python pre-validation → permission gate → realpath +
+  /// system-dir blacklist → timeout → output truncation) is otherwise
+  /// untouched.
+  static void setWorkspaceRoots(List<String> roots) {
+    final cleaned = <String>[];
+    final seen = <String>{};
+    for (final raw in roots) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) continue;
+      String expanded = trimmed;
+      if (expanded.startsWith('~')) {
+        final home = Platform.environment['HOME'] ??
+            Platform.environment['USERPROFILE'] ??
+            '';
+        if (home.isNotEmpty) {
+          expanded = expanded.length == 1 ? home : p.join(home, expanded.substring(2));
+        }
+      }
+      String canonical;
+      try {
+        canonical = p.canonicalize(expanded);
+      } on Object {
+        continue;
+      }
+      if (seen.add(canonical)) cleaned.add(canonical);
+    }
+    _workspaceRoots = List.unmodifiable(cleaned);
+  }
+
+  /// Visible for tests / diagnostics.  Returns the union currently in effect.
+  @visibleForTesting
+  static List<String> debugCurrentAllowedRoots() => List.unmodifiable(_allowedRoots);
 
   static List<String> _buildAllowedRoots() {
     final home = Platform.environment['HOME'] ??

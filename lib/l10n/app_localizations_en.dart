@@ -97,6 +97,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatInputHint => 'Type a message...';
 
   @override
+  String get composerHintSupplement =>
+      'Supplement the agent… (press ↩ to inject this turn)';
+
+  @override
+  String get supplementSendTooltip => 'Send supplement (long-press for mode)';
+
+  @override
+  String get supplementMenuSteer => 'Inject into current turn';
+
+  @override
+  String get supplementMenuEnqueue => 'Queue, auto-send after this turn';
+
+  @override
+  String get supplementAckedSteered => 'Injected into current turn';
+
+  @override
+  String get supplementAckedEnqueued =>
+      'Queued — will auto-send after this turn';
+
+  @override
+  String get supplementBubbleBadge => '↩ Supplement';
+
+  @override
+  String get supplementBubbleAcknowledged => '✓ Acknowledged';
+
+  @override
+  String get supplementBubbleAutoSent => '↩ Auto-sent';
+
+  @override
+  String get supplementRejectedQueueFull =>
+      'Supplement queue is full; try again shortly';
+
+  @override
+  String get supplementRejectedRateLimited =>
+      'Too many supplements; try again shortly';
+
+  @override
+  String get supplementRejectedTextTooLong => 'Supplement text is too long';
+
+  @override
   String get chatWelcomeTitle => 'Hi, I\'m your AI Agent';
 
   @override
@@ -848,6 +888,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsPersonalization => 'Personalization';
+
+  @override
+  String get settingsGroupCapabilities => 'AI Capabilities';
+
+  @override
+  String get settingsGroupCapabilitiesHint =>
+      'Tools and prompts the model can use';
+
+  @override
+  String get settingsGroupData => 'Data & Privacy';
+
+  @override
+  String get settingsGroupDataHint =>
+      'Manage API keys, memory, and notifications';
+
+  @override
+  String get settingsGroupAdvanced => 'Advanced';
+
+  @override
+  String get settingsGroupAdvancedHint =>
+      'Remote devices, tool permissions, platform features';
+
+  @override
+  String get languageZh => '中文';
+
+  @override
+  String get languageEn => 'English';
 
   @override
   String get systemPromptTitle => 'Custom System Prompt';
@@ -1696,6 +1763,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get relatedImagesTitle => 'Related Images';
 
   @override
+  String get chatGeneratedImagesTitle => 'Generated images';
+
+  @override
   String get relatedVideosTitle => 'Recommended Videos';
 
   @override
@@ -1855,4 +1925,118 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get approvalSourceFallback => 'safe fallback';
+
+  @override
+  String get commonEdit => 'Edit';
+
+  @override
+  String get commonDelete => 'Delete';
+
+  @override
+  String get commonSave => 'Save';
+
+  @override
+  String get workspaceTitle => 'Workspaces';
+
+  @override
+  String get workspaceCreate => 'New workspace';
+
+  @override
+  String get workspaceEmptyTitle => 'No workspaces yet';
+
+  @override
+  String get workspaceEmptyHint =>
+      'Workspaces let you grant the agent access to specific directories, output paths, preferred skills and models so it can work directly inside your project.';
+
+  @override
+  String get workspaceNoDescription => 'No description';
+
+  @override
+  String get workspaceDeleted => 'Workspace deleted';
+
+  @override
+  String get workspaceDeleteTitle => 'Delete workspace';
+
+  @override
+  String workspaceDeleteConfirm(String name) {
+    return 'Delete \"$name\"? Conversations bound to it will be unbound.';
+  }
+
+  @override
+  String get workspaceFormTitleNew => 'New workspace';
+
+  @override
+  String get workspaceFormTitleEdit => 'Edit workspace';
+
+  @override
+  String get workspaceFormName => 'Name';
+
+  @override
+  String get workspaceFormNameHint => 'e.g. My blog project';
+
+  @override
+  String get workspaceFormNameRequired => 'Name is required';
+
+  @override
+  String get workspaceFormDescription => 'Description (optional)';
+
+  @override
+  String get workspaceFormDescriptionHint =>
+      'Tell the agent what this workspace is for in one sentence';
+
+  @override
+  String get workspaceFormRootPaths =>
+      'Root paths (folders the agent may access, up to 8)';
+
+  @override
+  String get workspaceFormAddRoot => 'Choose folder';
+
+  @override
+  String get workspaceFormImageSourcePath => 'Image source folder (optional)';
+
+  @override
+  String get workspaceFormOutputPath => 'Output folder (optional)';
+
+  @override
+  String get workspaceFormNotes =>
+      'Notes (injected into agent context, optional)';
+
+  @override
+  String get workspaceFormNotesHint =>
+      'Surfaced as a <workspace> block in every turn';
+
+  @override
+  String get workspaceFormPreferredSkills => 'Preferred skills (optional)';
+
+  @override
+  String get workspaceFormPreferredModel => 'Preferred model (optional)';
+
+  @override
+  String get workspaceFormProvider => 'Provider';
+
+  @override
+  String get workspaceFormModel => 'Model name';
+
+  @override
+  String get workspaceFormSaved => 'Saved';
+
+  @override
+  String get workspacePickerTitle => 'Pick a workspace';
+
+  @override
+  String get workspacePickerNone => 'No workspace';
+
+  @override
+  String workspacePickerActive(String name) {
+    return 'Currently bound: \"$name\"';
+  }
+
+  @override
+  String get workspacePickerSwitchWarning =>
+      'Switching workspaces changes the directories the agent can access and where it writes output. Only future turns are affected.';
+
+  @override
+  String workspaceBadgeTooltip(String name) {
+    return 'Active workspace: $name';
+  }
 }

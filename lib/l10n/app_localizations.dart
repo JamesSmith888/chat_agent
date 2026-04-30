@@ -266,6 +266,78 @@ abstract class AppLocalizations {
   /// **'输入消息...'**
   String get chatInputHint;
 
+  /// No description provided for @composerHintSupplement.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续补充给 Agent…（按↩注入当前回合）'**
+  String get composerHintSupplement;
+
+  /// No description provided for @supplementSendTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送补充（长按选择模式）'**
+  String get supplementSendTooltip;
+
+  /// No description provided for @supplementMenuSteer.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即注入到当前回合'**
+  String get supplementMenuSteer;
+
+  /// No description provided for @supplementMenuEnqueue.
+  ///
+  /// In zh, this message translates to:
+  /// **'排队，结束后自动续发'**
+  String get supplementMenuEnqueue;
+
+  /// No description provided for @supplementAckedSteered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已注入当前回合'**
+  String get supplementAckedSteered;
+
+  /// No description provided for @supplementAckedEnqueued.
+  ///
+  /// In zh, this message translates to:
+  /// **'已排队，结束后自动发送'**
+  String get supplementAckedEnqueued;
+
+  /// No description provided for @supplementBubbleBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'↩ 补充'**
+  String get supplementBubbleBadge;
+
+  /// No description provided for @supplementBubbleAcknowledged.
+  ///
+  /// In zh, this message translates to:
+  /// **'✓ 已采纳'**
+  String get supplementBubbleAcknowledged;
+
+  /// No description provided for @supplementBubbleAutoSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'↩ 自动续发'**
+  String get supplementBubbleAutoSent;
+
+  /// No description provided for @supplementRejectedQueueFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'补充队列已满，请稍后再试'**
+  String get supplementRejectedQueueFull;
+
+  /// No description provided for @supplementRejectedRateLimited.
+  ///
+  /// In zh, this message translates to:
+  /// **'补充请求过于频繁，请稍后再试'**
+  String get supplementRejectedRateLimited;
+
+  /// No description provided for @supplementRejectedTextTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'补充内容过长'**
+  String get supplementRejectedTextTooLong;
+
   /// No description provided for @chatWelcomeTitle.
   ///
   /// In zh, this message translates to:
@@ -1639,6 +1711,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'个性化'**
   String get settingsPersonalization;
+
+  /// No description provided for @settingsGroupCapabilities.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 能力'**
+  String get settingsGroupCapabilities;
+
+  /// No description provided for @settingsGroupCapabilitiesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'扩展模型能用的工具与提示词'**
+  String get settingsGroupCapabilitiesHint;
+
+  /// No description provided for @settingsGroupData.
+  ///
+  /// In zh, this message translates to:
+  /// **'数据与隐私'**
+  String get settingsGroupData;
+
+  /// No description provided for @settingsGroupDataHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理你的密钥、记忆与通知'**
+  String get settingsGroupDataHint;
+
+  /// No description provided for @settingsGroupAdvanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'高级'**
+  String get settingsGroupAdvanced;
+
+  /// No description provided for @settingsGroupAdvancedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程设备、工具授权与平台特性'**
+  String get settingsGroupAdvancedHint;
+
+  /// No description provided for @languageZh.
+  ///
+  /// In zh, this message translates to:
+  /// **'中文'**
+  String get languageZh;
+
+  /// No description provided for @languageEn.
+  ///
+  /// In zh, this message translates to:
+  /// **'EN'**
+  String get languageEn;
 
   /// No description provided for @systemPromptTitle.
   ///
@@ -3194,6 +3314,12 @@ abstract class AppLocalizations {
   /// **'相关图片'**
   String get relatedImagesTitle;
 
+  /// No description provided for @chatGeneratedImagesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已生成的图片'**
+  String get chatGeneratedImagesTitle;
+
   /// No description provided for @relatedVideosTitle.
   ///
   /// In zh, this message translates to:
@@ -3481,6 +3607,210 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'安全降级'**
   String get approvalSourceFallback;
+
+  /// No description provided for @commonEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑'**
+  String get commonEdit;
+
+  /// No description provided for @commonDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get commonDelete;
+
+  /// No description provided for @commonSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get commonSave;
+
+  /// No description provided for @workspaceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作空间'**
+  String get workspaceTitle;
+
+  /// No description provided for @workspaceCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建工作空间'**
+  String get workspaceCreate;
+
+  /// No description provided for @workspaceEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有工作空间'**
+  String get workspaceEmptyTitle;
+
+  /// No description provided for @workspaceEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'创建工作空间可以给 Agent 指定根目录、输出目录、偏好技能等，让 Agent 直接在你的项目内工作。'**
+  String get workspaceEmptyHint;
+
+  /// No description provided for @workspaceNoDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无描述'**
+  String get workspaceNoDescription;
+
+  /// No description provided for @workspaceDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作空间已删除'**
+  String get workspaceDeleted;
+
+  /// No description provided for @workspaceDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除工作空间'**
+  String get workspaceDeleteTitle;
+
+  /// No description provided for @workspaceDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除 \"{name}\"？已绑定的会话将自动解绑。'**
+  String workspaceDeleteConfirm(String name);
+
+  /// No description provided for @workspaceFormTitleNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建工作空间'**
+  String get workspaceFormTitleNew;
+
+  /// No description provided for @workspaceFormTitleEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑工作空间'**
+  String get workspaceFormTitleEdit;
+
+  /// No description provided for @workspaceFormName.
+  ///
+  /// In zh, this message translates to:
+  /// **'名称'**
+  String get workspaceFormName;
+
+  /// No description provided for @workspaceFormNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'如：我的博客项目'**
+  String get workspaceFormNameHint;
+
+  /// No description provided for @workspaceFormNameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入名称'**
+  String get workspaceFormNameRequired;
+
+  /// No description provided for @workspaceFormDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'描述（可选）'**
+  String get workspaceFormDescription;
+
+  /// No description provided for @workspaceFormDescriptionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用一句话告诉 Agent 这个工作空间的用途'**
+  String get workspaceFormDescriptionHint;
+
+  /// No description provided for @workspaceFormRootPaths.
+  ///
+  /// In zh, this message translates to:
+  /// **'根目录（可访问的文件夹，最多 8 个）'**
+  String get workspaceFormRootPaths;
+
+  /// No description provided for @workspaceFormAddRoot.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择文件夹'**
+  String get workspaceFormAddRoot;
+
+  /// No description provided for @workspaceFormImageSourcePath.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片来源目录（可选）'**
+  String get workspaceFormImageSourcePath;
+
+  /// No description provided for @workspaceFormOutputPath.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出目录（可选）'**
+  String get workspaceFormOutputPath;
+
+  /// No description provided for @workspaceFormNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'备注（注入 Agent 上下文，可选）'**
+  String get workspaceFormNotes;
+
+  /// No description provided for @workspaceFormNotesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'会作为 <workspace> 上下文注入到每次对话'**
+  String get workspaceFormNotesHint;
+
+  /// No description provided for @workspaceFormPreferredSkills.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏好技能（可选）'**
+  String get workspaceFormPreferredSkills;
+
+  /// No description provided for @workspaceFormPreferredModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏好模型（可选）'**
+  String get workspaceFormPreferredModel;
+
+  /// No description provided for @workspaceFormProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型提供商'**
+  String get workspaceFormProvider;
+
+  /// No description provided for @workspaceFormModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型名称'**
+  String get workspaceFormModel;
+
+  /// No description provided for @workspaceFormSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存'**
+  String get workspaceFormSaved;
+
+  /// No description provided for @workspacePickerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择工作空间'**
+  String get workspacePickerTitle;
+
+  /// No description provided for @workspacePickerNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不使用工作空间'**
+  String get workspacePickerNone;
+
+  /// No description provided for @workspacePickerActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前会话已绑定 \"{name}\"'**
+  String workspacePickerActive(String name);
+
+  /// No description provided for @workspacePickerSwitchWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换工作空间会改变 Agent 可访问的目录与输出位置，仅会影响后续轮次。'**
+  String get workspacePickerSwitchWarning;
+
+  /// No description provided for @workspaceBadgeTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前工作空间：{name}'**
+  String workspaceBadgeTooltip(String name);
 }
 
 class _AppLocalizationsDelegate

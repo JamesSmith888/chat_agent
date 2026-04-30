@@ -14,6 +14,8 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
 import '../../../core/services/android_accessibility_service.dart';
 import '../../../core/services/desktop_tool_executor.dart';
+import '../../workspace/domain/workspace.dart';
+import '../../workspace/presentation/workspace_notifier.dart';
 import '../../../core/services/floating_overlay_service.dart';
 import '../../../core/services/pip_service.dart';
 import '../../mcp/presentation/local_mcp_notifier.dart' show localMcpManagerProvider;
@@ -21,7 +23,9 @@ import '../data/chat_repository.dart';
 import '../data/client_result_repository.dart';
 import '../data/conversation_repository.dart';
 import '../data/quota_repository.dart';
+import '../data/supplement_repository.dart';
 import '../domain/chat_message.dart';
+import '../../../core/notifications/app_notifier.dart';
 import '../../settings/presentation/pages/system_prompt_page.dart';
 
 /// URL schemes permitted by [ChatNotifier._handleLaunchUrl].
@@ -95,6 +99,7 @@ class ChatState {
     this.accessibilityServiceNeeded = false,
     this.isInPipMode = false,
     this.targetDeviceId,
+    this.activeWorkspaceId,
   });
 
   /// All persisted conversations (sorted newest first).
@@ -173,6 +178,13 @@ class ChatState {
   /// being executed locally.  Mirrors [selectedConfigId] in persistence logic.
   final String? targetDeviceId;
 
+  /// ID of the user-defined Agent Workspace bound to the active conversation.
+  /// Mirrors `Conversation.workspaceId`; reflected to the agent service on every
+  /// SSE request via the `workspace` request-body field. Cleared when the user
+  /// switches to a conversation that has no workspace bound, or when the
+  /// underlying workspace is deleted.
+  final String? activeWorkspaceId;
+
   /// True when the input bar should be blocked (generating or awaiting interrupt).
   bool get isInputBlocked =>
       isSending || isResuming || pendingInterrupt != null;
@@ -216,6 +228,8 @@ class ChatState {
     bool? isInPipMode,
     String? targetDeviceId,
     bool clearTargetDeviceId = false,
+    String? activeWorkspaceId,
+    bool clearActiveWorkspace = false,
   }) {
     return ChatState(
       conversations: conversations ?? this.conversations,
@@ -258,6 +272,9 @@ class ChatState {
       targetDeviceId: clearTargetDeviceId
           ? null
           : targetDeviceId ?? this.targetDeviceId,
+      activeWorkspaceId: clearActiveWorkspace
+          ? null
+          : activeWorkspaceId ?? this.activeWorkspaceId,
     );
   }
 }
@@ -632,6 +649,65 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         : state.copyWith(clearTargetDeviceId: true);
   }
 
+  /// Bind a saved Agent Workspace to the active conversation.  Pass `null`
+  /// to clear.  This:
+  ///
+  /// 1. Persists the binding on the conversation (so reload restores it).
+  /// 2. Updates [ChatState.activeWorkspaceId] so the AppBar badge refreshes.
+  /// 3. Pushes the workspace's `rootPaths` into [DesktopToolExecutor] so
+  ///    desktop__ tool calls executed during this conversation can reach
+  ///    the user-granted directories.
+  /// 4. Touches the workspace's `lastUsedAt` so the picker can surface
+  ///    recently used items first.
+  ///
+  /// Workspaces should normally be selected when starting a conversation —
+  /// the UI is expected to confirm with the user before rebinding mid-thread
+  /// because part of the workspace context (output_path, image search dirs,
+  /// preferred skills) only takes effect on the next request.
+  Future<void> bindWorkspaceToConversation(String? workspaceId) async {
+    final convId = state.activeConversationId;
+    if (convId == null) {
+      // No conversation yet — we still update state so the next started
+      // conversation picks it up.
+      if (workspaceId == null) {
+        DesktopToolExecutor.setWorkspaceRoots(const <String>[]);
+        state = state.copyWith(clearActiveWorkspace: true);
+      } else {
+        final notifier = ref.read(workspaceNotifierProvider.notifier);
+        await notifier.setActive(workspaceId);
+        state = state.copyWith(activeWorkspaceId: workspaceId);
+      }
+      return;
+    }
+
+    if (workspaceId == null) {
+      DesktopToolExecutor.setWorkspaceRoots(const <String>[]);
+      state = state.copyWith(clearActiveWorkspace: true);
+    } else {
+      final notifier = ref.read(workspaceNotifierProvider.notifier);
+      await notifier.setActive(workspaceId);
+      state = state.copyWith(activeWorkspaceId: workspaceId);
+    }
+
+    // Persist on the conversation entry.
+    final convRepo = ref.read(conversationRepositoryProvider);
+    Conversation? updatedConv;
+    final updated = state.conversations.map((c) {
+      if (c.id == convId) {
+        updatedConv = c.copyWith(
+          workspaceId: workspaceId,
+          clearWorkspaceId: workspaceId == null,
+        );
+        return updatedConv!;
+      }
+      return c;
+    }).toList(growable: false);
+    state = state.copyWith(conversations: updated);
+    if (updatedConv != null) {
+      await convRepo.save(updatedConv!);
+    }
+  }
+
   /// Select a specific API config for the current conversation.
   /// Pass null to clear the override and use the globally active config.
   /// The selection is persisted to SharedPreferences keyed by conversation ID.
@@ -876,12 +952,18 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     final previousAnonymousCount = state.anonymousMessageCount;
     final now = DateTime.now();
+    // Consume any pending followup id so the new bubble is tagged as
+    // auto-sent.  See _handleSupplementFollowup.
+    final followupOriginId = _pendingSupplementFollowupId;
+    _pendingSupplementFollowupId = null;
     final userMessage = ChatMessage(
       id: messageId ?? now.microsecondsSinceEpoch.toString(),
       role: MessageRole.user,
       content: trimmedPrompt,
       createdAt: createdAt ?? now,
       attachments: attachments,
+      supplementAutoSent: followupOriginId != null,
+      supplementId: followupOriginId,
     );
 
     final assistantId = '${userMessage.id}_response';
@@ -994,7 +1076,24 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       messages: normalizedMessages,
       activeConversationId: conversation.id,
       error: null,
+      activeWorkspaceId: conversation.workspaceId,
+      clearActiveWorkspace: conversation.workspaceId == null,
     );
+    // Push the conversation's workspace rootPaths into DesktopToolExecutor
+    // so any desktop__ tool calls in this thread can reach user-granted dirs.
+    if (conversation.workspaceId != null) {
+      final wsState = ref.read(workspaceNotifierProvider);
+      Workspace? ws;
+      for (final w in wsState.workspaces) {
+        if (w.id == conversation.workspaceId) {
+          ws = w;
+          break;
+        }
+      }
+      DesktopToolExecutor.setWorkspaceRoots(ws?.rootPaths ?? const <String>[]);
+    } else {
+      DesktopToolExecutor.setWorkspaceRoots(const <String>[]);
+    }
   }
 
   /// Delete a persisted conversation.
@@ -1079,6 +1178,26 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     // tools when the platform does not support them.
     final desktopConnected = DesktopToolExecutor.isSupported;
 
+    // Resolve the active workspace (if any) and push its rootPaths into
+    // DesktopToolExecutor so desktop__ tools executed during this turn can
+    // reach the user-granted directories.  See chat_agent constraint #12.
+    Map<String, dynamic>? workspacePayload;
+    if (state.activeWorkspaceId != null) {
+      final wsState = ref.read(workspaceNotifierProvider);
+      final ws = wsState.workspaces
+          .where((w) => w.id == state.activeWorkspaceId)
+          .cast<Workspace?>()
+          .firstWhere((w) => true, orElse: () => null);
+      if (ws != null) {
+        DesktopToolExecutor.setWorkspaceRoots(ws.rootPaths);
+        workspacePayload = ws.toRequestPayload();
+      } else {
+        DesktopToolExecutor.setWorkspaceRoots(const <String>[]);
+      }
+    } else {
+      DesktopToolExecutor.setWorkspaceRoots(const <String>[]);
+    }
+
     try {
       // Keep screen on during potentially long-running agent operations.
       unawaited(WakelockPlus.enable());
@@ -1096,6 +1215,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         desktopConnected: desktopConnected,
         targetDeviceId: state.targetDeviceId,
         regenerate: regenerate,
+        workspace: workspacePayload,
       );
       // Buffer for tool-call argument deltas — flushed on the same throttle
       // cadence as text deltas to avoid excessive state rebuilds.
@@ -1244,6 +1364,21 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
           case RelatedVideosEvent(:final videos):
             _updateMessageRelatedVideos(messageId, videos);
+
+          case GeneratedImageEvent():
+            _appendGeneratedImage(messageId, event);
+
+          case SupplementAcknowledgedEvent(:final supplementId):
+            _markSupplementAcknowledged(supplementId);
+
+          case SupplementFollowupQueuedEvent(
+            :final supplementId,
+            :final text,
+          ):
+            _handleSupplementFollowup(supplementId, text);
+
+          case SupplementRejectedEvent(:final reason, :final message):
+            _surfaceSupplementRejected(reason, message);
 
           case SkillActivatedEvent(:final skillName):
             _addActivatedSkill(messageId, skillName);
@@ -1652,6 +1787,21 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
           case RelatedVideosEvent(:final videos):
             _updateMessageRelatedVideos(assistantId, videos);
+
+          case GeneratedImageEvent():
+            _appendGeneratedImage(assistantId, event);
+
+          case SupplementAcknowledgedEvent(:final supplementId):
+            _markSupplementAcknowledged(supplementId);
+
+          case SupplementFollowupQueuedEvent(
+            :final supplementId,
+            :final text,
+          ):
+            _handleSupplementFollowup(supplementId, text);
+
+          case SupplementRejectedEvent(:final reason, :final message):
+            _surfaceSupplementRejected(reason, message);
 
           case SkillActivatedEvent(:final skillName):
             _addActivatedSkill(assistantId, skillName);
@@ -2138,6 +2288,170 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     ];
     final updated = List<ChatMessage>.of(messages);
     updated[index] = msg.copyWith(relatedVideos: merged);
+    state = state.copyWith(messages: updated);
+  }
+
+  // ──────────────────────────────────────────────────────────────────────
+  // In-flight user supplement (constraint #49 / Flutter constraint #19).
+  //
+  // The user can type clarifying text into the input bar while the agent
+  // is still streaming a previous turn.  Two delivery modes:
+  //   • steer    — POST /api/v1/chat/{thread_id}/supplement, server
+  //                injects a `[USER_SUPPLEMENT]` ModelRequest into the
+  //                running Agent.iter() between CallToolsNode iterations.
+  //                Acknowledged via `supplement_acknowledged` SSE.
+  //   • enqueue  — same POST, but the supplement is held until the
+  //                current SSE stream ends, then surfaced via
+  //                `supplement_followup_queued` SSE so the client can
+  //                auto-send it as a fresh user turn.
+  //
+  // V1 surfaces five state mutations on the user-bubble:
+  //   isSupplement = true                     → `↩ 补充` chip
+  //   supplementAcknowledged = true           → `✓ 已采纳` chip (steer)
+  //   supplementAutoSent = true               → `↩ 自动续发` badge
+  // ──────────────────────────────────────────────────────────────────────
+
+  /// Submits an in-flight supplement to the running stream.  Caller is
+  /// responsible for: (a) creating the optimistic user-bubble with
+  /// `isSupplement: true`, `supplementMode: <mode>`, and a temporary
+  /// `supplementId` placeholder; (b) replacing that placeholder with the
+  /// server-issued id once this call returns a `SupplementQueued` result.
+  ///
+  /// Returns the typed [SupplementResult]; UI surfacing (toast / snackbar)
+  /// is handled by the caller via [ref.notify].
+  Future<SupplementResult> sendSupplement({
+    required String threadId,
+    required String text,
+    String mode = 'steer',
+  }) async {
+    final repo = ref.read(supplementRepositoryProvider);
+    return repo.sendSupplement(threadId: threadId, text: text, mode: mode);
+  }
+
+  /// Renders an optimistic user-bubble carrying the server-issued
+  /// supplement metadata.  Called by the UI immediately after a
+  /// successful [sendSupplement] returns `SupplementQueued` so the
+  /// user sees their text appear in the conversation while the agent
+  /// continues streaming the prior turn.  The bubble's `↩ 补充` chip
+  /// will gain a `✓ 已采纳` chip when the matching
+  /// `supplement_acknowledged` SSE event arrives.
+  void renderSupplementBubble({
+    required String text,
+    required String supplementId,
+    required String mode,
+  }) {
+    final now = DateTime.now();
+    final bubble = ChatMessage(
+      id: 'supplement_${now.microsecondsSinceEpoch}',
+      role: MessageRole.user,
+      content: text,
+      createdAt: now,
+      isSupplement: true,
+      supplementId: supplementId,
+      supplementMode: mode,
+    );
+    state = state.copyWith(messages: [...state.messages, bubble]);
+    // Persist optimistically so a backgrounding event doesn't lose it.
+    if (state.activeConversationId != null) {
+      unawaited(_persistCurrentConversation());
+    }
+  }
+
+  /// Marks the user bubble whose [ChatMessage.supplementId] matches the
+  /// server-acknowledged id.  The [mode] / [injectedAtRound] are not
+  /// surfaced separately on the bubble — the chip is binary "已采纳".
+  void _markSupplementAcknowledged(String supplementId) {
+    if (supplementId.isEmpty) return;
+    final messages = state.messages;
+    final index = messages.indexWhere(
+      (m) => m.supplementId == supplementId && !m.supplementAcknowledged,
+    );
+    if (index == -1) return;
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = messages[index].copyWith(supplementAcknowledged: true);
+    state = state.copyWith(messages: updated);
+  }
+
+  /// Server flushed a queued enqueue-mode supplement after the running
+  /// stream ended.  We *do not* mutate the original `mode='enqueue'`
+  /// bubble (its `↩ 补充` chip stays); instead we mark it
+  /// `supplementAutoSent` for visual continuity, and call [sendMessage]
+  /// to start a fresh turn carrying the same text.  The newly-created
+  /// bubble carries `isSupplement: false` (it is a normal user turn now)
+  /// but `supplementAutoSent: true` so the UI can render an `↩ 自动续发`
+  /// badge linking it back to the original enqueue request.
+  void _handleSupplementFollowup(String supplementId, String text) {
+    if (supplementId.isEmpty || text.isEmpty) return;
+    // Mark the original `mode='enqueue'` bubble (if still present) so the
+    // user sees the chip transition from "queued" to "sent".
+    final messages = state.messages;
+    final originIdx = messages.indexWhere(
+      (m) => m.supplementId == supplementId,
+    );
+    if (originIdx != -1 && !messages[originIdx].supplementAutoSent) {
+      final updated = List<ChatMessage>.of(messages);
+      updated[originIdx] = messages[originIdx].copyWith(
+        supplementAutoSent: true,
+      );
+      state = state.copyWith(messages: updated);
+    }
+    // Fire the followup as a fresh turn.  We tag the new user bubble via
+    // _pendingSupplementFollowupId so sendMessage can stamp
+    // `supplementAutoSent: true` on it after creation.
+    _pendingSupplementFollowupId = supplementId;
+    // Best-effort: any failure inside sendMessage is already user-surfaced
+    // by its own error path.  We do not await here so the SSE loop can
+    // continue draining other events.
+    unawaited(sendMessage(text));
+  }
+
+  /// Surfaces a server-side rejection (`supplement_rejected` SSE) as a
+  /// user-visible warning.  V1 shows a generic message; the [reason] can
+  /// be one of `validation_failed | rate_limited | queue_full |
+  /// no_active_stream | internal_error` — the caller may localise based
+  /// on this in a future iteration.
+  void _surfaceSupplementRejected(String reason, String? message) {
+    final text = (message != null && message.isNotEmpty)
+        ? message
+        : 'Supplement rejected: $reason';
+    ref.notify.warning(text);
+  }
+
+  /// Set by [_handleSupplementFollowup] right before it dispatches a
+  /// freshly-enqueued supplement as a fresh user turn.  Consumed by
+  /// [sendMessage]'s user-bubble creation path so the new bubble can
+  /// carry `supplementAutoSent: true`.  Single-shot — cleared after
+  /// each use.
+  String? _pendingSupplementFollowupId;
+
+
+  /// target message, de-duplicating by [GeneratedImageItem.imageUrl].
+  ///
+  /// Mirrors the ``related_images`` merge pattern: a turn may legitimately
+  /// emit several events (model called ``generate_image`` more than once),
+  /// and re-entry paths (plan-loop continuation, HITL resume, draft
+  /// continuation) may re-surface a cache-hit for an image already in the
+  /// list — both must end up with at most one entry per URL.
+  void _appendGeneratedImage(String messageId, GeneratedImageEvent event) {
+    if (event.imageUrl.isEmpty) return;
+    final messages = state.messages;
+    final index = messages.lastIndexWhere((m) => m.id == messageId);
+    if (index == -1) return;
+    final msg = messages[index];
+    final existing = msg.generatedImages;
+    if (existing.any((e) => e.imageUrl == event.imageUrl)) return;
+    final merged = [
+      ...existing,
+      GeneratedImageItem(
+        imageUrl: event.imageUrl,
+        prompt: event.prompt,
+        model: event.model,
+        aspectRatio: event.aspectRatio,
+        cached: event.cached,
+      ),
+    ];
+    final updated = List<ChatMessage>.of(messages);
+    updated[index] = msg.copyWith(generatedImages: merged);
     state = state.copyWith(messages: updated);
   }
 

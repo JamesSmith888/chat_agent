@@ -22,6 +22,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/locale/locale_provider.dart';
 import '../../../../core/notifications/app_notifier.dart';
 import '../../../../core/responsive/breakpoints.dart';
+import '../../../../core/theme/app_spacing.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../apiconfig/data/apiconfig_repository.dart';
 import '../../../apiconfig/data/model_list_repository.dart';
@@ -31,8 +32,10 @@ import '../widgets/markdown_image.dart';
 import '../../../apiconfig/presentation/apiconfig_notifier.dart';
 import '../../../apiconfig/presentation/widgets/capability_badges.dart';
 import '../../data/conversation_repository.dart';
-import '../../domain/chat_message.dart';
+import '../../data/supplement_repository.dart';import '../../domain/chat_message.dart';
 import '../chat_notifier.dart';
+import '../../../workspace/presentation/workspace_notifier.dart';
+import '../../../workspace/presentation/workspace_picker_sheet.dart';
 import '../../../skills/domain/user_skill.dart';
 import '../../../skills/presentation/skill_notifier.dart';
 import '../widgets/clarification_form.dart';
@@ -311,6 +314,86 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     _scrollToBottom();
   }
 
+  /// Sends an in-flight supplement to the running stream (constraint #19).
+  /// Called from [_InputBar] when the user composes text WHILE the agent
+  /// is streaming a previous turn.
+  ///
+  /// [mode] is `"steer"` (default — server injects mid-turn) or
+  /// `"enqueue"` (server holds until current stream ends, then auto-sends
+  /// as a fresh turn).
+  ///
+  /// On success we render an optimistic user-bubble carrying
+  /// `isSupplement: true`, the server-issued `supplementId`, and the
+  /// chosen `supplementMode`; the bubble's `↩ 补充` chip will gain an
+  /// additional `✓ 已采纳` chip when the matching
+  /// `supplement_acknowledged` SSE event arrives.
+  Future<void> _sendSupplement(String mode) async {
+    final chatState = ref.read(chatProvider);
+    final threadId = chatState.activeConversationId;
+    if (threadId == null) return;
+    final text = _inputController.text.trim();
+    if (text.isEmpty) return;
+    if (!(chatState.isSending || chatState.isResuming)) {
+      // Stream ended between keystroke and send tap — fall through to a
+      // normal new turn so the user's text is not silently dropped.
+      await _sendMessage();
+      return;
+    }
+
+    final l10n = AppLocalizations.of(context)!;
+    _inputController.clear();
+
+    final notifier = ref.read(chatProvider.notifier);
+    final result = await notifier.sendSupplement(
+      threadId: threadId,
+      text: text,
+      mode: mode,
+    );
+
+    switch (result) {
+      case SupplementQueued(:final supplementId, :final mode):
+        // Render optimistic user-bubble carrying the server-issued id so
+        // the matching supplement_acknowledged SSE event can flip the
+        // ✓ 已采纳 chip.  We render via the same sendMessage code path
+        // but stamp supplement metadata directly afterwards via a
+        // dedicated helper on the notifier (renderSupplementBubble).
+        notifier.renderSupplementBubble(
+          text: text,
+          supplementId: supplementId,
+          mode: mode,
+        );
+        ref.notify.info(
+          mode == 'steer'
+              ? l10n.supplementAckedSteered
+              : l10n.supplementAckedEnqueued,
+        );
+      case SupplementInactive():
+        // Race: stream ended just before our POST landed — promote to
+        // a normal new turn so the user's text is preserved.
+        _inputController.text = text;
+        await _sendMessage();
+      case SupplementRejected(:final code, :final message):
+        // Restore text so the user can edit & retry.
+        _inputController.text = text;
+        switch (code) {
+          case 'queue_full':
+            ref.notify.warning(l10n.supplementRejectedQueueFull);
+          case 'rate_limited':
+            ref.notify.warning(l10n.supplementRejectedRateLimited);
+          case 'text_too_long':
+            ref.notify.warning(l10n.supplementRejectedTextTooLong);
+          default:
+            ref.notify.warning(message);
+        }
+      case SupplementNetworkError(:final message):
+        _inputController.text = text;
+        ref.notify.error(message);
+    }
+
+    setState(() => _autoScroll = true);
+    _scrollToBottom();
+  }
+
   Future<void> _showAttachmentPicker(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
     await showModalBottomSheet<void>(
@@ -524,8 +607,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         !hasToken.isLoading && !isLoggedIn && chatState.isAnonymousLimitReached;
     final canResumePlan = ref.read(chatProvider.notifier).hasResumablePlan;
 
-    // Block input while sending, resuming, or awaiting interrupt response
-    final isInputBlocked = chatState.isInputBlocked || isDisabled;
+    // Hard-block the input bar TextField only for cases where typing makes
+    // no sense: anonymous quota exhausted, or a HITL interrupt is awaiting
+    // the user's button-based response. During plain streaming/resuming we
+    // deliberately KEEP the TextField enabled so the user can compose an
+    // in-flight supplement (constraint #19); the supplement send button
+    // (`_SupplementButton`) handles dispatch via `_sendSupplement`.
+    final isInputBlocked = isDisabled || chatState.pendingInterrupt != null;
 
     // Image gen capability — used to unlock attachment button even when
     // the active LLM model does not support vision (e.g. MiniMax M2.7).
@@ -651,10 +739,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   ),
                 ),
               ),
-              // Sticky plan bar — centered, max 900 dp wide, aligned with input.
+              // Sticky plan bar — centered, aligned with the message column
+              // and input pill via the shared kChatContentMaxWidth token.
               Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
+                  constraints: const BoxConstraints(
+                    maxWidth: kChatContentMaxWidth,
+                  ),
                   child: AnimatedSize(
                     duration: const Duration(milliseconds: 220),
                     curve: Curves.easeOut,
@@ -685,7 +776,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 900),
+                      constraints: const BoxConstraints(
+                        maxWidth: kChatContentMaxWidth,
+                      ),
                       child: SuggestionChipsBar(
                         suggestions: chatState.suggestions,
                         onSelected: (text) {
@@ -696,29 +789,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     ),
                   ),
                 ),
-              // Image gen suggestion chip — shown when conversation is empty,
-              // image gen is available, and the regular suggestion chips are
-              // not already covering this scenario.
-              if (chatState.messages.isEmpty &&
-                  !chatState.isInputBlocked &&
-                  imageGenAvailable)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Center(
-                    child: ActionChip(
-                      avatar: const Icon(Icons.palette_rounded, size: 16),
-                      label: Text(l10n.imageGenSuggestion),
-                      onPressed: () {
-                        _inputController.text = l10n.imageGenSuggestionPrompt;
-                        _focusNode.requestFocus();
-                        // Place cursor at end so user can continue typing.
-                        _inputController.selection = TextSelection.collapsed(
-                          offset: _inputController.text.length,
-                        );
-                      },
-                    ),
-                  ),
-                ),
+              // Image-generation discoverability is provided by the low-key
+              // palette icon in the top bar (`_ImageGenIndicator`). We no
+              // longer render a separate suggestion chip on the empty state
+              // to keep the home screen uncluttered.
               _InputBar(
                 controller: _inputController,
                 focusNode: _focusNode,
@@ -737,6 +811,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 onPasteAttachments: _addAttachments,
                 isListening: _isListening,
                 onVoiceToggle: _toggleVoiceInput,
+                onSendSupplement: _sendSupplement,
               ),
             ],
           ),
@@ -800,6 +875,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       ),
                       if (isLoggedIn) _ImageGenIndicator(l10n: l10n),
                       if (isLoggedIn) _DeviceSelectorChip(l10n: l10n),
+                      _WorkspaceBadge(l10n: l10n),
                       IconButton.filledTonal(
                         icon: const Icon(Icons.add_rounded),
                         onPressed: () {
@@ -2429,7 +2505,10 @@ class _MessageList extends StatelessWidget {
     // the 900 dp centre column).
     return LayoutBuilder(
       builder: (context, constraints) {
-        const double maxContentWidth = 900.0;
+        // Chat content column width — centralised in core/responsive so the
+        // sticky plan bar + input pill below stay perfectly aligned with the
+        // message list. See kChatContentMaxWidth doc-comment for rationale.
+        const double maxContentWidth = kChatContentMaxWidth;
         const double minSidePadding = 16.0;
         final hPad =
             ((constraints.maxWidth - maxContentWidth) / 2)
@@ -2599,6 +2678,11 @@ class _MessageBubbleState extends State<_MessageBubble>
                     theme,
                     colorScheme,
                   ),
+                  if (widget.message.generatedImages.isNotEmpty)
+                    _GeneratedImagesGallery(
+                      images: widget.message.generatedImages,
+                      markdownContent: widget.message.content,
+                    ),
                   if (widget.message.activatedSkills.isNotEmpty)
                     _ActivatedSkillsRow(skills: widget.message.activatedSkills),
                   // Collapsed workflow summary — inline between content and
@@ -4042,6 +4126,39 @@ class _UserMessageSurfaceState extends State<_UserMessageSurface> {
                       color: cs.onPrimary.withValues(alpha: 0.8),
                     ),
                   ),
+                // Supplement-bubble badges (constraint #19).
+                // Three independent flags can light up:
+                //   • isSupplement              → "↩ 补充"
+                //   • supplementAcknowledged    → "✓ 已采纳"
+                //   • supplementAutoSent        → "↩ 自动续发"
+                if (widget.message.isSupplement ||
+                    widget.message.supplementAcknowledged ||
+                    widget.message.supplementAutoSent)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (widget.message.isSupplement)
+                          _SupplementChip(
+                            label: l10n.supplementBubbleBadge,
+                            colorScheme: cs,
+                          ),
+                        if (widget.message.supplementAcknowledged)
+                          _SupplementChip(
+                            label: l10n.supplementBubbleAcknowledged,
+                            colorScheme: cs,
+                            highlight: true,
+                          ),
+                        if (widget.message.supplementAutoSent)
+                          _SupplementChip(
+                            label: l10n.supplementBubbleAutoSent,
+                            colorScheme: cs,
+                          ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -4496,6 +4613,87 @@ class _RelatedImagesGallery extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Generated Images Gallery
+// ---------------------------------------------------------------------------
+
+/// Pre-compiled regex extracting image URLs from markdown ``![alt](url …)``
+/// syntax.  Matches up to the first whitespace or closing paren so it copes
+/// with optional title segments such as ``![alt](url "title")`` correctly.
+final RegExp _generatedImageMarkdownUrlRegex = RegExp(
+  r'!\[[^\]]*\]\(([^)\s]+)',
+);
+
+/// Horizontally scrollable gallery surfacing AI-generated images delivered
+/// out-of-band via the ``generated_image`` SSE event.
+///
+/// Each entry is shown only when the same ``imageUrl`` does **not** already
+/// appear inline in the assistant's markdown body — so models that faithfully
+/// echo the markdown returned by ``generate_image`` (the historical happy
+/// path) do not render the image twice, and models that paraphrase or drop
+/// the markdown line still surface the image to the user.
+class _GeneratedImagesGallery extends StatelessWidget {
+  const _GeneratedImagesGallery({
+    required this.images,
+    required this.markdownContent,
+  });
+
+  final List<GeneratedImageItem> images;
+  final String markdownContent;
+
+  @override
+  Widget build(BuildContext context) {
+    final inlineUrls = <String>{};
+    for (final m in _generatedImageMarkdownUrlRegex.allMatches(
+      markdownContent,
+    )) {
+      final url = m.group(1);
+      if (url != null && url.isNotEmpty) {
+        inlineUrls.add(url);
+      }
+    }
+    final pending = images
+        .where((i) => i.imageUrl.isNotEmpty && !inlineUrls.contains(i.imageUrl))
+        .toList(growable: false);
+    if (pending.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context)!;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              l10n.chatGeneratedImagesTitle,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          // Wrap so multiple generated images on a wide chat column sit
+          // side-by-side instead of stacking into a long vertical list.
+          // Each tile is sized via MarkdownImage's default
+          // kChatImageMaxWidth/Height tokens so they stay visually balanced.
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final img in pending) MarkdownImage(url: img.imageUrl),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -6238,6 +6436,7 @@ class _InputBar extends StatefulWidget {
     required this.onPasteAttachments,
     required this.isListening,
     required this.onVoiceToggle,
+    required this.onSendSupplement,
   });
 
   final TextEditingController controller;
@@ -6256,6 +6455,13 @@ class _InputBar extends StatefulWidget {
   final ValueChanged<List<ChatAttachment>> onPasteAttachments;
   final bool isListening;
   final VoidCallback onVoiceToggle;
+
+  /// Invoked when the user composes text WHILE [isSending] is true and
+  /// taps the supplement (`↩`) button.  The single argument is the
+  /// chosen mode: `"steer"` (default — server injects mid-turn) or
+  /// `"enqueue"` (server holds until current stream ends, then
+  /// auto-sends as a fresh turn).
+  final ValueChanged<String> onSendSupplement;
 
   @override
   State<_InputBar> createState() => _InputBarState();
@@ -6357,7 +6563,7 @@ class _InputBarState extends State<_InputBar>
       top: false,
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
+          constraints: const BoxConstraints(maxWidth: kChatContentMaxWidth),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
             child: Column(
@@ -6492,7 +6698,9 @@ class _InputBarState extends State<_InputBar>
         decoration: InputDecoration(
           hintText: widget.isListening
               ? widget.l10n.voiceInputListening
-              : widget.l10n.chatInputHint,
+              : (widget.isSending && !widget.isDisabled
+                    ? widget.l10n.composerHintSupplement
+                    : widget.l10n.chatInputHint),
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,
@@ -6505,9 +6713,15 @@ class _InputBarState extends State<_InputBar>
           ),
           isDense: true,
         ),
-        onSubmitted: widget.isSending || widget.isDisabled
+        onSubmitted: widget.isDisabled
             ? null
-            : (_) => widget.onSend(),
+            : (_) {
+                if (widget.isSending && _hasText) {
+                  widget.onSendSupplement('steer');
+                } else if (!widget.isSending) {
+                  widget.onSend();
+                }
+              },
       ),
     );
 
@@ -6547,9 +6761,20 @@ class _InputBarState extends State<_InputBar>
   }
 
   /// Builds the right-side pill button, switching dynamically between:
-  /// stop (streaming) → disabled arrow → listening mic → send → idle mic.
+  /// supplement (streaming + text) → stop (streaming only) → disabled
+  /// arrow → listening mic → send → idle mic.
   Widget _buildRightButton(ColorScheme colorScheme) {
-    // 1. LLM is streaming → stop button (highest priority).
+    // 1. LLM is streaming AND user has typed something → supplement button.
+    //    A long-press on the button surfaces the steer/enqueue chooser.
+    if (widget.isSending && _hasText && !widget.isDisabled) {
+      return _SupplementButton(
+        l10n: widget.l10n,
+        onSendSteer: () => widget.onSendSupplement('steer'),
+        onSendEnqueue: () => widget.onSendSupplement('enqueue'),
+        colorScheme: colorScheme,
+      );
+    }
+    // 2. LLM is streaming → stop button.
     if (widget.isSending) {
       return _SendButton(
         isSending: true,
@@ -7205,8 +7430,119 @@ class _SendButton extends StatelessWidget {
 // Voice input widgets
 // ---------------------------------------------------------------------------
 
+/// Right-side button rendered when the agent is streaming AND the user
+/// has typed text (constraint #19 — in-flight user supplement).  Tapping
+/// posts the supplement in the default `steer` mode (server injects
+/// mid-turn between CallToolsNode iterations).  Long-pressing surfaces
+/// a popup menu allowing the user to pick `enqueue` mode (server holds
+/// the supplement until the running stream ends, then auto-sends as a
+/// fresh user turn).
+///
+/// Visual: outlined `↩` icon with primary color tint to differentiate
+/// from the regular send (filled circle) and stop (red circle) buttons.
+class _SupplementButton extends StatelessWidget {
+  const _SupplementButton({
+    required this.l10n,
+    required this.onSendSteer,
+    required this.onSendEnqueue,
+    required this.colorScheme,
+  });
+
+  final AppLocalizations l10n;
+  final VoidCallback onSendSteer;
+  final VoidCallback onSendEnqueue;
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: l10n.supplementSendTooltip,
+      child: Material(
+        color: colorScheme.primary.withValues(alpha: 0.12),
+        shape: CircleBorder(
+          side: BorderSide(
+            color: colorScheme.primary.withValues(alpha: 0.4),
+            width: 1.5,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onSendSteer,
+          onLongPress: () => _showModeMenu(context),
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(
+              Icons.subdirectory_arrow_left_rounded,
+              color: colorScheme.primary,
+              size: 20,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showModeMenu(BuildContext context) async {
+    final picked = await showMenu<String>(
+      context: context,
+      position: const RelativeRect.fromLTRB(0, 0, 0, 0),
+      items: [
+        PopupMenuItem(
+          value: 'steer',
+          child: Text(l10n.supplementMenuSteer),
+        ),
+        PopupMenuItem(
+          value: 'enqueue',
+          child: Text(l10n.supplementMenuEnqueue),
+        ),
+      ],
+    );
+    if (picked == 'steer') onSendSteer();
+    if (picked == 'enqueue') onSendEnqueue();
+  }
+}
+
 /// Idle microphone icon — shown when the text field is empty and not sending.
 /// Tapping begins a new voice recording session.
+/// Compact chip rendered under a user message bubble to indicate
+/// supplement state.  See [_UserMessageSurface] / constraint #19.
+class _SupplementChip extends StatelessWidget {
+  const _SupplementChip({
+    required this.label,
+    required this.colorScheme,
+    this.highlight = false,
+  });
+
+  final String label;
+  final ColorScheme colorScheme;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = highlight
+        ? colorScheme.onPrimary.withValues(alpha: 0.20)
+        : colorScheme.onPrimary.withValues(alpha: 0.10);
+    final fg = colorScheme.onPrimary.withValues(alpha: 0.85);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: fg,
+          fontSize: 11,
+          fontWeight: highlight ? FontWeight.w600 : FontWeight.w500,
+        ),
+      ),
+    );
+  }
+}
+
 class _MicButton extends StatelessWidget {
   const _MicButton({required this.onTap, required this.colorScheme});
 
@@ -7546,28 +7882,21 @@ class _ImageGenIndicator extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final supportsI2I = _i2iProviders.contains(data.provider);
 
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: ActionChip(
-        avatar: Icon(
-          Icons.palette_rounded,
-          size: 16,
-          color: colorScheme.onTertiaryContainer,
-        ),
-        label: Text(
-          l10n.imageGenChipLabel,
-          style: TextStyle(
-            fontSize: 12,
-            color: colorScheme.onTertiaryContainer,
-          ),
-        ),
-        backgroundColor: colorScheme.tertiaryContainer.withValues(alpha: 0.8),
-        side: BorderSide.none,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        onPressed: () => _showImageGenInfo(context, supportsI2I),
+    // Low-key icon-only indicator: a subtle palette glyph that signals the
+    // active model can generate images. Tap opens the same info sheet as the
+    // legacy chip — keeps discoverability without consuming top-bar width.
+    return IconButton(
+      icon: Icon(
+        Icons.palette_outlined,
+        size: 20,
+        color: colorScheme.onSurfaceVariant,
       ),
+      tooltip: l10n.imageGenChipLabel,
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.all(6),
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+      splashRadius: 20,
+      onPressed: () => _showImageGenInfo(context, supportsI2I),
     );
   }
 
@@ -7652,11 +7981,21 @@ class _DeviceSelectorChip extends ConsumerWidget {
     final targetDeviceId = ref.watch(
       chatProvider.select((s) => s.targetDeviceId),
     );
-    final hasDevice = targetDeviceId != null;
+    // Hide the chip entirely when the user has no remote PCs connected.
+    // The icon should only surface when there's something to select.  We
+    // additionally keep it visible whenever a target is currently selected
+    // (defensive: a stale selection should remain togglable / clearable even
+    // if the device briefly drops out of the polled list).
+    final remoteDevices =
+        ref.watch(connectedRemoteDevicesProvider).valueOrNull;
+    final hasRemoteDevices = remoteDevices != null && remoteDevices.isNotEmpty;
+    final hasSelection = targetDeviceId != null;
+    if (!hasRemoteDevices && !hasSelection) return const SizedBox.shrink();
+
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: Badge(
-        isLabelVisible: hasDevice,
+        isLabelVisible: hasSelection,
         child: IconButton.filledTonal(
           icon: const Icon(Icons.computer_rounded),
           tooltip: l10n.remoteDevicesTitle,
@@ -7674,13 +8013,21 @@ class _DeviceSelectorChip extends ConsumerWidget {
     final currentDeviceId = ref.read(
       chatProvider.select((s) => s.targetDeviceId),
     );
+    // Prefer the freshly polled list from the provider; fall back to a direct
+    // fetch if the stream hasn't emitted yet (e.g. very first build).  Both
+    // paths exclude the local host.
+    final cached = ref.read(connectedRemoteDevicesProvider).valueOrNull;
     List<RemoteDevice> devices;
-    try {
-      devices = await ref
-          .read(remoteDeviceRepositoryProvider)
-          .fetchConnectedDevices();
-    } catch (_) {
-      devices = const [];
+    if (cached != null) {
+      devices = cached;
+    } else {
+      try {
+        devices = await ref
+            .read(remoteDeviceRepositoryProvider)
+            .fetchConnectedRemoteDevices();
+      } catch (_) {
+        devices = const [];
+      }
     }
     if (!context.mounted) return;
     await showModalBottomSheet<void>(
@@ -7772,6 +8119,68 @@ class _DeviceSelectionSheet extends StatelessWidget {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Workspace badge — opens the picker sheet
+// ---------------------------------------------------------------------------
+
+class _WorkspaceBadge extends ConsumerWidget {
+  const _WorkspaceBadge({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeId =
+        ref.watch(chatProvider.select((s) => s.activeWorkspaceId));
+    final workspaces =
+        ref.watch(workspaceNotifierProvider.select((s) => s.workspaces));
+
+    String? activeName;
+    if (activeId != null) {
+      for (final w in workspaces) {
+        if (w.id == activeId) {
+          activeName = w.name;
+          break;
+        }
+      }
+    }
+    final colorScheme = Theme.of(context).colorScheme;
+    final hasSelection = activeName != null;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Tooltip(
+        message: hasSelection
+            ? l10n.workspaceBadgeTooltip(activeName!)
+            : l10n.workspaceTitle,
+        child: ActionChip(
+          avatar: Icon(
+            Icons.folder_special_rounded,
+            size: 18,
+            color: hasSelection ? colorScheme.primary : colorScheme.outline,
+          ),
+          label: Text(
+            hasSelection ? activeName! : l10n.workspaceTitle,
+            style: TextStyle(
+              fontSize: 12,
+              color: hasSelection
+                  ? colorScheme.onSurface
+                  : colorScheme.onSurfaceVariant,
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+          onPressed: () => showWorkspacePicker(context),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
         ),
       ),
     );

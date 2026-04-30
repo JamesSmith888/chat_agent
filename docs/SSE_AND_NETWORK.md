@@ -211,6 +211,19 @@ SSE 流收到 `tool_call` 事件时，由 `_isClientExecutedTool(toolName)` 判�
 
 当助手消息执行了 web_search 时，Python 服务端会通过 `related_images` / `related_videos` SSE 事件推送补充媒体，Flutter 端在消息气泡动作栏下方渲染两个横向可滑动组件。`RelatedImageItem` / `RelatedVideoItem` 数据类定义于 `chat_message.dart`；SSE 解析在 `chat_repository.dart`（`RelatedImagesEvent` / `RelatedVideosEvent`）；状态更新在 `chat_notifier.dart`（dedup by URL）；本地持久化在 `conversation_repository.dart`（`relatedImages` / `relatedVideos` JSON 字段）。`_RelatedImagesGallery` 130px 高水平列表（155×130 卡片，渐变叠层 + 标题，点击全屏）；`_VideoRecommendationsRow` 170px 高水平列表（200px 宽卡片，16:9 缩略图 + 居中播放按钮 + 时长角标，点击 `launchUrl(LaunchMode.inAppBrowserView)`）。两个组件均 fail-open（无媒体数据时不渲染）。l10n 键：`relatedImagesTitle` / `relatedVideosTitle`。
 
+### `generate_image` 双通道下发与 markdown dedup
+
+`generate_image` 工具在服务端成功（含幂等缓存命中，约束 #71）后，除把 `![alt](file:///...)` markdown 作为工具结果返回给 LLM 外，还**额外**通过 `generated_image` SSE 事件直接把图片资源单独下发给客户端，与 LLM 的 `text_delta` 流并行。**根因**：远端公网测试环境曾出现"本地能回显图片、远端不能"的事故——LLM（如 `qwen3.6-plus`）在拼接最终回复时会概率性 paraphrase / 删去 markdown 图片行，本地幸运保留、远端被丢弃，导致用户看不到图片。
+
+Flutter 端契约（与服务端约束 #116 对齐）：
+- **解析**：`chat_repository.dart` 两个 SSE 解析循环（`streamResponse` / `resume`）必须识别 `type == "generated_image"` 并发出 `GeneratedImageEvent(imageUrl, prompt, model, aspectRatio, cached)`，`imageUrl` 为空时跳过。
+- **状态合并**：`chat_notifier.dart` 两个 SSE 处理 switch 都必须 `case GeneratedImageEvent` 调 `_appendGeneratedImage(messageId, event)`，按 `imageUrl` dedup（同 URL 多次到达只保留一条，例如 plan-loop 重入 / HITL resume / 缓存命中）。
+- **持久化**：`conversation_repository.dart` 在 `_messageToJson` / `_messageFromJson` 中序列化 `generatedImages` 数组（与 `relatedImages` / `relatedVideos` 同模式），保证重新加载会话仍能展示。
+- **渲染 + markdown dedup**：`_GeneratedImagesGallery`（`chat_page.dart`）插入在助手消息文本气泡之后、动作栏之前。渲染前用 `_generatedImageMarkdownUrlRegex`（`!\[[^\]]*\]\(([^)\s]+)`）扫描 `widget.message.content`，过滤掉 `imageUrl` 已出现在 markdown 中的条目——LLM 如实回显 markdown 的 happy path 下不会重复显示，丢失 markdown 时仍会 surface 图片。复用 `MarkdownImage` widget 同时支持 `file://` 与 `https://`。l10n 键：`chatGeneratedImagesTitle`。
+- **`progress` / 临时态边界**：`generatedImages` 与 `relatedImages` 同样进入本地持久化（与 `subagent_progress` 仅内存的 `progress` 字段相反）——这是必须的，否则重载会话后用户会再次面对"模型当时没回显图片"的场景。
+
+`MarkdownImage` widget（`lib/features/chat/presentation/widgets/markdown_image.dart`）处理 AI 回复中嵌入的图片 URL。URL 方案三分支：`https://` → `CachedNetworkImage`（加载中 shimmer 占位，点击全屏 `InteractiveViewer`）；`file:///` → `Image.file()`（仅非 Web 平台，用于 `desktop__preview_image` / `generate_image` 本地持久化路径）；其他方案 → `SizedBox.shrink()`。详见约束 #11 / #16。
+
 ### 远程 PC 工具执行可视化
 
 当 `desktop__*` 或 `lm_*` 工具通过 Desktop Worker 路由至远程 PC 执行时，Python 端发射 `remote_tool_status` SSE 事件，移动端和 PC 端同时提供执行可视化。

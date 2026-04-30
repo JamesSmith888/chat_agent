@@ -186,3 +186,95 @@ Assistant 消息的全部可选内容（markdown 文本段 + 工具卡）统一�
 - **待接入的服务端事件**：SSE `context_pressure` 与 `interrupt_expired` 事件目前已在 [docs/SSE_AND_NETWORK.md](SSE_AND_NETWORK.md) 中定义但 Flutter 端尚未解析；后续接入时**必须**通过 `ref.notify.warning(...)` 配合 `NotificationAction`（`/compact` / `/clear` REST 调用）surface，不得新建独立的 banner 组件——保单一通知通道。
 
 
+
+
+## Agent Workspace 状态传播与路径校验
+
+> 约束 #18 的详细规范。Workspace 是用户在客户端定义的「项目级偏好集合」，在服务端约束 #47 之上对应客户端的实施细节。
+
+### `WorkspaceRepository` 单点 CRUD 收口
+
+[lib/features/workspace/data/workspace_repository.dart](../lib/features/workspace/data/workspace_repository.dart) 是 workspace 元数据的唯一 I/O 通道：
+
+- 所有 CRUD（`create` / `update` / `delete` / `listAll` / `getById` / `setLastUsedId` / `touchLastUsed`）必须经此类
+- 直接读写 `FlutterSecureStorage` 的 `workspace:*` 键是事故——绕过 `WorkspaceValidationError` 守卫意味着把脏数据持久化
+- 测试通过 `FlutterSecureStorage.setMockInitialValues({})` 注入空 in-memory 后端
+
+### 路径校验**必须**镜像 `DesktopToolExecutor` 系统目录黑名单
+
+`_isInsideSystemDir` 的硬编码黑名单（macOS/Linux: `/etc /usr /sbin /bin /var /private /Library /System`；Windows: `C:\Windows C:\Program Files* C:\ProgramData ...`）必须**逐字镜像** [lib/core/services/desktop_tool_executor.dart](../lib/core/services/desktop_tool_executor.dart)::`_systemDirPrefixes`。任何 OS 沙盒边界更新必须**同步**两处。Defence-in-depth：即便用户绕过 UI 直接写 storage，per-call `_resolveAndValidatePath` 仍会拒绝，但 UI 端硬性拒绝能在更早环节提供清晰的错误反馈。
+
+### `DesktopToolExecutor.setWorkspaceRoots` 只动白名单
+
+```dart
+static List<String> _workspaceRoots = const <String>[];
+static List<String> get _allowedRoots {
+  final defaults = _defaultRootsCache ??= _buildAllowedRoots();
+  if (_workspaceRoots.isEmpty) return defaults;
+  return [...defaults, ..._workspaceRoots];
+}
+static void setWorkspaceRoots(List<String> roots) {
+  // HOME 展开 + p.canonicalize + dedup
+  // 不修改 _systemDirPrefixes 黑名单
+}
+```
+
+红线：
+
+1. `setWorkspaceRoots` **只**追加白名单根，**永不**修改 `_systemDirPrefixes` 黑名单——per-call `_resolveAndValidatePath` 是终极守门
+2. 空列表 `setWorkspaceRoots([])` 必须清空 workspace 贡献，等价于"无活跃 workspace"
+3. `@visibleForTesting List<String> debugCurrentAllowedRoots()` 用于测试断言；生产代码不调
+
+### `bindWorkspaceToConversation` 三件套
+
+`ChatNotifier.bindWorkspaceToConversation(String? workspaceId)` 必须**同时**完成三件事：
+
+1. **内存活跃 ID**：`ref.read(workspaceNotifierProvider.notifier).setActive(id)` → 副作用推 `DesktopToolExecutor.setWorkspaceRoots`
+2. **持久化绑定**：`convRepo.save(conv.copyWith(workspaceId: id))` 写 `Conversation.workspaceId`
+3. **聊天状态**：`state = state.copyWith(activeWorkspaceId: id, clearActiveWorkspace: id == null)`
+
+遗漏任一即出现：
+- 漏 (1)：切换会话桌面沙盒不变
+- 漏 (2)：重启 app 后会话→workspace 绑定丢失
+- 漏 (3)：`_WorkspaceBadge` UI 未更新
+
+### `loadConversation` 反向恢复
+
+```dart
+final loadedWorkspaceId = conversation.workspaceId;
+if (loadedWorkspaceId != null) {
+  final ws = await ref.read(workspaceNotifierProvider.notifier).repo.getById(loadedWorkspaceId);
+  if (ws != null) DesktopToolExecutor.setWorkspaceRoots(ws.rootPaths);
+}
+state = state.copyWith(activeWorkspaceId: loadedWorkspaceId, clearActiveWorkspace: loadedWorkspaceId == null);
+```
+
+注意 `clearActiveWorkspace` 是 freezed-style 显式 null 参数（因为 `activeWorkspaceId: null` 在 `copyWith` 里被解读为"不更新"）。
+
+### 每次 SSE 请求重传
+
+服务端 `app/agent/workspace.py` 的 `workspace` 字段不进入 `collect_ledger_writeback`（约束 #47-D），所以**不会**通过 LangGraph checkpoint 持久化跨 turn。客户端**必须**在每次 `chat/stream` / `chat/resume` 请求体中重传当前 active workspace：
+
+```dart
+final ws = ref.read(workspaceNotifierProvider).active;
+final workspacePayload = ws?.toRequestPayload();
+await _repo.streamChat(..., workspace: workspacePayload);
+```
+
+### 与服务端 `validate_workspace_payload` allow-list 同步
+
+`WorkspaceX.toRequestPayload()` 输出字段集合：`{id, name, description, root_paths, image_source_path, output_path, notes, preferred_skills, preferred_model_provider, preferred_model}` 必须与 [ai-chat-agent/app/agent/workspace.py](../../ai-chat-agent/app/agent/workspace.py)::`validate_workspace_payload` allow-list **完全一致**。allow-list 之外字段服务端静默丢弃。新增字段必须三处同步：
+
+1. `Workspace` freezed 模型新增字段 + `WorkspaceX.toRequestPayload()` map 加键
+2. 服务端 `validate_workspace_payload` allow-list + `_KEY_CAPS` 加上限
+3. 服务端 `build_workspace_block` 渲染顺序
+
+### UI 文案 + 提示通道
+
+- 所有用户可见文本走 `AppLocalizations`（与约束 #3 同源），`workspace*` 键已双语同步到 `app_zh.arb` / `app_en.arb`
+- workspace 错误（如 `WorkspaceValidationError`）/ 切换提示走 `ref.notify.error(e.message)` / `ref.notify.success(...)`（与约束 #15 同源），**禁止** `ScaffoldMessenger.showSnackBar`
+
+### 测试
+
+- [test/features/workspace/workspace_repository_test.dart](../test/features/workspace/workspace_repository_test.dart) 9 个测试覆盖创建/重名拒绝/字段上限/系统目录拒绝/删除清理/lastUsedId 自动失效
+- [test/core/services/desktop_tool_executor_workspace_test.dart](../test/core/services/desktop_tool_executor_workspace_test.dart) 4 个测试覆盖 `setWorkspaceRoots` 白名单合并/清空/dedup

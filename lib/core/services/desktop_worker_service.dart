@@ -417,6 +417,20 @@ class DesktopWorkerService {
     return newId;
   }
 
+  /// Returns this machine's desktop-worker device ID **iff** the current
+  /// platform actually hosts a worker (i.e. macOS / Windows / Linux running
+  /// the chat_agent app).  Returns `null` on iOS/Android — those platforms
+  /// never register as a worker, so they have no "self" to filter from a
+  /// remote-devices list.
+  ///
+  /// Used by the chat-page device selector to hide the local host from the
+  /// "remote PC" list (otherwise a Mac running the app would see itself
+  /// listed as a remote device, which is misleading).
+  static Future<String?> localHostDeviceId() async {
+    if (!DesktopToolExecutor.isSupported) return null;
+    return _getOrCreateDeviceId();
+  }
+
   /// Produces a concise summary of tool arguments for the activity panel.
   static String _summarizeArgs(Map<String, dynamic> args) {
     // Prefer the most descriptive field for quick visual identification.

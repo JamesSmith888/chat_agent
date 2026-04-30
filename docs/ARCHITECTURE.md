@@ -157,3 +157,52 @@ DOCX CJK 引用系统字体（零成本），PDF CJK 懒加载 Noto Sans SC 至 
 
 输出至 `~/Documents/`，文件名自动去重。依赖：`markdown: ^7.2.2` / `pdf: ^3.11.2` / `archive: ^4.0.4` / `path_provider: ^2.1.5`。
 
+
+
+## Workspace 模块
+
+「Agent 工作空间」（Workspace）让用户在客户端定义一组项目级偏好（根目录、输出目录、图片素材目录、备注、可选首选模型），在每次发往 Python 服务的 `chat/stream` / `chat/resume` 请求体中携带；同时把 `root_paths` 注入 `DesktopToolExecutor` 白名单，让桌面工具能在用户授权目录下读写。
+
+### 目录结构
+
+```
+lib/features/workspace/
+├── domain/
+│   ├── workspace.dart              # freezed Workspace + WorkspaceX.toRequestPayload()
+│   ├── workspace.freezed.dart      # 由 build_runner 生成
+│   └── workspace.g.dart            # JSON 序列化
+├── data/
+│   └── workspace_repository.dart   # 单点 CRUD + 校验 + WorkspaceValidationError
+└── presentation/
+    ├── workspace_notifier.dart     # WorkspaceState + StateNotifier
+    ├── workspace_picker_sheet.dart # showWorkspacePicker(context) 底部 sheet
+    └── pages/
+        ├── workspace_list_page.dart    # /workspace-settings 路由
+        └── workspace_form_page.dart    # /workspace-form 路由（state.extra=workspaceId?）
+```
+
+### 数据流
+
+| 阶段 | 路径 |
+|---|---|
+| **创建** | UI → `WorkspaceNotifier.create()` → `WorkspaceRepository.create()` → `FlutterSecureStorage` |
+| **激活** | UI（list page / picker sheet）→ `WorkspaceNotifier.setActive(id)` → 推 `DesktopToolExecutor.setWorkspaceRoots(rootPaths)` + `touchLastUsed` |
+| **绑定到会话** | `chat_notifier.bindWorkspaceToConversation(id)` → `WorkspaceNotifier.setActive` + `convRepo.save(conv.copyWith(workspaceId: id))` + `state.copyWith(activeWorkspaceId: id)` |
+| **会话加载恢复** | `loadConversation` → 读 `conversation.workspaceId` → 查 `WorkspaceRepository` → 推 `setWorkspaceRoots` + `state.copyWith(activeWorkspaceId)` |
+| **每次 SSE** | `_streamResponse` → 从 `workspaceNotifierProvider` 解析活跃 workspace → `WorkspaceX.toRequestPayload()` → `chat_repository.streamChat(workspace: ...)` 入请求体 |
+| **桌面工具沙盒** | Python 端不强制路径，由 Flutter 端 `DesktopToolExecutor._resolveAndValidatePath` 拦截：`_allowedRoots` getter 返回 `_buildAllowedRoots() + _workspaceRoots` 的 union |
+
+### UI 入口
+
+- **设置页 → 工作空间**（`AppConstants.workspaceSettingsPath`）：列表 + 新建 / 编辑 / 删除
+- **聊天 AppBar `_WorkspaceBadge`**：显示当前活跃 workspace 名称（或 "工作空间" 占位），点击打开 `showWorkspacePicker(context)` 底部 sheet 切换
+
+### 与服务端约束 #47 的契约
+
+客户端 `WorkspaceX.toRequestPayload()` 输出的 JSON 字段集合必须与服务端 `app/agent/workspace.py::validate_workspace_payload` allow-list 严格对齐——allow-list 之外字段服务端会静默丢弃。任何字段新增必须**双源同步**（Flutter 模型 + Python validator）。
+
+### 持久化
+
+- Workspace 元数据：`flutter_secure_storage` 键 `workspace:_index` / `workspace:<id>` / `workspace:_last_used`（与约束 #2 同源走 `DesktopSafeStorage` 包装）
+- 会话绑定：`Conversation.workspaceId` 走与会话主体同样的持久化路径（`conversation_repository.dart`）
+- 桌面工具白名单：纯内存（进程重启后由 `loadConversation` 自动恢复）

@@ -9,6 +9,7 @@ import '../../../core/auth/token_refresh_manager.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
 import '../domain/chat_message.dart';
+import 'quota_repository.dart';
 
 /// An individual event emitted from the SSE stream.
 sealed class ChatStreamEvent {}
@@ -122,6 +123,60 @@ class SubagentProgressEvent extends ChatStreamEvent {
   /// Only set on ``"tool_end"``.  Search-result count for ``web_search``
   /// or content-byte length for ``fetch_url`` — purely informational.
   final int? hits;
+}
+
+/// User-supplement steer mode acknowledgement (constraint #49).
+///
+/// Emitted exactly once per `mode='steer'` supplement after the active
+/// agent loop has appended a synthetic ``ModelRequest`` containing the
+/// user's clarifying text to ``agent_run.ctx.state.message_history``.
+/// The notifier looks up the matching user supplement bubble by
+/// [supplementId] (returned to Flutter from the POST 200 OK body) and
+/// pins an "✓ 已采纳" chip onto it.
+class SupplementAcknowledgedEvent extends ChatStreamEvent {
+  SupplementAcknowledgedEvent({
+    required this.supplementId,
+    required this.mode,
+    required this.injectedAtRound,
+    required this.queueRemaining,
+  });
+  final String supplementId;
+  final String mode; // always "steer" for this event
+  final int injectedAtRound;
+  final int queueRemaining;
+}
+
+/// User-supplement enqueue-mode follow-up trigger (constraint #49).
+///
+/// Emitted once per `mode='enqueue'` supplement at the end of the SSE
+/// stream's ``finally`` block.  The notifier auto-sends [text] as a
+/// brand-new user turn (equivalent to the user typing it themselves and
+/// pressing Send), tagging the resulting bubble with [supplementId] so
+/// the UI can render an "↩ 自动续发" badge for traceability.
+class SupplementFollowupQueuedEvent extends ChatStreamEvent {
+  SupplementFollowupQueuedEvent({
+    required this.supplementId,
+    required this.text,
+  });
+  final String supplementId;
+  final String text;
+}
+
+/// Reserved supplement reject event (constraint #49).
+///
+/// Currently never emitted — the REST endpoint surfaces all rejections
+/// synchronously via HTTP 422/429/200+ok=false.  The schema is reserved
+/// for future async paths (e.g. owner-mismatch discovered only at drain
+/// time) so we do not need to extend the wire protocol then.
+class SupplementRejectedEvent extends ChatStreamEvent {
+  SupplementRejectedEvent({
+    this.supplementId,
+    required this.reason,
+    this.message,
+  });
+  final String? supplementId;
+  final String reason;
+  final String? message;
 }
 
 /// The model has started generating arguments for a tool call.
@@ -248,6 +303,38 @@ class RelatedImagesEvent extends ChatStreamEvent {
 class RelatedVideosEvent extends ChatStreamEvent {
   RelatedVideosEvent({required this.videos});
   final List<RelatedVideoItem> videos;
+}
+
+/// AI-generated image (``generate_image`` tool succeeded).  Emitted by the
+/// server in addition to the LLM-authored markdown so the bubble always
+/// renders the image even when the model paraphrases the tool output and
+/// drops the ``![alt](URL)`` markdown line.
+///
+/// The notifier appends one [GeneratedImageItem] per event onto
+/// [ChatMessage.generatedImages]; the renderer dedups by [imageUrl]
+/// against any markdown images already present in the assistant text.
+///
+/// [imageUrl] may be either ``file:///`` (saved permanently to the user's
+/// disk via constraint #91) or ``https://`` (provider URL fallback when
+/// local persistence is unavailable).
+///
+/// [cached] is true when the server served this image from the per-thread
+/// idempotency cache (constraint #71); UI may surface a ``cached`` badge
+/// or simply treat it identically to a fresh generation.
+class GeneratedImageEvent extends ChatStreamEvent {
+  GeneratedImageEvent({
+    required this.imageUrl,
+    required this.prompt,
+    required this.model,
+    required this.aspectRatio,
+    required this.cached,
+  });
+
+  final String imageUrl;
+  final String prompt;
+  final String model;
+  final String aspectRatio;
+  final bool cached;
 }
 
 /// The agent has activated an Agent Skill (progressive disclosure Tier 2).
@@ -401,9 +488,24 @@ WorkflowStepEvent _parseWorkflowStepEvent(Map<String, dynamic> json) {
 }
 
 class ChatRepository {
-  ChatRepository(Ref ref) : _manager = ref.read(tokenRefreshManagerProvider);
+  ChatRepository(Ref ref)
+      : _manager = ref.read(tokenRefreshManagerProvider),
+        _quotaRepo = ref.read(quotaRepositoryProvider);
 
   final TokenRefreshManager _manager;
+  final QuotaRepository _quotaRepo;
+
+  /// Best-effort device-id fetch.  Empty string when storage is unavailable
+  /// (older builds, secure-storage failures).  The server-side composite
+  /// anonymous owner falls back to the bare ``"anonymous"`` identity in
+  /// that case, preserving legacy behaviour for non-isolated callers.
+  Future<String> _deviceIdHeaderValue() async {
+    try {
+      return await _quotaRepo.getDeviceId();
+    } catch (_) {
+      return '';
+    }
+  }
 
   /// Sends [prompt] with optional [history] and [attachments] to the Python
   /// agent and returns a stream of [ChatStreamEvent]s.
@@ -427,6 +529,7 @@ class ChatRepository {
     bool desktopConnected = false,
     String? targetDeviceId,
     bool regenerate = false,
+    Map<String, dynamic>? workspace,
   }) {
     final controller = StreamController<ChatStreamEvent>();
 
@@ -444,6 +547,7 @@ class ChatRepository {
       desktopConnected: desktopConnected,
       targetDeviceId: targetDeviceId,
       regenerate: regenerate,
+      workspace: workspace,
     );
 
     return controller.stream;
@@ -488,6 +592,7 @@ class ChatRepository {
     bool desktopConnected = false,
     String? targetDeviceId,
     bool regenerate = false,
+    Map<String, dynamic>? workspace,
   }) async {
     var shouldCloseOnFinally = true;
     debugPrint(
@@ -513,6 +618,13 @@ class ChatRepository {
     };
     if (!isAnonymous) {
       headers['Authorization'] = 'Bearer $token';
+    }
+    // Always include X-Device-Id so the server can scope per-thread anonymous
+    // owner identities by device (constraint #115 A4 / Issue #5).  Authenticated
+    // requests don't need it but sending it is harmless.
+    final deviceId = await _deviceIdHeaderValue();
+    if (deviceId.isNotEmpty) {
+      headers['X-Device-Id'] = deviceId;
     }
 
     final dio = Dio(
@@ -541,6 +653,7 @@ class ChatRepository {
           'desktop_connected': desktopConnected,
           if (targetDeviceId != null && targetDeviceId.isNotEmpty)
             'target_device_id': targetDeviceId,
+          if (workspace != null && workspace.isNotEmpty) 'workspace': workspace,
           if (regenerate) 'regenerate': true,
         },
         cancelToken: cancelToken,
@@ -664,6 +777,41 @@ class ChatRepository {
                   hits: (json['hits'] as num?)?.toInt(),
                 ),
               );
+            } else if (eventType == 'supplement_acknowledged') {
+              // In-flight user supplement injected mid-turn (constraint #49).
+              eventCount++;
+              controller.add(
+                SupplementAcknowledgedEvent(
+                  supplementId: json['supplement_id'] as String? ?? '',
+                  mode: json['mode'] as String? ?? 'steer',
+                  injectedAtRound:
+                      (json['injected_at_round'] as num?)?.toInt() ?? 0,
+                  queueRemaining:
+                      (json['queue_remaining'] as num?)?.toInt() ?? 0,
+                ),
+              );
+            } else if (eventType == 'supplement_followup_queued') {
+              // ``mode='enqueue'`` supplement drained at stream end —
+              // notifier auto-sends as a new user turn (constraint #49).
+              eventCount++;
+              controller.add(
+                SupplementFollowupQueuedEvent(
+                  supplementId: json['supplement_id'] as String? ?? '',
+                  text: json['text'] as String? ?? '',
+                ),
+              );
+            } else if (eventType == 'supplement_rejected') {
+              // Reserved — REST endpoint returns rejections synchronously
+              // today.  Future-proofs async owner-mismatch / drain-time
+              // failures (constraint #49).
+              eventCount++;
+              controller.add(
+                SupplementRejectedEvent(
+                  supplementId: json['supplement_id'] as String?,
+                  reason: json['reason'] as String? ?? 'unknown',
+                  message: json['message'] as String?,
+                ),
+              );
             } else if (eventType == 'tool_result') {
               eventCount++;
               controller.add(
@@ -705,6 +853,20 @@ class ChatRepository {
                       .toList(),
                 ),
               );
+            } else if (eventType == 'generated_image') {
+              eventCount++;
+              final url = json['image_url'] as String? ?? '';
+              if (url.isNotEmpty) {
+                controller.add(
+                  GeneratedImageEvent(
+                    imageUrl: url,
+                    prompt: json['prompt'] as String? ?? '',
+                    model: json['model'] as String? ?? '',
+                    aspectRatio: json['aspect_ratio'] as String? ?? '',
+                    cached: json['cached'] as bool? ?? false,
+                  ),
+                );
+              }
             } else if (eventType == 'error') {
               final message = json['message'] as String? ?? 'Unknown error';
               final code = json['code'] as String?;
@@ -853,6 +1015,7 @@ class ChatRepository {
             desktopConnected: desktopConnected,
             targetDeviceId: targetDeviceId,
             regenerate: regenerate,
+            workspace: workspace,
           );
           return;
         }
@@ -902,6 +1065,7 @@ class ChatRepository {
       return;
     }
 
+    final resumeDeviceId = await _deviceIdHeaderValue();
     final dio = Dio(
       BaseOptions(
         baseUrl: AppConstants.effectiveAgentBaseUrl,
@@ -911,6 +1075,7 @@ class ChatRepository {
           'Content-Type': 'application/json',
           'Accept': 'text/event-stream',
           'Authorization': 'Bearer $token',
+          if (resumeDeviceId.isNotEmpty) 'X-Device-Id': resumeDeviceId,
         },
         responseType: ResponseType.stream,
       ),
@@ -1016,6 +1181,32 @@ class ChatRepository {
                   hits: (json['hits'] as num?)?.toInt(),
                 ),
               );
+            } else if (eventType == 'supplement_acknowledged') {
+              controller.add(
+                SupplementAcknowledgedEvent(
+                  supplementId: json['supplement_id'] as String? ?? '',
+                  mode: json['mode'] as String? ?? 'steer',
+                  injectedAtRound:
+                      (json['injected_at_round'] as num?)?.toInt() ?? 0,
+                  queueRemaining:
+                      (json['queue_remaining'] as num?)?.toInt() ?? 0,
+                ),
+              );
+            } else if (eventType == 'supplement_followup_queued') {
+              controller.add(
+                SupplementFollowupQueuedEvent(
+                  supplementId: json['supplement_id'] as String? ?? '',
+                  text: json['text'] as String? ?? '',
+                ),
+              );
+            } else if (eventType == 'supplement_rejected') {
+              controller.add(
+                SupplementRejectedEvent(
+                  supplementId: json['supplement_id'] as String?,
+                  reason: json['reason'] as String? ?? 'unknown',
+                  message: json['message'] as String?,
+                ),
+              );
             } else if (eventType == 'tool_result') {
               controller.add(
                 ToolResultEvent(
@@ -1053,6 +1244,19 @@ class ChatRepository {
                       .toList(),
                 ),
               );
+            } else if (eventType == 'generated_image') {
+              final url = json['image_url'] as String? ?? '';
+              if (url.isNotEmpty) {
+                controller.add(
+                  GeneratedImageEvent(
+                    imageUrl: url,
+                    prompt: json['prompt'] as String? ?? '',
+                    model: json['model'] as String? ?? '',
+                    aspectRatio: json['aspect_ratio'] as String? ?? '',
+                    cached: json['cached'] as bool? ?? false,
+                  ),
+                );
+              }
             } else if (eventType == 'usage') {
               controller.add(
                 UsageEvent(

@@ -424,9 +424,15 @@ class ChatMessage {
     this.thinkingContent,
     this.relatedImages = const [],
     this.relatedVideos = const [],
+    this.generatedImages = const [],
     this.workflowSteps = const [],
     this.remoteToolStatuses = const [],
     this.totalDurationMs,
+    this.isSupplement = false,
+    this.supplementId,
+    this.supplementMode,
+    this.supplementAcknowledged = false,
+    this.supplementAutoSent = false,
   });
 
   final String id;
@@ -473,6 +479,15 @@ class ChatMessage {
   /// scrollable card row below the image gallery.
   final List<RelatedVideoItem> relatedVideos;
 
+  /// AI-generated images delivered out-of-band via ``generated_image`` SSE
+  /// events.  This guarantees the image is rendered in the bubble even when
+  /// the LLM paraphrases the ``generate_image`` tool output and drops the
+  /// ``![alt](URL)`` markdown line.  The renderer dedups by [GeneratedImageItem.imageUrl]
+  /// against any markdown images already present in [content], so a
+  /// well-behaved model that DOES inline the markdown still shows exactly
+  /// one image (markdown path wins).
+  final List<GeneratedImageItem> generatedImages;
+
   /// Server-side preparation workflow steps (memory retrieval, model call).
   /// Populated from ``workflow_step`` SSE events.  Only meaningful while
   /// [isStreaming] is true — once the model starts producing text the widget
@@ -490,6 +505,35 @@ class ChatMessage {
   /// the overall "total elapsed" duration.
   final int? totalDurationMs;
 
+  /// True when this user message was authored as an in-flight supplement
+  /// (constraint #49) — i.e. typed by the user while the agent was still
+  /// streaming a previous turn and POSTed to
+  /// ``/api/v1/chat/{thread_id}/supplement`` instead of starting a fresh
+  /// turn.  Renders an `↩ 补充` badge under the user bubble.
+  final bool isSupplement;
+
+  /// Server-issued supplement id (12-char hex) returned in the 200 OK
+  /// response body.  Used to correlate the bubble with the matching
+  /// ``supplement_acknowledged`` SSE event.  Null for non-supplement
+  /// messages.
+  final String? supplementId;
+
+  /// ``"steer"`` (mid-turn injection) or ``"enqueue"`` (auto-followup).
+  /// Null for non-supplement messages.
+  final String? supplementMode;
+
+  /// True once a matching ``supplement_acknowledged`` SSE event has
+  /// arrived and the agent has injected the supplement into its
+  /// ``message_history``.  Renders an additional `✓ 已采纳` chip.
+  /// Only meaningful when [isSupplement] is true.
+  final bool supplementAcknowledged;
+
+  /// True when this user message was *auto-sent* by Flutter in response
+  /// to a ``supplement_followup_queued`` SSE event (the user originally
+  /// posted the text in `mode='enqueue'` while the previous turn was
+  /// still in flight).  Renders an `↩ 自动续发` badge.
+  final bool supplementAutoSent;
+
   ChatMessage copyWith({
     String? content,
     bool? isStreaming,
@@ -502,9 +546,15 @@ class ChatMessage {
     String? thinkingContent,
     List<RelatedImageItem>? relatedImages,
     List<RelatedVideoItem>? relatedVideos,
+    List<GeneratedImageItem>? generatedImages,
     List<WorkflowStep>? workflowSteps,
     List<RemoteToolStatus>? remoteToolStatuses,
     int? totalDurationMs,
+    bool? isSupplement,
+    String? supplementId,
+    String? supplementMode,
+    bool? supplementAcknowledged,
+    bool? supplementAutoSent,
   }) {
     return ChatMessage(
       id: id,
@@ -521,9 +571,16 @@ class ChatMessage {
       thinkingContent: thinkingContent ?? this.thinkingContent,
       relatedImages: relatedImages ?? this.relatedImages,
       relatedVideos: relatedVideos ?? this.relatedVideos,
+      generatedImages: generatedImages ?? this.generatedImages,
       workflowSteps: workflowSteps ?? this.workflowSteps,
       remoteToolStatuses: remoteToolStatuses ?? this.remoteToolStatuses,
       totalDurationMs: totalDurationMs ?? this.totalDurationMs,
+      isSupplement: isSupplement ?? this.isSupplement,
+      supplementId: supplementId ?? this.supplementId,
+      supplementMode: supplementMode ?? this.supplementMode,
+      supplementAcknowledged:
+          supplementAcknowledged ?? this.supplementAcknowledged,
+      supplementAutoSent: supplementAutoSent ?? this.supplementAutoSent,
     );
   }
 
@@ -624,5 +681,61 @@ class RelatedVideoItem {
     'duration': duration,
     'publisher': publisher,
     'published_date': publishedDate,
+  };
+}
+
+/// One AI-generated image associated with an assistant message, delivered
+/// out-of-band via the ``generated_image`` SSE event.
+///
+/// Persisted alongside the message so reloading the conversation shows the
+/// same image even when the original LLM response did not embed the
+/// ``![alt](URL)`` markdown line.  [imageUrl] may be either ``file:///``
+/// (constraint #91 local persistence) or ``https://`` (provider fallback);
+/// the renderer chooses the appropriate widget.
+class GeneratedImageItem {
+  const GeneratedImageItem({
+    required this.imageUrl,
+    this.prompt = '',
+    this.model = '',
+    this.aspectRatio = '',
+    this.cached = false,
+  });
+
+  /// The image URL embedded in the bubble.  ``file:///...`` for local
+  /// copies, ``https://...`` for provider fallbacks.
+  final String imageUrl;
+
+  /// The user's original generation prompt (may be revised by the
+  /// provider).  Used as the alt-text and as the fullscreen-viewer caption.
+  final String prompt;
+
+  /// Provider model name (e.g. ``"image-01"``).  Surfaced as a small badge
+  /// in the gallery row when non-empty.
+  final String model;
+
+  /// Aspect ratio used (``"1:1"``, ``"9:16"`` …).  Lets the renderer reserve
+  /// the right placeholder size before the bytes load.
+  final String aspectRatio;
+
+  /// True when the server reused a cached entry rather than re-issuing the
+  /// upstream provider call (constraint #71 idempotency cache).  UI may
+  /// surface a small "cached" badge or ignore it.
+  final bool cached;
+
+  factory GeneratedImageItem.fromJson(Map<String, dynamic> json) =>
+      GeneratedImageItem(
+        imageUrl: json['image_url'] as String? ?? '',
+        prompt: json['prompt'] as String? ?? '',
+        model: json['model'] as String? ?? '',
+        aspectRatio: json['aspect_ratio'] as String? ?? '',
+        cached: json['cached'] as bool? ?? false,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'image_url': imageUrl,
+    if (prompt.isNotEmpty) 'prompt': prompt,
+    if (model.isNotEmpty) 'model': model,
+    if (aspectRatio.isNotEmpty) 'aspect_ratio': aspectRatio,
+    if (cached) 'cached': cached,
   };
 }

@@ -11,8 +11,8 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/locale/locale_provider.dart';
 import '../../../../core/notifications/app_notifier.dart';
 import '../../../../core/theme/theme_provider.dart';
-import '../../../../core/services/android_accessibility_service.dart';
-import '../../../../core/services/floating_overlay_service.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/app_card.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../chat/presentation/chat_notifier.dart';
 import '../../../apiconfig/presentation/apiconfig_notifier.dart';
@@ -84,493 +84,469 @@ class SettingsPage extends ConsumerWidget {
       ),
       body: ResponsiveCenter(
         child: ListView(
-        children: [
-          const SizedBox(height: 8),
+          children: [
+            const SizedBox(height: AppSpacing.sm),
 
-          // ── Account section ───────────────────────────────────────────────
-          _SectionHeader(
-            label: l10n.settingsAccount,
-            colorScheme: colorScheme,
-            theme: theme,
-          ),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: isLoggedIn
-                ? Column(
-                    children: [
-                      // User info header
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 24,
-                              backgroundColor: colorScheme.primaryContainer,
-                              child: Icon(
-                                Icons.person_outline_rounded,
-                                color: colorScheme.primary,
-                                size: 26,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    userInfo.valueOrNull?.$1 ?? '',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    userInfo.valueOrNull?.$2 ?? '',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Divider(indent: 16, endIndent: 16, height: 1),
-                      ListTile(
-                        leading: Icon(
-                          Icons.lock_outline_rounded,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        title: Text(l10n.settingsChangePassword),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () =>
-                            context.push(AppConstants.changePasswordPath),
-                      ),
-                      const Divider(indent: 16, endIndent: 16, height: 1),
-                      ListTile(
-                        leading: Icon(
-                          Icons.logout_rounded,
-                          color: colorScheme.error,
-                        ),
-                        title: Text(
-                          l10n.settingsLogout,
-                          style: TextStyle(color: colorScheme.error),
-                        ),
-                        onTap: () => _confirmLogout(context, ref, l10n),
-                      ),
-                    ],
-                  )
-                : ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: colorScheme.primaryContainer,
-                      child: Icon(
-                        Icons.person_add_outlined,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                    title: Text(l10n.settingsLogin),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push(AppConstants.loginPath),
-                  ),
-          ),
-
-          // ── AI Config section ─────────────────────────────────────────────
-          const SizedBox(height: 8),
-          _SectionHeader(
-            label: l10n.settingsAiConfig,
-            colorScheme: colorScheme,
-            theme: theme,
-          ),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(
-              children: [
-                // ── Marketplace ─────────────────────────────────────────
-                ListTile(
-                  leading: Icon(
-                    Icons.storefront_rounded,
-                    color: colorScheme.primary,
-                  ),
-                  title: Text(l10n.marketplaceTitle),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => context.push(AppConstants.marketplacePath),
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                Consumer(
-                  builder: (context, ref, _) {
-                    final currentPrompt = ref.watch(systemPromptProvider);
-                    return ListTile(
-                      enabled: isLoggedIn,
-                      leading: Icon(
-                        Icons.tune_rounded,
-                        color: colorScheme.primary,
-                      ),
-                      title: Row(
-                        children: [
-                          Text(l10n.systemPromptManage),
-                          const SizedBox(width: 8),
-                          InkWell(
-                            onTap: () => _showHelpDialog(
-                              context,
-                              l10n.systemPromptHelpTitle,
-                              l10n.systemPromptHelpContent,
-                            ),
-                            child: Icon(
-                              Icons.help_outline_rounded,
-                              size: 18,
-                              color: colorScheme.outline,
-                            ),
+            // ── Account ────────────────────────────────────────────────────
+            _SectionHeader(
+              label: l10n.settingsAccount,
+              colorScheme: colorScheme,
+              theme: theme,
+            ),
+            AppCard(
+              child: isLoggedIn
+                  ? Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            AppSpacing.lg,
+                            AppSpacing.lg,
+                            AppSpacing.md,
                           ),
-                        ],
-                      ),
-                      subtitle: Text(
-                        currentPrompt.isEmpty
-                            ? l10n.systemPromptPlaceholder
-                            : currentPrompt,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: currentPrompt.isEmpty
-                              ? colorScheme.onSurfaceVariant.withValues(
-                                  alpha: 0.6,
-                                )
-                              : colorScheme.onSurfaceVariant,
-                          fontStyle: currentPrompt.isEmpty
-                              ? FontStyle.italic
-                              : FontStyle.normal,
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 24,
+                                backgroundColor: colorScheme.primaryContainer,
+                                child: Icon(
+                                  Icons.person_outline_rounded,
+                                  color: colorScheme.primary,
+                                  size: 26,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      userInfo.valueOrNull?.$1 ?? '',
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w600),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      userInfo.valueOrNull?.$2 ?? '',
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Divider(indent: 16, endIndent: 16, height: 1),
+                        ListTile(
+                          leading: Icon(
+                            Icons.lock_outline_rounded,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                          title: Text(l10n.settingsChangePassword),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () =>
+                              context.push(AppConstants.changePasswordPath),
+                        ),
+                      ],
+                    )
+                  : ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: colorScheme.primaryContainer,
+                        child: Icon(
+                          Icons.person_add_outlined,
+                          color: colorScheme.primary,
                         ),
                       ),
+                      title: Text(l10n.settingsLogin),
                       trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: isLoggedIn
-                          ? () => context.push(
-                              AppConstants.systemPromptSettingsPath,
-                            )
-                          : null,
-                    );
-                  },
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                ListTile(
-                  enabled: isLoggedIn,
-                  leading: Icon(
-                    Icons.extension_rounded,
-                    color: colorScheme.primary,
+                      onTap: () => context.push(AppConstants.loginPath),
+                    ),
+            ),
+
+            // ── AI Capabilities ───────────────────────────────────────────
+            _SectionHeader(
+              label: l10n.settingsGroupCapabilities,
+              hint: l10n.settingsGroupCapabilitiesHint,
+              colorScheme: colorScheme,
+              theme: theme,
+            ),
+            AppCard(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Icon(Icons.storefront_rounded,
+                        color: colorScheme.primary),
+                    title: Text(l10n.marketplaceTitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(AppConstants.marketplacePath),
                   ),
-                  title: Row(
-                    children: [
-                      Text(l10n.mcpManageTools),
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () => _showHelpDialog(
-                          context,
-                          l10n.mcpHelpTitle,
-                          l10n.mcpHelpContent,
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final currentPrompt = ref.watch(systemPromptProvider);
+                      return ListTile(
+                        enabled: isLoggedIn,
+                        leading: Icon(Icons.tune_rounded,
+                            color: colorScheme.primary),
+                        title: _TitleWithHelp(
+                          label: l10n.systemPromptManage,
+                          helpTitle: l10n.systemPromptHelpTitle,
+                          helpContent: l10n.systemPromptHelpContent,
+                          colorScheme: colorScheme,
+                          onShowHelp: _showHelpDialog,
                         ),
-                        child: Icon(
-                          Icons.help_outline_rounded,
-                          size: 18,
-                          color: colorScheme.outline,
+                        subtitle: Text(
+                          currentPrompt.isEmpty
+                              ? l10n.systemPromptPlaceholder
+                              : currentPrompt,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: currentPrompt.isEmpty
+                                ? colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.6)
+                                : colorScheme.onSurfaceVariant,
+                            fontStyle: currentPrompt.isEmpty
+                                ? FontStyle.italic
+                                : FontStyle.normal,
+                          ),
                         ),
-                      ),
-                    ],
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: isLoggedIn
+                            ? () => context.push(
+                                AppConstants.systemPromptSettingsPath)
+                            : null,
+                      );
+                    },
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: isLoggedIn
-                      ? () => context.push(AppConstants.mcpSettingsPath)
-                      : null,
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                ListTile(
-                  enabled: isLoggedIn,
-                  leading: Icon(
-                    Icons.psychology_rounded,
-                    color: colorScheme.primary,
-                  ),
-                  title: Row(
-                    children: [
-                      Text(l10n.skillsManageSkills),
-                      const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () => _showHelpDialog(
-                          context,
-                          l10n.skillsHelpTitle,
-                          l10n.skillsHelpContent,
-                        ),
-                        child: Icon(
-                          Icons.help_outline_rounded,
-                          size: 18,
-                          color: colorScheme.outline,
-                        ),
-                      ),
-                    ],
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: isLoggedIn
-                      ? () => context.push(AppConstants.skillsSettingsPath)
-                      : null,
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                ListTile(
-                  enabled: isLoggedIn,
-                  leading: Icon(Icons.key_rounded, color: colorScheme.primary),
-                  title: Text(l10n.apiconfigManage),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: isLoggedIn
-                      ? () => context.push(AppConstants.apiconfigSettingsPath)
-                      : null,
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                ListTile(
-                  enabled: isLoggedIn,
-                  leading: Icon(
-                    Icons.language_rounded,
-                    color: colorScheme.primary,
-                  ),
-                  title: Text(l10n.websearchTitle),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: isLoggedIn
-                      ? () => context.push(AppConstants.websearchSettingsPath)
-                      : null,
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                ListTile(
-                  enabled: isLoggedIn,
-                  leading: Icon(
-                    Icons.memory_rounded,
-                    color: colorScheme.primary,
-                  ),
-                  title: Text(l10n.memoryManage),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: isLoggedIn
-                      ? () => context.push(AppConstants.memorySettingsPath)
-                      : null,
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                ListTile(
-                  enabled: isLoggedIn,
-                  leading: Icon(
-                    Icons.notifications_outlined,
-                    color: colorScheme.primary,
-                  ),
-                  title: Text(l10n.subscriptionsTitle),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: isLoggedIn
-                      ? () => context.push(AppConstants.subscriptionsPath)
-                      : null,
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                SwitchListTile(
-                  secondary: Icon(
-                    Icons.lightbulb_outline,
-                    color: colorScheme.primary,
-                  ),
-                  title: Text(l10n.aiSuggestionsEnabled),
-                  value: ref.watch(chatProvider).aiSuggestionsEnabled,
-                  onChanged: (v) => ref
-                      .read(chatProvider.notifier)
-                      .setAiSuggestionsEnabled(v),
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                ListTile(
-                  enabled: isLoggedIn,
-                  leading: Icon(
-                    Icons.computer_rounded,
-                    color: colorScheme.primary,
-                  ),
-                  title: Text(l10n.remoteDevicesTitle),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: isLoggedIn
-                      ? () => context.push(AppConstants.remoteDevicesPath)
-                      : null,
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                ListTile(
-                  enabled: isLoggedIn,
-                  leading: Icon(
-                    Icons.verified_user_outlined,
-                    color: colorScheme.primary,
-                  ),
-                  title: Text(l10n.approvalSettingsTitle),
-                  subtitle: Text(l10n.approvalSettingsSubtitle),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: isLoggedIn
-                      ? () => context.push(AppConstants.approvalSettingsPath)
-                      : null,
-                ),
-                if (Platform.isAndroid) ...[
                   const Divider(indent: 16, endIndent: 16, height: 1),
                   ListTile(
-                    leading: Icon(
-                      Icons.accessibility_new_rounded,
-                      color: colorScheme.primary,
+                    enabled: isLoggedIn,
+                    leading: Icon(Icons.psychology_rounded,
+                        color: colorScheme.primary),
+                    title: _TitleWithHelp(
+                      label: l10n.skillsManageSkills,
+                      helpTitle: l10n.skillsHelpTitle,
+                      helpContent: l10n.skillsHelpContent,
+                      colorScheme: colorScheme,
+                      onShowHelp: _showHelpDialog,
                     ),
-                    title: Text(l10n.androidAgentControlTitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: isLoggedIn
+                        ? () => context.push(AppConstants.skillsSettingsPath)
+                        : null,
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  ListTile(
+                    leading: Icon(Icons.folder_special_rounded,
+                        color: colorScheme.primary),
+                    title: Text(l10n.workspaceTitle),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () =>
-                        context.push(AppConstants.androidAgentSettingsPath),
+                        context.push(AppConstants.workspaceSettingsPath),
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  ListTile(
+                    enabled: isLoggedIn,
+                    leading: Icon(Icons.extension_rounded,
+                        color: colorScheme.primary),
+                    title: _TitleWithHelp(
+                      label: l10n.mcpManageTools,
+                      helpTitle: l10n.mcpHelpTitle,
+                      helpContent: l10n.mcpHelpContent,
+                      colorScheme: colorScheme,
+                      onShowHelp: _showHelpDialog,
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: isLoggedIn
+                        ? () => context.push(AppConstants.mcpSettingsPath)
+                        : null,
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  ListTile(
+                    enabled: isLoggedIn,
+                    leading: Icon(Icons.language_rounded,
+                        color: colorScheme.primary),
+                    title: Text(l10n.websearchTitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: isLoggedIn
+                        ? () => context.push(AppConstants.websearchSettingsPath)
+                        : null,
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  SwitchListTile(
+                    secondary: Icon(Icons.lightbulb_outline,
+                        color: colorScheme.primary),
+                    title: Text(l10n.aiSuggestionsEnabled),
+                    value: ref.watch(chatProvider).aiSuggestionsEnabled,
+                    onChanged: (v) => ref
+                        .read(chatProvider.notifier)
+                        .setAiSuggestionsEnabled(v),
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
 
-          // Android Agent Control moved to AI Config card
-
-          // ── Appearance section (theme + language merged) ──────────────────
-          _SectionHeader(
-            label: l10n.settingsAppearance,
-            colorScheme: colorScheme,
-            theme: theme,
-          ),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
+            // ── Data & Privacy ────────────────────────────────────────────
+            _SectionHeader(
+              label: l10n.settingsGroupData,
+              hint: l10n.settingsGroupDataHint,
+              colorScheme: colorScheme,
+              theme: theme,
+            ),
+            AppCard(
+              child: Column(
+                children: [
+                  ListTile(
+                    enabled: isLoggedIn,
+                    leading:
+                        Icon(Icons.key_rounded, color: colorScheme.primary),
+                    title: Text(l10n.apiconfigManage),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: isLoggedIn
+                        ? () =>
+                            context.push(AppConstants.apiconfigSettingsPath)
+                        : null,
                   ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.palette_outlined,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        l10n.settingsTheme,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                      const Spacer(),
-                      SegmentedButton<ThemeMode>(
-                        showSelectedIcon: false,
-                        style: const ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  ListTile(
+                    enabled: isLoggedIn,
+                    leading: Icon(Icons.memory_rounded,
+                        color: colorScheme.primary),
+                    title: Text(l10n.memoryManage),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: isLoggedIn
+                        ? () => context.push(AppConstants.memorySettingsPath)
+                        : null,
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  ListTile(
+                    enabled: isLoggedIn,
+                    leading: Icon(Icons.notifications_outlined,
+                        color: colorScheme.primary),
+                    title: Text(l10n.subscriptionsTitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: isLoggedIn
+                        ? () => context.push(AppConstants.subscriptionsPath)
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+
+            // ── Advanced ──────────────────────────────────────────────────
+            _SectionHeader(
+              label: l10n.settingsGroupAdvanced,
+              hint: l10n.settingsGroupAdvancedHint,
+              colorScheme: colorScheme,
+              theme: theme,
+            ),
+            AppCard(
+              child: Column(
+                children: [
+                  ListTile(
+                    enabled: isLoggedIn,
+                    leading: Icon(Icons.computer_rounded,
+                        color: colorScheme.primary),
+                    title: Text(l10n.remoteDevicesTitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: isLoggedIn
+                        ? () => context.push(AppConstants.remoteDevicesPath)
+                        : null,
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  ListTile(
+                    enabled: isLoggedIn,
+                    leading: Icon(Icons.verified_user_outlined,
+                        color: colorScheme.primary),
+                    title: Text(l10n.approvalSettingsTitle),
+                    subtitle: Text(l10n.approvalSettingsSubtitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: isLoggedIn
+                        ? () =>
+                            context.push(AppConstants.approvalSettingsPath)
+                        : null,
+                  ),
+                  if (Platform.isAndroid) ...[
+                    const Divider(indent: 16, endIndent: 16, height: 1),
+                    ListTile(
+                      leading: Icon(Icons.accessibility_new_rounded,
+                          color: colorScheme.primary),
+                      title: Text(l10n.androidAgentControlTitle),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => context
+                          .push(AppConstants.androidAgentSettingsPath),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            // ── Appearance (theme + language) ─────────────────────────────
+            _SectionHeader(
+              label: l10n.settingsAppearance,
+              colorScheme: colorScheme,
+              theme: theme,
+            ),
+            AppCard(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.md,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.palette_outlined,
+                            color: colorScheme.onSurfaceVariant),
+                        const SizedBox(width: AppSpacing.md),
+                        Text(l10n.settingsTheme,
+                            style: theme.textTheme.bodyMedium),
+                        const Spacer(),
+                        SegmentedButton<ThemeMode>(
+                          showSelectedIcon: false,
+                          style: const ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          segments: const [
+                            ButtonSegment(
+                              value: ThemeMode.system,
+                              icon: Icon(Icons.brightness_auto_rounded,
+                                  size: 18),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.light,
+                              icon: Icon(Icons.light_mode_rounded, size: 18),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.dark,
+                              icon: Icon(Icons.dark_mode_rounded, size: 18),
+                            ),
+                          ],
+                          selected: {themeMode},
+                          onSelectionChanged: (s) => ref
+                              .read(themeProvider.notifier)
+                              .setTheme(s.first),
                         ),
-                        segments: const [
-                          ButtonSegment(
-                            value: ThemeMode.system,
-                            icon: Icon(Icons.brightness_auto_rounded, size: 18),
+                      ],
+                    ),
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.md,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.language_rounded,
+                            color: colorScheme.onSurfaceVariant),
+                        const SizedBox(width: AppSpacing.md),
+                        Text(l10n.settingsLanguage,
+                            style: theme.textTheme.bodyMedium),
+                        const Spacer(),
+                        SegmentedButton<String>(
+                          showSelectedIcon: false,
+                          style: const ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                          ButtonSegment(
-                            value: ThemeMode.light,
-                            icon: Icon(Icons.light_mode_rounded, size: 18),
-                          ),
-                          ButtonSegment(
-                            value: ThemeMode.dark,
-                            icon: Icon(Icons.dark_mode_rounded, size: 18),
-                          ),
-                        ],
-                        selected: {themeMode},
-                        onSelectionChanged: (s) =>
-                            ref.read(themeProvider.notifier).setTheme(s.first),
-                      ),
-                    ],
+                          segments: [
+                            ButtonSegment(
+                              value: 'zh',
+                              label: Text(l10n.languageZh),
+                            ),
+                            ButtonSegment(
+                              value: 'en',
+                              label: Text(l10n.languageEn),
+                            ),
+                          ],
+                          selected: {locale.languageCode},
+                          onSelectionChanged: (s) => ref
+                              .read(localeProvider.notifier)
+                              .setLocale(s.first),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: AppSpacing.sm),
+            AppCard(
+              child: _buildCheckUpdateTile(
+                context,
+                updateState,
+                currentVersionAsync,
+                l10n,
+                theme,
+                colorScheme,
+                ref,
+              ),
+            ),
+
+            // ── Danger Zone (logged-in only, always at bottom) ────────────
+            if (isLoggedIn) ...[
+              const SizedBox(height: AppSpacing.xl),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xl,
+                  vertical: AppSpacing.xs,
+                ),
+                child: Text(
+                  l10n.settingsDangerZone,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colorScheme.error.withValues(alpha: 0.8),
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.5,
                   ),
                 ),
-                const Divider(indent: 16, endIndent: 16, height: 1),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.language_rounded,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        l10n.settingsLanguage,
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                      const Spacer(),
-                      SegmentedButton<String>(
-                        showSelectedIcon: false,
-                        style: const ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        segments: const [
-                          ButtonSegment(value: 'zh', label: Text('中文')),
-                          ButtonSegment(value: 'en', label: Text('EN')),
-                        ],
-                        selected: {locale.languageCode},
-                        onSelectionChanged: (s) => ref
-                            .read(localeProvider.notifier)
-                            .setLocale(s.first),
-                      ),
-                    ],
-                  ),
+              ),
+              AppCard(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(Icons.logout_rounded,
+                          color: colorScheme.error),
+                      title: Text(l10n.settingsLogout,
+                          style: TextStyle(color: colorScheme.error)),
+                      onTap: () => _confirmLogout(context, ref, l10n),
+                    ),
+                    const Divider(indent: 16, endIndent: 16, height: 1),
+                    ListTile(
+                      leading: Icon(Icons.delete_forever_rounded,
+                          color: colorScheme.error),
+                      title: Text(l10n.settingsDeleteAccount,
+                          style: TextStyle(color: colorScheme.error)),
+                      onTap: () => _confirmDeleteAccount(context, ref, l10n),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
+            ],
 
-          const SizedBox(height: 8),
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: _buildCheckUpdateTile(
-              context,
-              updateState,
-              currentVersionAsync,
-              l10n,
-              theme,
-              colorScheme,
-              ref,
-            ),
-          ),
-
-          // ── Danger zone (logged-in only, always at bottom) ────────────────
-          if (isLoggedIn) ...[
-            const SizedBox(height: 24),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-              child: Text(
-                l10n.settingsDangerZone,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.error.withValues(alpha: 0.8),
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
+            const SizedBox(height: AppSpacing.xl),
+            Center(
+              child: TextButton(
+                onPressed: () => context.push(AppConstants.legalSettingsPath),
+                child: Text(
+                  l10n.settingsLegal,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    decoration: TextDecoration.underline,
+                  ),
                 ),
               ),
             ),
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: ListTile(
-                leading: Icon(
-                  Icons.delete_forever_rounded,
-                  color: colorScheme.error,
-                ),
-                title: Text(
-                  l10n.settingsDeleteAccount,
-                  style: TextStyle(color: colorScheme.error),
-                ),
-                onTap: () => _confirmDeleteAccount(context, ref, l10n),
-              ),
-            ),
+            const SizedBox(height: 48),
           ],
-
-          const SizedBox(height: 24),
-          Center(
-            child: TextButton(
-              onPressed: () => context.push(AppConstants.legalSettingsPath),
-              child: Text(
-                l10n.settingsLegal,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 48),
-        ],
-      ),
+        ),
       ),
     );
   }
@@ -830,27 +806,93 @@ final _userInfoProvider = FutureProvider<(String, String)>((ref) async {
   return (username, email);
 });
 
+/// Inline row that pairs a tile title with a tappable help icon.
+///
+/// Centralises the historical "Row [Text(label), help icon]" pattern that
+/// appeared 3 times in the AI Capabilities card. Keeping the icon's
+/// `_showHelpDialog` callback injected (rather than imported) avoids
+/// coupling this widget to the page-private static method directly.
+class _TitleWithHelp extends StatelessWidget {
+  const _TitleWithHelp({
+    required this.label,
+    required this.helpTitle,
+    required this.helpContent,
+    required this.colorScheme,
+    required this.onShowHelp,
+  });
+
+  final String label;
+  final String helpTitle;
+  final String helpContent;
+  final ColorScheme colorScheme;
+  final void Function(BuildContext context, String title, String content)
+      onShowHelp;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        const SizedBox(width: AppSpacing.sm),
+        InkWell(
+          onTap: () => onShowHelp(context, helpTitle, helpContent),
+          child: Icon(
+            Icons.help_outline_rounded,
+            size: 18,
+            color: colorScheme.outline,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
     required this.label,
     required this.colorScheme,
     required this.theme,
+    this.hint,
   });
 
   final String label;
   final ColorScheme colorScheme;
   final ThemeData theme;
 
+  /// Optional one-line subtitle shown beneath the section label.
+  /// Use it to tell newcomers, in plain language, what the group covers.
+  final String? hint;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      child: Text(
-        label,
-        style: theme.textTheme.labelLarge?.copyWith(
-          color: colorScheme.primary,
-          fontWeight: FontWeight.w600,
-        ),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.lg,
+        AppSpacing.xl,
+        AppSpacing.xs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colorScheme.onSurface,
+            ),
+          ),
+          if (hint != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              hint!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

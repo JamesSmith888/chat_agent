@@ -93,6 +93,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatInputHint => '输入消息...';
 
   @override
+  String get composerHintSupplement => '继续补充给 Agent…（按↩注入当前回合）';
+
+  @override
+  String get supplementSendTooltip => '发送补充（长按选择模式）';
+
+  @override
+  String get supplementMenuSteer => '立即注入到当前回合';
+
+  @override
+  String get supplementMenuEnqueue => '排队，结束后自动续发';
+
+  @override
+  String get supplementAckedSteered => '已注入当前回合';
+
+  @override
+  String get supplementAckedEnqueued => '已排队，结束后自动发送';
+
+  @override
+  String get supplementBubbleBadge => '↩ 补充';
+
+  @override
+  String get supplementBubbleAcknowledged => '✓ 已采纳';
+
+  @override
+  String get supplementBubbleAutoSent => '↩ 自动续发';
+
+  @override
+  String get supplementRejectedQueueFull => '补充队列已满，请稍后再试';
+
+  @override
+  String get supplementRejectedRateLimited => '补充请求过于频繁，请稍后再试';
+
+  @override
+  String get supplementRejectedTextTooLong => '补充内容过长';
+
+  @override
   String get chatWelcomeTitle => '你好，我是你的 AI Agent';
 
   @override
@@ -824,6 +860,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsPersonalization => '个性化';
+
+  @override
+  String get settingsGroupCapabilities => 'AI 能力';
+
+  @override
+  String get settingsGroupCapabilitiesHint => '扩展模型能用的工具与提示词';
+
+  @override
+  String get settingsGroupData => '数据与隐私';
+
+  @override
+  String get settingsGroupDataHint => '管理你的密钥、记忆与通知';
+
+  @override
+  String get settingsGroupAdvanced => '高级';
+
+  @override
+  String get settingsGroupAdvancedHint => '远程设备、工具授权与平台特性';
+
+  @override
+  String get languageZh => '中文';
+
+  @override
+  String get languageEn => 'EN';
 
   @override
   String get systemPromptTitle => '自定义提示词';
@@ -1640,6 +1700,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get relatedImagesTitle => '相关图片';
 
   @override
+  String get chatGeneratedImagesTitle => '已生成的图片';
+
+  @override
   String get relatedVideosTitle => '推荐视频';
 
   @override
@@ -1795,4 +1858,114 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get approvalSourceFallback => '安全降级';
+
+  @override
+  String get commonEdit => '编辑';
+
+  @override
+  String get commonDelete => '删除';
+
+  @override
+  String get commonSave => '保存';
+
+  @override
+  String get workspaceTitle => '工作空间';
+
+  @override
+  String get workspaceCreate => '新建工作空间';
+
+  @override
+  String get workspaceEmptyTitle => '还没有工作空间';
+
+  @override
+  String get workspaceEmptyHint =>
+      '创建工作空间可以给 Agent 指定根目录、输出目录、偏好技能等，让 Agent 直接在你的项目内工作。';
+
+  @override
+  String get workspaceNoDescription => '暂无描述';
+
+  @override
+  String get workspaceDeleted => '工作空间已删除';
+
+  @override
+  String get workspaceDeleteTitle => '删除工作空间';
+
+  @override
+  String workspaceDeleteConfirm(String name) {
+    return '确认删除 \"$name\"？已绑定的会话将自动解绑。';
+  }
+
+  @override
+  String get workspaceFormTitleNew => '新建工作空间';
+
+  @override
+  String get workspaceFormTitleEdit => '编辑工作空间';
+
+  @override
+  String get workspaceFormName => '名称';
+
+  @override
+  String get workspaceFormNameHint => '如：我的博客项目';
+
+  @override
+  String get workspaceFormNameRequired => '请输入名称';
+
+  @override
+  String get workspaceFormDescription => '描述（可选）';
+
+  @override
+  String get workspaceFormDescriptionHint => '用一句话告诉 Agent 这个工作空间的用途';
+
+  @override
+  String get workspaceFormRootPaths => '根目录（可访问的文件夹，最多 8 个）';
+
+  @override
+  String get workspaceFormAddRoot => '选择文件夹';
+
+  @override
+  String get workspaceFormImageSourcePath => '图片来源目录（可选）';
+
+  @override
+  String get workspaceFormOutputPath => '输出目录（可选）';
+
+  @override
+  String get workspaceFormNotes => '备注（注入 Agent 上下文，可选）';
+
+  @override
+  String get workspaceFormNotesHint => '会作为 <workspace> 上下文注入到每次对话';
+
+  @override
+  String get workspaceFormPreferredSkills => '偏好技能（可选）';
+
+  @override
+  String get workspaceFormPreferredModel => '偏好模型（可选）';
+
+  @override
+  String get workspaceFormProvider => '模型提供商';
+
+  @override
+  String get workspaceFormModel => '模型名称';
+
+  @override
+  String get workspaceFormSaved => '已保存';
+
+  @override
+  String get workspacePickerTitle => '选择工作空间';
+
+  @override
+  String get workspacePickerNone => '不使用工作空间';
+
+  @override
+  String workspacePickerActive(String name) {
+    return '当前会话已绑定 \"$name\"';
+  }
+
+  @override
+  String get workspacePickerSwitchWarning =>
+      '切换工作空间会改变 Agent 可访问的目录与输出位置，仅会影响后续轮次。';
+
+  @override
+  String workspaceBadgeTooltip(String name) {
+    return '当前工作空间：$name';
+  }
 }

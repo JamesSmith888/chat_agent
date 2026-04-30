@@ -16,6 +16,7 @@ class Conversation {
     required this.messages,
     required this.createdAt,
     required this.updatedAt,
+    this.workspaceId,
   });
 
   final String id;
@@ -24,10 +25,16 @@ class Conversation {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// ID of the user-defined Agent Workspace bound to this conversation.
+  /// Null when no workspace is bound.  Persisted across app restarts.
+  final String? workspaceId;
+
   Conversation copyWith({
     String? title,
     List<ChatMessage>? messages,
     DateTime? updatedAt,
+    String? workspaceId,
+    bool clearWorkspaceId = false,
   }) {
     return Conversation(
       id: id,
@@ -35,6 +42,7 @@ class Conversation {
       messages: messages ?? this.messages,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      workspaceId: clearWorkspaceId ? null : workspaceId ?? this.workspaceId,
     );
   }
 
@@ -44,6 +52,7 @@ class Conversation {
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
     'messages': messages.map(_messageToJson).toList(),
+    if (workspaceId != null) 'workspaceId': workspaceId,
   };
 
   factory Conversation.fromJson(Map<String, dynamic> json) => Conversation(
@@ -51,6 +60,7 @@ class Conversation {
     title: json['title'] as String,
     createdAt: DateTime.parse(json['createdAt'] as String),
     updatedAt: DateTime.parse(json['updatedAt'] as String),
+    workspaceId: json['workspaceId'] as String?,
     messages: (json['messages'] as List<dynamic>)
         .map((m) => _messageFromJson(m as Map<String, dynamic>))
         .toList(),
@@ -76,9 +86,16 @@ Map<String, dynamic> _messageToJson(ChatMessage m) => {
     'relatedImages': m.relatedImages.map((i) => i.toJson()).toList(),
   if (m.relatedVideos.isNotEmpty)
     'relatedVideos': m.relatedVideos.map((v) => v.toJson()).toList(),
+  if (m.generatedImages.isNotEmpty)
+    'generatedImages': m.generatedImages.map((i) => i.toJson()).toList(),
   if (m.workflowSteps.isNotEmpty)
     'workflowSteps': m.workflowSteps.map((s) => s.toJson()).toList(),
   if (m.totalDurationMs != null) 'totalDurationMs': m.totalDurationMs,
+  if (m.isSupplement) 'isSupplement': true,
+  if (m.supplementId != null) 'supplementId': m.supplementId,
+  if (m.supplementMode != null) 'supplementMode': m.supplementMode,
+  if (m.supplementAcknowledged) 'supplementAcknowledged': true,
+  if (m.supplementAutoSent) 'supplementAutoSent': true,
 };
 
 Map<String, dynamic> _usageToJson(UsageInfo u) => {
@@ -126,10 +143,18 @@ ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
   relatedVideos: ((json['relatedVideos'] as List<dynamic>?) ?? const [])
       .map((item) => RelatedVideoItem.fromJson(item as Map<String, dynamic>))
       .toList(),
+  generatedImages: ((json['generatedImages'] as List<dynamic>?) ?? const [])
+      .map((item) => GeneratedImageItem.fromJson(item as Map<String, dynamic>))
+      .toList(),
   workflowSteps: ((json['workflowSteps'] as List<dynamic>?) ?? const [])
       .map((item) => WorkflowStep.fromJson(item as Map<String, dynamic>))
       .toList(),
   totalDurationMs: (json['totalDurationMs'] as num?)?.toInt(),
+  isSupplement: json['isSupplement'] as bool? ?? false,
+  supplementId: json['supplementId'] as String?,
+  supplementMode: json['supplementMode'] as String?,
+  supplementAcknowledged: json['supplementAcknowledged'] as bool? ?? false,
+  supplementAutoSent: json['supplementAutoSent'] as bool? ?? false,
 );
 
 UsageInfo _usageFromJson(Map<String, dynamic> json) => UsageInfo(
