@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/notifications/app_notifier.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../apiconfig/domain/model_info.dart';
 import '../../../apiconfig/domain/user_api_config.dart';
 import '../apiconfig_notifier.dart';
@@ -187,7 +188,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
       if (c.baseUrl != null) _baseUrlCtrl.text = c.baseUrl!;
       if (c.label != null) _labelCtrl.text = c.label!;
       // Auto-expand advanced panel when any advanced field has a non-default value.
-      _showAdvanced = (c.label?.isNotEmpty ?? false) ||
+      _showAdvanced =
+          (c.label?.isNotEmpty ?? false) ||
           (c.visionModel?.isNotEmpty ?? false) ||
           (c.contextWindow != null);
       // Auto-fetch model list using the stored API key (no key transmitted to client).
@@ -537,9 +539,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
                           children: [
                             Text(
                               l10n.apiconfigVisionModel,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleSmall
+                              style: Theme.of(context).textTheme.titleSmall
                                   ?.copyWith(fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(width: 8),
@@ -548,26 +548,24 @@ class _SavePageState extends ConsumerState<_SavePage> {
                                 child: Text(
                                   _visionModel!,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.bodySmall?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.primary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                 ),
                               )
                             else
                               Text(
                                 l10n.apiconfigVisionModelNotSet,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.bodySmall?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
                               ),
                             const Spacer(),
                             if ((_selectedModelInfo?.supportsVision ?? false) &&
@@ -580,7 +578,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
                                   Icons.auto_fix_high_rounded,
                                   size: 16,
                                 ),
-                                label: Text(l10n.apiconfigVisionModelUseCurrent),
+                                label: Text(
+                                  l10n.apiconfigVisionModelUseCurrent,
+                                ),
                                 style: TextButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -605,29 +605,30 @@ class _SavePageState extends ConsumerState<_SavePage> {
                         const SizedBox(height: 4),
                         Text(
                           l10n.apiconfigVisionModelHint,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
                         ),
                         const SizedBox(height: 8),
-                        Builder(builder: (context) {
-                          final visionModels = modelListState.models
-                              .where((m) => m.supportsVision)
-                              .toList();
-                          if (visionModels.isEmpty) {
-                            return const SizedBox.shrink();
-                          }
-                          return _ModelGrid(
-                            models: visionModels,
-                            selectedModel: _visionModel,
-                            onChanged: (m) =>
-                                setState(() => _visionModel = m?.id),
-                          );
-                        }),
+                        Builder(
+                          builder: (context) {
+                            final visionModels = modelListState.models
+                                .where((m) => m.supportsVision)
+                                .toList();
+                            if (visionModels.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            return _ModelGrid(
+                              models: visionModels,
+                              selectedModel: _visionModel,
+                              onChanged: (m) =>
+                                  setState(() => _visionModel = m?.id),
+                            );
+                          },
+                        ),
                       ],
                       // ── Context Window ─────────────────────────────────
                       if (_selectedModel != null) ...[
@@ -635,7 +636,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
                         _ContextWindowEditor(
                           controller: _contextWindowCtrl,
                           modelInfo: _selectedModelInfo,
-                          existingStoredValue: widget.editingConfig?.contextWindow,
+                          existingStoredValue:
+                              widget.editingConfig?.contextWindow,
                           manualOverride: _contextWindowOverride,
                           cleared: _contextWindowCleared,
                           onChanged: (value, {bool cleared = false}) {
@@ -683,13 +685,11 @@ class _SavePageState extends ConsumerState<_SavePage> {
                               _i2iProviders.contains(_provider)
                                   ? l10n.imageGenConfigHintI2I
                                   : l10n.imageGenConfigHint,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
+                              style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                   ),
                             ),
                           ),
@@ -716,9 +716,7 @@ class _SavePageState extends ConsumerState<_SavePage> {
                           Expanded(
                             child: Text(
                               l10n.imageGenCrossProviderHint,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
+                              style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
                                     color: Theme.of(context)
                                         .colorScheme
@@ -833,8 +831,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
     }
     // Send empty string to explicitly clear; null means "keep existing".
     final visionModel = _isEditing
-        ? (_visionModel ?? '')  // empty string clears in update mode
-        : _visionModel;        // null omits in create mode
+        ? (_visionModel ?? '') // empty string clears in update mode
+        : _visionModel; // null omits in create mode
 
     if (_isEditing) {
       final err = await notifier.update(
@@ -852,9 +850,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
       if (mounted) {
         setState(() => _saving = false);
         if (err != null) {
-          ProviderScope.containerOf(context)
-              .read(appNotifierProvider.notifier)
-              .error(err);
+          ProviderScope.containerOf(
+            context,
+          ).read(appNotifierProvider.notifier).error(err);
         } else {
           Navigator.of(context).pop();
         }
@@ -863,7 +861,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
       // Capture whether the user currently has any active config BEFORE creating,
       // so we can decide whether to auto-activate the new one.
       final stateSnap = ref.read(apiConfigNotifierProvider);
-      final hadActiveConfig = stateSnap is ApiConfigLoaded &&
+      final hadActiveConfig =
+          stateSnap is ApiConfigLoaded &&
           stateSnap.configs.any((c) => c.active);
 
       final (createErr, newId) = await notifier.create(
@@ -882,9 +881,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
       setState(() => _saving = false);
 
       if (createErr != null) {
-        ProviderScope.containerOf(context)
-            .read(appNotifierProvider.notifier)
-            .error(createErr);
+        ProviderScope.containerOf(
+          context,
+        ).read(appNotifierProvider.notifier).error(createErr);
         return;
       }
 
@@ -904,7 +903,9 @@ class _SavePageState extends ConsumerState<_SavePage> {
       } else {
         // User already has an active config — don't switch without consent.
         // Return the new ID to the parent so it can offer a "use now?" prompt.
-        Navigator.of(context).pop<_SavePageResult?>(_SavedNeedsActivation(newId));
+        Navigator.of(
+          context,
+        ).pop<_SavePageResult?>(_SavedNeedsActivation(newId));
       }
     }
   }
@@ -1027,16 +1028,16 @@ class _ContextWindowEditorState extends State<_ContextWindowEditor> {
       // Empty + previously stored value = explicit clear.
       // Empty + nothing stored = no-op (defer to auto).
       setState(() => _validationError = null);
-      widget.onChanged(
-        null,
-        cleared: widget.existingStoredValue != null,
-      );
+      widget.onChanged(null, cleared: widget.existingStoredValue != null);
       return;
     }
     final parsed = int.tryParse(raw);
     if (parsed == null || parsed <= 0 || parsed > 2_000_000) {
-      setState(() => _validationError =
-          AppLocalizations.of(context)!.apiconfigContextWindowInvalid);
+      setState(
+        () => _validationError = AppLocalizations.of(
+          context,
+        )!.apiconfigContextWindowInvalid,
+      );
       return;
     }
     setState(() => _validationError = null);
@@ -1088,8 +1089,9 @@ class _ContextWindowEditorState extends State<_ContextWindowEditor> {
           children: [
             Text(
               l10n.apiconfigContextWindow,
-              style: theme.textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(width: 8),
             if (effective != null)
@@ -1163,7 +1165,8 @@ class _ContextWindowEditorState extends State<_ContextWindowEditor> {
             ),
             const SizedBox(width: 8),
             TextButton.icon(
-              onPressed: (widget.manualOverride != null ||
+              onPressed:
+                  (widget.manualOverride != null ||
                       widget.cleared ||
                       widget.controller.text.isNotEmpty)
                   ? _onReset
@@ -1205,16 +1208,7 @@ class _ProviderDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = _providerColor(provider);
-    final label = switch (provider) {
-      'deepseek' => 'DeepSeek',
-      'openai' => 'OpenAI',
-      'anthropic' => 'Anthropic',
-      'google' => 'Google',
-      'openrouter' => 'OpenRouter',
-      'minimax' => 'MiniMax',
-      'custom' => 'Custom',
-      _ => provider,
-    };
+    final label = AppColors.providerLabel(provider);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
@@ -1279,15 +1273,7 @@ const _kProviderList = [
   ('custom', 'Custom'),
 ];
 
-Color _providerColor(String provider) => switch (provider) {
-  'deepseek' => const Color(0xFF4A90E2),
-  'openai' => const Color(0xFF10A37F),
-  'anthropic' => const Color(0xFFD97706),
-  'google' => const Color(0xFF4285F4),
-  'openrouter' => const Color(0xFF6366F1),
-  'minimax' => const Color(0xFF7C3AED),
-  _ => const Color(0xFF6B7280),
-};
+Color _providerColor(String provider) => AppColors.provider(provider);
 
 const int _kModelCollapseThreshold = 6;
 const int _kModelSearchThreshold = 8;
@@ -1719,9 +1705,9 @@ class _ConfigCard extends ConsumerWidget {
                     onPressed: () async {
                       final err = await notifier.activate(config.id);
                       if (err != null && context.mounted) {
-                        ProviderScope.containerOf(context)
-                            .read(appNotifierProvider.notifier)
-                            .error(err);
+                        ProviderScope.containerOf(
+                          context,
+                        ).read(appNotifierProvider.notifier).error(err);
                       }
                     },
                     child: Text(l10n.apiconfigActivate),
@@ -1780,9 +1766,9 @@ class _ConfigCard extends ConsumerWidget {
     if (confirmed == true) {
       final err = await notifier.deactivate();
       if (err != null && context.mounted) {
-        ProviderScope.containerOf(context)
-            .read(appNotifierProvider.notifier)
-            .error(err);
+        ProviderScope.containerOf(
+          context,
+        ).read(appNotifierProvider.notifier).error(err);
       }
     }
   }
@@ -1815,9 +1801,9 @@ class _ConfigCard extends ConsumerWidget {
     if (confirmed == true) {
       final err = await notifier.delete(config.id);
       if (err != null && context.mounted) {
-        ProviderScope.containerOf(context)
-            .read(appNotifierProvider.notifier)
-            .error(err);
+        ProviderScope.containerOf(
+          context,
+        ).read(appNotifierProvider.notifier).error(err);
       }
     }
   }

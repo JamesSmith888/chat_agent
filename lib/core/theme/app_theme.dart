@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_colors.dart';
+import 'app_spacing.dart';
+
 class AppTheme {
   AppTheme._();
 
-  static const _primaryBlue = Color(0xFF1A73E8);
-  static const _primaryBlueDark = Color(0xFF4A9EFF);
+  static const _primaryBlue = AppColors.primaryBlue;
+  static const _primaryBlueDark = AppColors.primaryBlueDark;
 
   static ThemeData get light {
     const colorScheme = ColorScheme(
@@ -49,28 +52,28 @@ class AppTheme {
         filled: true,
         fillColor: const Color(0xFFF5F5F5),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: const BorderSide(color: _primaryBlue, width: 2),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: const BorderSide(color: Color(0xFFB00020)),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: const BorderSide(color: Color(0xFFB00020), width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 16,
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
         ),
         labelStyle: const TextStyle(color: Color(0xFF49454F)),
         floatingLabelStyle: const TextStyle(color: _primaryBlue),
@@ -81,9 +84,7 @@ class AppTheme {
           backgroundColor: _primaryBlue,
           foregroundColor: Colors.white,
           minimumSize: const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(26),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.circularPill),
           elevation: 0,
           textStyle: const TextStyle(
             fontSize: 16,
@@ -102,7 +103,7 @@ class AppTheme {
         color: Colors.white,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppRadius.circularMd,
           side: const BorderSide(color: Color(0xFFE0E0E0)),
         ),
       ),
@@ -112,7 +113,10 @@ class AppTheme {
         thickness: 1,
       ),
       listTileTheme: const ListTileThemeData(
-        contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: AppSpacing.xl - AppSpacing.xs,
+          vertical: AppSpacing.xs,
+        ),
       ),
     );
   }
@@ -159,28 +163,28 @@ class AppTheme {
         filled: true,
         fillColor: const Color(0xFF2A2A2A),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: const BorderSide(color: Color(0xFF49454F)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: const BorderSide(color: _primaryBlueDark, width: 2),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: const BorderSide(color: Color(0xFFCF6679)),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppRadius.circularSm,
           borderSide: const BorderSide(color: Color(0xFFCF6679), width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 16,
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
         ),
         labelStyle: const TextStyle(color: Color(0xFFCAC4D0)),
         floatingLabelStyle: const TextStyle(color: _primaryBlueDark),
@@ -191,9 +195,7 @@ class AppTheme {
           backgroundColor: _primaryBlueDark,
           foregroundColor: const Color(0xFF003064),
           minimumSize: const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(26),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.circularPill),
           elevation: 0,
           textStyle: const TextStyle(
             fontSize: 16,
@@ -212,7 +214,7 @@ class AppTheme {
         color: const Color(0xFF2A2A2A),
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppRadius.circularMd,
           side: const BorderSide(color: Color(0xFF49454F)),
         ),
       ),
@@ -222,7 +224,10 @@ class AppTheme {
         thickness: 1,
       ),
       listTileTheme: const ListTileThemeData(
-        contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: AppSpacing.xl - AppSpacing.xs,
+          vertical: AppSpacing.xs,
+        ),
       ),
     );
   }

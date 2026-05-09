@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -18,10 +17,12 @@ import '../../workspace/domain/workspace.dart';
 import '../../workspace/presentation/workspace_notifier.dart';
 import '../../../core/services/floating_overlay_service.dart';
 import '../../../core/services/pip_service.dart';
-import '../../mcp/presentation/local_mcp_notifier.dart' show localMcpManagerProvider;
+import '../../mcp/presentation/local_mcp_notifier.dart'
+    show localMcpManagerProvider;
 import '../data/chat_repository.dart';
 import '../data/client_result_repository.dart';
 import '../data/conversation_repository.dart';
+import '../data/conversation_sync_repository.dart';
 import '../data/quota_repository.dart';
 import '../data/supplement_repository.dart';
 import '../domain/chat_message.dart';
@@ -43,8 +44,8 @@ const _allowedLaunchSchemes = {
   'sms',
   'mailto',
   'geo',
-  'market',       // Android Play Store deep-links
-  'itms-apps',    // iOS App Store deep-links
+  'market', // Android Play Store deep-links
+  'itms-apps', // iOS App Store deep-links
 };
 
 /// Holds the data for an active agent interrupt (tool auth or clarification).
@@ -358,6 +359,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// terminal commands execute in the order the agent requested.
   Future<void> _desktopToolQueue = Future<void>.value();
 
+  bool _startupConversationSyncStarted = false;
+
   static const _uuid = Uuid();
 
   @override
@@ -389,6 +392,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         prefs.getBool(AppConstants.aiSuggestionsEnabledKey) ?? true;
     // Load suggestion chips asynchronously (don't block startup)
     Future.microtask(() => _loadSuggestions());
+    if (!_startupConversationSyncStarted) {
+      _startupConversationSyncStarted = true;
+      Future.microtask(() => _syncPersistedConversations());
+    }
     return ChatState(
       conversations: conversations,
       officialModel: officialModel,
@@ -400,7 +407,18 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   ChatRepository get _repo => ref.read(chatRepositoryProvider);
   ConversationRepository get _convRepo =>
       ref.read(conversationRepositoryProvider);
+  ConversationSyncRepository get _conversationSyncRepo =>
+      ref.read(conversationSyncRepositoryProvider);
   QuotaRepository get _quotaRepo => ref.read(quotaRepositoryProvider);
+
+  Future<void> _syncPersistedConversations() async {
+    if (!await _isLoggedIn()) return;
+    try {
+      await _conversationSyncRepo.syncAll(_convRepo.loadAll());
+    } catch (error) {
+      debugPrint('[ConversationSync] startup sync failed: $error');
+    }
+  }
 
   Future<void> _loadAnonymousCount() async {
     final isLoggedIn = await _isLoggedIn();
@@ -642,7 +660,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       // The selection will be lost across app restarts unless a conversation
       // is started.  In practice the device selector is only reachable while
       // a conversation is open, so this path should not be hit in production.
-      assert(false, 'selectTargetDevice called with no active conversation — selection will not persist');
+      assert(
+        false,
+        'selectTargetDevice called with no active conversation — selection will not persist',
+      );
     }
     state = deviceId != null
         ? state.copyWith(targetDeviceId: deviceId)
@@ -692,16 +713,18 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     // Persist on the conversation entry.
     final convRepo = ref.read(conversationRepositoryProvider);
     Conversation? updatedConv;
-    final updated = state.conversations.map((c) {
-      if (c.id == convId) {
-        updatedConv = c.copyWith(
-          workspaceId: workspaceId,
-          clearWorkspaceId: workspaceId == null,
-        );
-        return updatedConv!;
-      }
-      return c;
-    }).toList(growable: false);
+    final updated = state.conversations
+        .map((c) {
+          if (c.id == convId) {
+            updatedConv = c.copyWith(
+              workspaceId: workspaceId,
+              clearWorkspaceId: workspaceId == null,
+            );
+            return updatedConv!;
+          }
+          return c;
+        })
+        .toList(growable: false);
     state = state.copyWith(conversations: updated);
     if (updatedConv != null) {
       await convRepo.save(updatedConv!);
@@ -941,7 +964,10 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     if (!isLoggedIn && state.isAnonymousLimitReached) {
       debugPrint('[ChatNotifier] Anonymous limit reached');
-      state = state.copyWith(error: 'anonymous_limit_reached', isSending: false);
+      state = state.copyWith(
+        error: 'anonymous_limit_reached',
+        isSending: false,
+      );
       return;
     }
 
@@ -1099,6 +1125,17 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// Delete a persisted conversation.
   Future<void> deleteConversation(String conversationId) async {
     await _convRepo.delete(conversationId);
+    if (await _isLoggedIn()) {
+      unawaited(
+        _conversationSyncRepo.deleteConversation(conversationId).catchError((
+          error,
+        ) {
+          debugPrint(
+            '[ConversationSync] delete failed for $conversationId: $error',
+          );
+        }),
+      );
+    }
     final updated = _convRepo.loadAll();
     final isActive = state.activeConversationId == conversationId;
     state = state.copyWith(
@@ -1240,7 +1277,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             if (throttleWatch.elapsedMilliseconds - lastUpdate > 64) {
               // Flush any buffered tool-call arg deltas.
               for (final entry in toolArgBuffers.entries) {
-                _appendToolCallArgs(messageId, entry.key, entry.value.toString());
+                _appendToolCallArgs(
+                  messageId,
+                  entry.key,
+                  entry.value.toString(),
+                );
                 entry.value.clear();
               }
               _updateAssistantMessage(
@@ -1371,10 +1412,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case SupplementAcknowledgedEvent(:final supplementId):
             _markSupplementAcknowledged(supplementId);
 
-          case SupplementFollowupQueuedEvent(
-            :final supplementId,
-            :final text,
-          ):
+          case SupplementFollowupQueuedEvent(:final supplementId, :final text):
             _handleSupplementFollowup(supplementId, text);
 
           case SupplementRejectedEvent(:final reason, :final message):
@@ -1393,7 +1431,14 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final cached,
             :final items,
           ):
-            _updateWorkflowStep(messageId, step, status, durationMs, cached, items);
+            _updateWorkflowStep(
+              messageId,
+              step,
+              status,
+              durationMs,
+              cached,
+              items,
+            );
 
           case RemoteToolStatusEvent(
             :final toolCallId,
@@ -1402,26 +1447,25 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final ok,
           ):
             _updateRemoteToolStatus(
-              messageId, toolCallId, toolName, status, ok,
+              messageId,
+              toolCallId,
+              toolName,
+              status,
+              ok,
             );
 
           case AutoApprovedEvent(
             :final toolName,
             :final decision,
             :final source,
-            :final reasoning,
           ):
             // Auto-approval cascade (constraint #86) decided this tool
-            // call without an interrupt.  Until Phase 4 wires the
-            // dedicated chip UI, surface the decision via the existing
-            // warning channel so the user is not blind to it.
+            // call without an interrupt.  Persist it on the assistant
+            // message so the tool card can render a durable audit chip.
             debugPrint(
               '[ChatNotifier] auto-approved tool=$toolName decision=$decision source=$source',
             );
-            state = state.copyWith(
-              warning: '自动${decision == 'APPROVED' ? '批准' : '拒绝'} '
-                  '$toolName ($source)：$reasoning',
-            );
+            _appendAutoApproval(messageId, event.toItem());
 
           case UsageEvent(
             :final totalTokens,
@@ -1453,7 +1497,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             );
             _markPlanInterrupted(messageId);
             _updateAssistantMessage(
-              messageId, accumulated,
+              messageId,
+              accumulated,
               isStreaming: false,
               totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
             );
@@ -1561,7 +1606,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         _updateAssistantThinking(messageId, thinkingAccumulated);
       }
       _updateAssistantMessage(
-        messageId, accumulated,
+        messageId,
+        accumulated,
         isStreaming: false,
         totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
       );
@@ -1580,7 +1626,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         _updateAssistantThinking(messageId, thinkingAccumulated);
       }
       _updateAssistantMessage(
-        messageId, accumulated,
+        messageId,
+        accumulated,
         isStreaming: false,
         totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
       );
@@ -1711,7 +1758,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case ToolCallEvent(:final toolCallId, :final toolName, :final args):
             final remaining = toolArgBuffers.remove(toolCallId);
             if (remaining != null && remaining.isNotEmpty) {
-              _appendToolCallArgs(assistantId, toolCallId, remaining.toString());
+              _appendToolCallArgs(
+                assistantId,
+                toolCallId,
+                remaining.toString(),
+              );
             }
             if (_isClientExecutedTool(toolName)) {
               _handleClientTool(toolName, args);
@@ -1794,10 +1845,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case SupplementAcknowledgedEvent(:final supplementId):
             _markSupplementAcknowledged(supplementId);
 
-          case SupplementFollowupQueuedEvent(
-            :final supplementId,
-            :final text,
-          ):
+          case SupplementFollowupQueuedEvent(:final supplementId, :final text):
             _handleSupplementFollowup(supplementId, text);
 
           case SupplementRejectedEvent(:final reason, :final message):
@@ -1816,7 +1864,14 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final cached,
             :final items,
           ):
-            _updateWorkflowStep(assistantId, step, status, durationMs, cached, items);
+            _updateWorkflowStep(
+              assistantId,
+              step,
+              status,
+              durationMs,
+              cached,
+              items,
+            );
 
           case RemoteToolStatusEvent(
             :final toolCallId,
@@ -1825,22 +1880,22 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final ok,
           ):
             _updateRemoteToolStatus(
-              assistantId, toolCallId, toolName, status, ok,
+              assistantId,
+              toolCallId,
+              toolName,
+              status,
+              ok,
             );
 
           case AutoApprovedEvent(
             :final toolName,
             :final decision,
             :final source,
-            :final reasoning,
           ):
             debugPrint(
               '[ChatNotifier] resume auto-approved tool=$toolName decision=$decision source=$source',
             );
-            state = state.copyWith(
-              warning: '自动${decision == 'APPROVED' ? '批准' : '拒绝'} '
-                  '$toolName ($source)：$reasoning',
-            );
+            _appendAutoApproval(assistantId, event.toItem());
 
           case UsageEvent(
             :final totalTokens,
@@ -1950,7 +2005,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         _updateAssistantThinking(assistantId, thinkingAccumulated);
       }
       _updateAssistantMessage(
-        assistantId, accumulated,
+        assistantId,
+        accumulated,
         isStreaming: false,
         totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
       );
@@ -1960,7 +2016,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         _updateAssistantThinking(assistantId, thinkingAccumulated);
       }
       _updateAssistantMessage(
-        assistantId, accumulated,
+        assistantId,
+        accumulated,
         isStreaming: false,
         totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
       );
@@ -2096,13 +2153,32 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       messages: messages,
       createdAt: messages.first.createdAt,
       updatedAt: DateTime.now(),
+      workspaceId: state.activeWorkspaceId,
     );
 
     await _convRepo.save(conversation);
+    if (await _isLoggedIn()) {
+      unawaited(
+        _conversationSyncRepo.syncConversation(conversation).catchError((
+          error,
+        ) {
+          debugPrint(
+            '[ConversationSync] sync failed for ${conversation.id}: ${_describeSyncError(error)}',
+          );
+        }),
+      );
+    }
     state = state.copyWith(
       conversations: _convRepo.loadAll(),
       activeConversationId: id,
     );
+  }
+
+  String _describeSyncError(Object error) {
+    if (error is DioException) {
+      return 'status=${error.response?.statusCode} message=${error.message} body=${error.response?.data}';
+    }
+    return error.toString();
   }
 
   List<Map<String, String>> _buildHistory(List<ChatMessage> messages) {
@@ -2229,6 +2305,27 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     state = state.copyWith(messages: updated);
   }
 
+  void _appendAutoApproval(String messageId, AutoApprovalItem item) {
+    if (item.toolName.isEmpty || item.decision.isEmpty) return;
+    final messages = state.messages;
+    final msgIndex = messages.lastIndexWhere((m) => m.id == messageId);
+    if (msgIndex == -1) return;
+    final msg = messages[msgIndex];
+    final duplicate = msg.autoApprovals.any(
+      (existing) =>
+          existing.toolName == item.toolName &&
+          existing.decision == item.decision &&
+          existing.source == item.source &&
+          existing.ts == item.ts,
+    );
+    if (duplicate) return;
+    final updated = List<ChatMessage>.of(messages);
+    updated[msgIndex] = msg.copyWith(
+      autoApprovals: [...msg.autoApprovals, item],
+    );
+    state = state.copyWith(messages: updated);
+  }
+
   void _updateMessageCitations(String messageId, List<CitationItem> citations) {
     final messages = state.messages;
     final index = messages.lastIndexWhere((m) => m.id == messageId);
@@ -2259,7 +2356,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final merged = [
       ...existing,
       ...images.where(
-        (img) => img.imageUrl.isNotEmpty &&
+        (img) =>
+            img.imageUrl.isNotEmpty &&
             !existing.any((e) => e.imageUrl == img.imageUrl),
       ),
     ];
@@ -2282,8 +2380,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final merged = [
       ...existing,
       ...videos.where(
-        (vid) => vid.url.isNotEmpty &&
-            !existing.any((e) => e.url == vid.url),
+        (vid) => vid.url.isNotEmpty && !existing.any((e) => e.url == vid.url),
       ),
     ];
     final updated = List<ChatMessage>.of(messages);
@@ -2424,7 +2521,6 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// each use.
   String? _pendingSupplementFollowupId;
 
-
   /// target message, de-duplicating by [GeneratedImageItem.imageUrl].
   ///
   /// Mirrors the ``related_images`` merge pattern: a turn may legitimately
@@ -2499,13 +2595,15 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       );
     } else if (existing == -1) {
       // New step — add it.
-      current.add(WorkflowStep(
-        step: step,
-        status: status,
-        durationMs: durationMs,
-        cached: cached,
-        items: items,
-      ));
+      current.add(
+        WorkflowStep(
+          step: step,
+          status: status,
+          durationMs: durationMs,
+          cached: cached,
+          items: items,
+        ),
+      );
     } else if (items.isNotEmpty) {
       // Late ``items`` payload arriving on a duplicate ``started`` (rare
       // — server contract sends them only on ``completed``) — still
@@ -2538,19 +2636,22 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final index = messages.lastIndexWhere((m) => m.id == messageId);
     if (index == -1) return;
 
-    final current =
-        List<RemoteToolStatus>.of(messages[index].remoteToolStatuses);
+    final current = List<RemoteToolStatus>.of(
+      messages[index].remoteToolStatuses,
+    );
     final existing = current.indexWhere((s) => s.toolCallId == toolCallId);
 
     if (status == 'completed' && existing != -1) {
       current[existing] = current[existing].complete(ok: ok ?? true);
     } else if (existing == -1) {
-      current.add(RemoteToolStatus(
-        toolCallId: toolCallId,
-        toolName: toolName,
-        status: status,
-        ok: ok,
-      ));
+      current.add(
+        RemoteToolStatus(
+          toolCallId: toolCallId,
+          toolName: toolName,
+          status: status,
+          ok: ok,
+        ),
+      );
     }
 
     final updated = List<ChatMessage>.of(messages);
@@ -2647,6 +2748,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// If conditions are met, a [Timer] fires after [_autoResumeCooldown] and
   /// calls [resumePendingPlan].  The timer is cancelled if the user starts a
   /// new message or manually resumes before it fires.
+  ///
+  /// **Non-plan rate-limit recovery** (Phase 4 of the ModelRetry/429 cascade
+  /// fix): when no plan exists but the error is a rate-limit (模型服务请求频率受限),
+  /// the last user message is re-sent as a fresh turn after a longer cooldown.
+  /// This is limited to 1 attempt to avoid infinite loops.
   void _scheduleAutoResume() {
     _autoResumeTimer?.cancel();
     _autoResumeTimer = null;
@@ -2664,6 +2770,37 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     }
 
     _autoResumeAttempts++;
+
+    // ── Non-plan rate-limit recovery ─────────────────────────────
+    // When the error is a rate-limit and there's no plan to resume, try
+    // re-sending the user's original message as a new turn once.
+    if (!hasResumablePlan && _isRateLimitError(state.error)) {
+      if (_autoResumeAttempts > 1) {
+        debugPrint(
+          '[ChatNotifier] rate-limit re-send skipped: already attempted',
+        );
+        return;
+      }
+      final lastUserText = _findLastUserMessageText();
+      if (lastUserText == null || lastUserText.isEmpty) {
+        debugPrint(
+          '[ChatNotifier] rate-limit re-send skipped: no user message found',
+        );
+        return;
+      }
+      debugPrint(
+        '[ChatNotifier] scheduling rate-limit re-send in '
+        '${_rateLimitResendCooldown.inSeconds}s',
+      );
+      _autoResumeTimer = Timer(_rateLimitResendCooldown, () {
+        _autoResumeTimer = null;
+        if (state.isSending || state.isResuming) return;
+        debugPrint('[ChatNotifier] rate-limit re-send firing');
+        sendMessage(lastUserText);
+      });
+      return;
+    }
+
     debugPrint(
       '[ChatNotifier] scheduling auto-resume in '
       '${_autoResumeCooldown.inSeconds}s '
@@ -2678,6 +2815,27 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       debugPrint('[ChatNotifier] auto-resume firing');
       resumePendingPlan();
     });
+  }
+
+  /// Cooldown before re-sending a user message after rate-limit error.
+  /// Longer than [_autoResumeCooldown] to give the upstream time to recover.
+  static const _rateLimitResendCooldown = Duration(seconds: 10);
+
+  /// Whether the given error string indicates a rate-limit (429) response.
+  static bool _isRateLimitError(String? error) {
+    if (error == null) return false;
+    return error.contains('频率受限') || error.contains('rate limit');
+  }
+
+  /// Finds the text of the last user message in the conversation.
+  String? _findLastUserMessageText() {
+    for (int i = state.messages.length - 1; i >= 0; i--) {
+      final msg = state.messages[i];
+      if (msg.isUser && msg.content.isNotEmpty) {
+        return msg.content;
+      }
+    }
+    return null;
   }
 
   List<ChatMessage> _normalizeInterruptedPlans(List<ChatMessage> messages) {
@@ -2850,7 +3008,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         // closure waits for exactly the call that preceded it.
         final prev = _androidToolQueue;
         _androidToolQueue = Future(() async {
-          try { await prev; } catch (_) {} // absorb previous error; queue must continue
+          try {
+            await prev;
+          } catch (_) {} // absorb previous error; queue must continue
           await _handleAndroidTool(toolName, decoded);
         });
       } else if (toolName.startsWith('desktop__')) {
@@ -2859,7 +3019,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         // result back to /api/v1/chat/client-tool-result.
         final prev = _desktopToolQueue;
         _desktopToolQueue = Future(() async {
-          try { await prev; } catch (_) {}
+          try {
+            await prev;
+          } catch (_) {}
           await _handleDesktopTool(toolName, decoded);
         });
       } else if (toolName.startsWith('lm_')) {
@@ -2870,7 +3032,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         // worker itself.  Reuse the desktop serial queue for ordering.
         final prev = _desktopToolQueue;
         _desktopToolQueue = Future(() async {
-          try { await prev; } catch (_) {}
+          try {
+            await prev;
+          } catch (_) {}
           await _handleLocalMcpTool(toolName, decoded);
         });
       }
@@ -2937,12 +3101,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     try {
       result = await AndroidAccessibilityService.executeCommand(command, args)
           .timeout(
-        const Duration(seconds: 30),
-        onTimeout: () {
-          debugPrint('[AndroidTool] $command timed out after 30s');
-          return {'ok': false, 'data': null, 'error': 'tool_timeout'};
-        },
-      );
+            const Duration(seconds: 30),
+            onTimeout: () {
+              debugPrint('[AndroidTool] $command timed out after 30s');
+              return {'ok': false, 'data': null, 'error': 'tool_timeout'};
+            },
+          );
     } catch (e) {
       result = {'ok': false, 'data': null, 'error': e.toString()};
       debugPrint('[AndroidTool] executeCommand($command) threw: $e');
@@ -3051,7 +3215,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     Map<String, dynamic> result;
     try {
       // Parse lm_{id6}_{toolName} back to server / tool.
-      final prefix = lmToolName.startsWith('lm_') ? lmToolName.substring(3) : lmToolName;
+      final prefix = lmToolName.startsWith('lm_')
+          ? lmToolName.substring(3)
+          : lmToolName;
       final underscoreIdx = prefix.indexOf('_');
       if (underscoreIdx < 0) throw StateError('Invalid lm_ tool: $lmToolName');
       final serverIdShort = prefix.substring(0, underscoreIdx);
@@ -3061,13 +3227,20 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       final allTools = manager.getAvailableTools();
       final match = allTools.firstWhere(
         (t) =>
-            t.serverId.substring(0, serverIdShort.length.clamp(0, t.serverId.length)) ==
+            t.serverId.substring(
+                  0,
+                  serverIdShort.length.clamp(0, t.serverId.length),
+                ) ==
                 serverIdShort &&
             t.toolName == originalToolName,
         orElse: () => throw StateError('MCP tool not found: $lmToolName'),
       );
 
-      final rawResult = await manager.callTool(match.serverId, match.toolName, args);
+      final rawResult = await manager.callTool(
+        match.serverId,
+        match.toolName,
+        args,
+      );
       result = {'ok': true, 'data': rawResult, 'error': null};
     } catch (e) {
       result = {'ok': false, 'data': null, 'error': e.toString()};
@@ -3137,7 +3310,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       // This prevents prompt-injected `javascript:`, `data:`, or `file:` URLs
       // from executing on the device.
       if (!_allowedLaunchSchemes.contains(uri.scheme.toLowerCase())) {
-        debugPrint('[ClientTool] launch_url: rejected scheme "${uri.scheme}" for $raw');
+        debugPrint(
+          '[ClientTool] launch_url: rejected scheme "${uri.scheme}" for $raw',
+        );
         return false;
       }
       try {

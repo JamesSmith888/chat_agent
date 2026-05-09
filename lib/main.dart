@@ -9,6 +9,7 @@ import 'core/di/dio_client.dart';
 import 'core/locale/locale_provider.dart';
 import 'core/notifications/app_notification_overlay.dart';
 import 'core/services/desktop_worker_service.dart';
+import 'core/services/shell_environment.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
@@ -18,6 +19,11 @@ import 'l10n/app_localizations.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Warm up the shell environment cache so that desktop tools can access
+  // env vars exported in ~/.zshrc etc.  No-op on non-desktop platforms.
+  ShellEnvironment.warmUp();
+
   final prefs = await SharedPreferences.getInstance();
   runApp(
     ProviderScope(

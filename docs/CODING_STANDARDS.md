@@ -63,6 +63,29 @@ dart run build_runner build --delete-conflicting-outputs
 - 新增/编辑页（MCP配置、Skills配置、API Key配置等）统一使用满屏效果（`MaterialPageRoute(fullscreenDialog: true)`）
 - **大屏及桌面端适配**：表单页面需使用 `Align(alignment: Alignment.topCenter)` + `ConstrainedBox(maxWidth: 600/800)` 限制最大显示宽度，防止在大屏下水平过度拉伸；对于通过鼠标点击交互的桌面端列表项或展开卡片，建议动态取消移动端的点击涟漪动画（`splashFactory: NoSplash.splashFactory, highlightColor: Colors.transparent`），使体验贴近原生桌面应用。列表呈现需改用 `SliverGridDelegateWithMaxCrossAxisExtent` 自适应调整列数及卡片高宽比。
 
+### 设计 token 与响应式判定
+
+- 所有 UI spacing / radius 走 [lib/core/theme/app_spacing.dart](../lib/core/theme/app_spacing.dart) 的 `AppSpacing` / `AppRadius`，新增视觉间距或圆角先扩 token，禁止页面内散写一组新的 magic number。
+- 稳定语义强调色走 [lib/core/theme/app_colors.dart](../lib/core/theme/app_colors.dart) 的 `AppColors`，包括 provider/model badge、风险等级、计划状态、token usage、评分星色等。页面内允许使用 `ColorScheme` 派生 surface/text 色；重复 `Color(0x...)` 色表必须收口到 `AppColors`。
+- 视觉动画时长和曲线走 [lib/core/theme/app_animation.dart](../lib/core/theme/app_animation.dart) 的 `AppDuration` / `AppCurves`。网络超时、鉴权冷却、重试退避、业务倒计时不是视觉动画，必须留在业务代码附近，不迁移到 animation token。
+- 视口布局判定用 `isDesktop(context)` / `isTablet(context)` / `isMobile(context)`；宿主平台交互能力判定用 `isDesktopPlatform`。只有必须排除 Web 并调用 native `dart:io` 或插件能力时，才保留 `!kIsWeb && Platform.is*` capability check，并在代码注释说明原因。
+- 新 Card 使用 `AppCard` / `AppCard.flat`；需要交互、section 或列表变体时扩展共享组件，不在页面里复制 `Card(margin: EdgeInsets.symmetric(...))`。
+
+### 聊天侧栏与导航列表
+
+- 聊天历史侧栏统一使用 [lib/features/chat/presentation/widgets/conversation_sidebar.dart](../lib/features/chat/presentation/widgets/conversation_sidebar.dart) 的 `ConversationSidebar`，页面层只负责传入会话数据、未读数、工具状态徽章和导航/会话回调；侧栏组件内禁止直接读取 `ChatNotifier`、路由常量或业务 Repository。
+- 响应式行为保持单一语义：`isDesktop(context)` 为 true 时渲染常驻 panel，宽度必须使用 [lib/core/responsive/breakpoints.dart](../lib/core/responsive/breakpoints.dart) 的 `kSidebarWidth`；compact/medium 视口继续使用标准 `Drawer`。
+- 侧栏 header、空态、列表项和删除背景都必须使用 `AppSpacing` / `AppRadius` / `AppDuration` 与 `ColorScheme` surface/text 派生色。禁止在侧栏内散写新的宽度、间距、圆角或固定色值。
+- 会话列表保持 `ListView.builder` + `ValueKey(conversation.id)` 模式；不要在 build 阶段加入昂贵的全量分组、搜索正则或日期格式初始化。需要搜索、pin、日期分组等新信息架构时，应作为独立产品改动设计和测试。
+- 桌面列表项可用 `isDesktopPlatform` 调整 hover / splash affordance，但不得用宿主平台判定决定侧栏是否常驻；常驻与 Drawer 的选择只能由 viewport 断点决定。
+
+### 动态 Markdown 渲染
+
+- AI 回复、Skill 指令预览等运行期动态 Markdown 统一使用 [lib/core/widgets/app_markdown.dart](../lib/core/widgets/app_markdown.dart) 的 `AppMarkdown`。该组件封装 `gpt_markdown`、代码块、Mermaid、表格、链接与图片渲染；业务页面禁止复制 ChatPage 私有 Markdown helper 或直接跨 feature 导入聊天组件。
+- 代码块、Mermaid 与 Markdown 图片的基础组件分别位于 [lib/core/widgets/code_block_widget.dart](../lib/core/widgets/code_block_widget.dart)、[lib/core/widgets/mermaid_diagram_widget.dart](../lib/core/widgets/mermaid_diagram_widget.dart)、[lib/core/widgets/markdown_image.dart](../lib/core/widgets/markdown_image.dart)。`lib/features/chat/presentation/widgets/` 下同名文件仅作兼容 re-export，新代码优先导入 core 路径。
+- Skill 指令编辑必须默认显示原文，使用 [lib/features/skills/presentation/widgets/skill_body_editor.dart](../lib/features/skills/presentation/widgets/skill_body_editor.dart) 的原文/预览切换。预览只读取 `TextEditingController.text` 并渲染，不得在保存、导入或编辑流程中改写用户 Markdown 原文。
+- 静态说明页、政策页等非 AI 动态内容可继续使用 `flutter_markdown_plus` 与 `buildAppMarkdownStyleSheet`；不要把静态页面样式需求塞进 `AppMarkdown`。
+
 ## 设置页信息架构规范
 
 设置页分区遵循"职责单一、危险操作隔离"原则：

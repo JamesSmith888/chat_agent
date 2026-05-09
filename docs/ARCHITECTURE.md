@@ -105,7 +105,7 @@ chat_agent/
 
 ### DesktopToolExecutor
 
-`DesktopToolExecutor`（`lib/core/services/desktop_tool_executor.dart`）在 macOS / Windows / Linux 平台可用（`isSupported` 属性检测），提供文件系统（read / write / list / search / create / move / delete / info）和终端（run_command / run_script）操作。
+`DesktopToolExecutor`（`lib/core/services/desktop_tool_executor.dart`）在 macOS / Windows / Linux 平台可用（`isSupported` 属性检测），提供文件系统（read / write / list / search / create / move / delete / info）、只读 HTTP（http_request）和终端（run_command / run_script）操作。
 
 **安全模型**：
 1. 路径规范化（`p.canonicalize`）+ 符号链接解析阻断遍历攻击
@@ -113,6 +113,8 @@ chat_agent/
 3. 白名单根目录（用户 HOME 及其子目录）限定操作范围
 4. 终端命令使用清洗后的环境变量（仅 PATH / HOME / LANG）
 5. 输出截断（stdout+stderr 合计 100 KB）
+
+`http_request` 是 Python `desktop__http_request` 的客户端执行分支，用于经用户授权从桌面网络读取内网/配置中心只读 HTTP 资源。它只支持 `GET`、`http(s)`、无 URL 内嵌凭据，拒绝 `Authorization` / `Cookie` / `X-API-Key` 等敏感 header，响应限定为文本/JSON/XML/YAML/Form，默认 200 KB 上限、最多 3 次安全重定向。它不改变文件沙盒，也不替代 Python 服务端 `fetch_url` 的公网 SSRF 防护。
 
 `_streamResponse` 在每次 SSE 请求前通过 `DesktopToolExecutor.isSupported` 检测并在请求体中设置 `desktop_connected: bool`。Python 侧 `prepare_tools` 回调据此动态移除 `desktop__*` 工具。
 

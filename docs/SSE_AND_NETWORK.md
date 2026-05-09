@@ -4,6 +4,8 @@
 
 聊天流 `POST /api/v1/chat/stream` 返回 SSE，每条 `data:` 为一行 JSON。
 
+Flutter 端所有 JSON 事件必须先经过 `chat_repository.dart::parseChatStreamEvent(...)` 单点解析，再由 `_startStreaming` / `_startResume` 两条消费循环发送到 `ChatNotifier`。新增 SSE 事件时禁止在两个循环内复制 `if/else` 解析分支；应扩展单点 parser、补 parser 单测，并同步检查 `chat_notifier.dart` 的 stream / resume 两个 handler 是否都处理该事件。
+
 | 事件类型 | 结构 | 说明 |
 |---|---|---|
 | `text` | `{"type":"text","content":"<delta>"}` | LLM 文本增量 |
@@ -14,7 +16,7 @@
 | `subagent_progress` | `{"type":"subagent_progress","tool_call_id":"<parent spawn_research_subagent id>","phase":"tool_start"\|"tool_end","tool":"web_search"\|"fetch_url","preview":"<≤240 char preview>","iter":1,"elapsed_ms":1234,"ok":true,"hits":5}` | 子 Agent 内部工具调用实时进度（约束 #113）。`tool_call_id` 指向**父级** `spawn_research_subagent` 卡片；`phase=tool_start` 立即下发，`phase=tool_end` 携带 `ok` / `hits`（仅 web_search）。Flutter 解析为 `SubagentProgressEvent` → `_appendSubagentProgress` → `ToolCallItem.progress`；`_ToolCallCard` 对 `spawn_research_subagent` 默认展开、按 `iter` 分组渲染进度行、`hasResult` 后 5s 自动折叠 |
 | `citations` | `{"type":"citations","tool_call_id":"...","sources":[{"title":"...","url":"...","snippet":"..."}]}` | web_search 结果引用；Flutter 在消息底部渲染可折叠"参考来源"面板 |
 | `usage` | `{"type":"usage","total_tokens":123,"request_tokens":100,"response_tokens":23,"context_window":128000}` | token 用量；`context_window` 为 null 时表示未知 |
-| `warning` | `{"type":"warning","message":"..."}` | 非致命警告（附件被剥离、上下文使用率>85%、plan 步骤被 Evaluator 拒绝后重试）；Flutter 以 Snackbar 展示 |
+| `warning` | `{"type":"warning","message":"..."}` | 非致命警告（附件被剥离、上下文使用率>85%、plan 步骤被 Evaluator 拒绝后重试）；Flutter 通过应用级通知 / warning 状态展示 |
 | `error` | `{"type":"error","message":"..."}` | 服务端错误；Flutter 收到后关闭流 |
 | `skill_activated` | `{"type":"skill_activated","skill_name":"..."}` | Agent Skill Tier 2 激活通知；客户端在消息气泡底部渲染技能名 Chip 徽章 |
 | `plan_update` | `{"type":"plan_update","steps":[...]}` | 多步计划状态快照（`List<PlanStep>` 全量替换）；步骤状态可从 `running` 退回 `pending`（Python Evaluator 拒绝后自动重排队，客户端透明处理）；当 `status="failed"` 时携带 `failure_reason: String?` 诊断字段（约束 #83 D），UI 可在失败步骤旁渲染|
@@ -121,6 +123,12 @@ SSE tool_call (android__xxx)
 - 移动端被系统回收后，重新进入同一会话，`resumePendingPlan()` 发送隐藏的 `"[PLAN_RESUME]"` 消息并继续使用相同 `thread_id` 恢复未完成多步计划
 - `ChatRepository.resumeChat(threadId, response)` → `POST AppConstants.chatResumePath`，返回相同类型的 SSE 流
 
+## 会话档案同步
+
+登录用户的本地会话在 `_persistCurrentConversation()` 保存到 SharedPreferences 后，会通过 `ConversationSyncRepository` 异步同步到 Java `/api/v1/conversations/sync`。本地 SharedPreferences 仍是 UI/offline cache；服务端 `conversations` / `conversation_messages` 是跨设备、跨会话检索档案层，供 Python `session_search` 查询“之前那次会话/我让你画过的提示词是什么”等历史记录。
+
+同步 payload 包含普通消息正文、`generatedImages` 的 `prompt/image_url/model/aspect_ratio/cached`、工具调用/结果摘要、顶层 `citations` / `usageMetadata` / `planMetadata`，以及 `metadata` 中 supplement 5 字段。`metadata` 只允许 supplement 状态，禁止携带 citations、usage、plan、activatedSkills、duration 等非 allow-list 字段。工具结果只传 bounded summary，不上传完整 payload、文件全文或凭据。匿名用户不上传；启动时登录用户会 best-effort 补同步已有本地会话，失败不影响 UI。删除本地会话时同步调用 `/api/v1/conversations/delete` 软删除服务端档案。
+
 ## 匿名聊天
 
 无 token 时不携带 `Authorization` header，Python 侧以 `user_id="anonymous"` 处理，不经过 Java 验证。
@@ -179,6 +187,10 @@ SSE tool_call (android__xxx)
 
 SSE 流收到 `tool_call` 事件时，由 `_isClientExecutedTool(toolName)` 判断是否需要本地执行（目前识别 `client__`、`android__`、`desktop__`、`lm_` 四个命名空间）。**新增客户端工具命名空间只需修改 `_isClientExecutedTool` 一处**，不得在 SSE 循环中直接散写 `startsWith` 判断。`android__` 工具经 `_handleAndroidTool()` 异步执行 AccessibilityService 命令后 POST `/api/v1/chat/client-tool-result`；`desktop__` 工具经 `_handleDesktopTool()` 异步执行 `DesktopToolExecutor.executeCommand()` 后 POST 同一端点；**不能** fire-and-forget（必须等待本地执行完成后再回传）。
 
+`desktop__check_environment` 对应 `DesktopToolExecutor.executeCommand('check_environment', args)`：只检查 Python active Skill contract 声明过的 env 名称在桌面 app 进程环境里是否存在，结果仅含 `name` / `present` / `source=desktop_process_env`，禁止返回值、长度、hash、前缀或任何可派生 secret 的信息。
+
+`desktop__http_request` 对应 `DesktopToolExecutor.executeCommand('http_request', args)`：仅执行只读 GET，用于 Python 已经完成授权判断后的内网/配置中心 HTTP 查询；客户端仍必须执行 GET-only、http(s)-only、敏感 header 拒绝、文本响应、响应大小、重定向上限等防护。Python 可传 `url_from_env` 与 `auth_from_env` 让 Flutter 本地读取 env 并注入 URL/Auth，secret 值不得回传给 Python 或模型；客户端必须在初始 URL 和每次重定向后校验 `allowed_hosts`。该命令的结果同其他 desktop 工具一样 POST 回 `/client-tool-result`，不得在客户端自行解释业务含义。
+
 ### Accessibility 状态上报
 
 `_streamResponse()` 在每次发起 `/api/v1/chat/stream` 请求前调用 `AndroidAccessibilityService.isEnabled()` 获取连接状态，通过请求体字段 `accessibility_connected: bool` 发送给 Python。Python 侧 `prepare_tools` 回调据此动态移除 `android__*` 工具，模型不会看到不可用的工具。`desktop_connected: bool` 同理由 `DesktopToolExecutor.isSupported` 检测。
@@ -216,10 +228,10 @@ SSE 流收到 `tool_call` 事件时，由 `_isClientExecutedTool(toolName)` 判�
 `generate_image` 工具在服务端成功（含幂等缓存命中，约束 #71）后，除把 `![alt](file:///...)` markdown 作为工具结果返回给 LLM 外，还**额外**通过 `generated_image` SSE 事件直接把图片资源单独下发给客户端，与 LLM 的 `text_delta` 流并行。**根因**：远端公网测试环境曾出现"本地能回显图片、远端不能"的事故——LLM（如 `qwen3.6-plus`）在拼接最终回复时会概率性 paraphrase / 删去 markdown 图片行，本地幸运保留、远端被丢弃，导致用户看不到图片。
 
 Flutter 端契约（与服务端约束 #116 对齐）：
-- **解析**：`chat_repository.dart` 两个 SSE 解析循环（`streamResponse` / `resume`）必须识别 `type == "generated_image"` 并发出 `GeneratedImageEvent(imageUrl, prompt, model, aspectRatio, cached)`，`imageUrl` 为空时跳过。
+- **解析**：`chat_repository.dart::parseChatStreamEvent(...)` 必须识别 `type == "generated_image"` 并发出 `GeneratedImageEvent(imageUrl, prompt, model, aspectRatio, cached)`，`imageUrl` 为空时返回 `null` 跳过；`streamResponse` / `resume` 两条消费循环只调用该 parser，不得复制解析分支。
 - **状态合并**：`chat_notifier.dart` 两个 SSE 处理 switch 都必须 `case GeneratedImageEvent` 调 `_appendGeneratedImage(messageId, event)`，按 `imageUrl` dedup（同 URL 多次到达只保留一条，例如 plan-loop 重入 / HITL resume / 缓存命中）。
 - **持久化**：`conversation_repository.dart` 在 `_messageToJson` / `_messageFromJson` 中序列化 `generatedImages` 数组（与 `relatedImages` / `relatedVideos` 同模式），保证重新加载会话仍能展示。
-- **渲染 + markdown dedup**：`_GeneratedImagesGallery`（`chat_page.dart`）插入在助手消息文本气泡之后、动作栏之前。渲染前用 `_generatedImageMarkdownUrlRegex`（`!\[[^\]]*\]\(([^)\s]+)`）扫描 `widget.message.content`，过滤掉 `imageUrl` 已出现在 markdown 中的条目——LLM 如实回显 markdown 的 happy path 下不会重复显示，丢失 markdown 时仍会 surface 图片。复用 `MarkdownImage` widget 同时支持 `file://` 与 `https://`。l10n 键：`chatGeneratedImagesTitle`。
+- **渲染 + markdown dedup + 图片操作**：`GeneratedImagesGallery`（`widgets/generated_images_gallery.dart`）插入在助手消息文本气泡之后、动作栏之前。渲染前用 `extractGeneratedImageMarkdownUrls(...)`（`!\[[^\]]*\]\(([^)\s]+)`）扫描 `message.content`，过滤掉 `imageUrl` 已出现在 markdown 中的条目——LLM 如实回显 markdown 的 happy path 下不会重复显示，丢失 markdown 时仍会 surface 图片。图库必须是紧凑横向缩略图列表，多图不纵向堆叠；组件自身不渲染标题或额外内边距；点击图片本体进入全屏查看，右上角只保留保存/下载、复制图片链接两个小型悬浮图标按钮。保存/下载使用系统 save dialog 与应用级通知系统，禁止 `SnackBar`。复用 `MarkdownImage` widget 同时支持 `file://` 与 `https://`。l10n 键：`chatGeneratedImage*`。
 - **`progress` / 临时态边界**：`generatedImages` 与 `relatedImages` 同样进入本地持久化（与 `subagent_progress` 仅内存的 `progress` 字段相反）——这是必须的，否则重载会话后用户会再次面对"模型当时没回显图片"的场景。
 
 `MarkdownImage` widget（`lib/features/chat/presentation/widgets/markdown_image.dart`）处理 AI 回复中嵌入的图片 URL。URL 方案三分支：`https://` → `CachedNetworkImage`（加载中 shimmer 占位，点击全屏 `InteractiveViewer`）；`file:///` → `Image.file()`（仅非 Web 平台，用于 `desktop__preview_image` / `generate_image` 本地持久化路径）；其他方案 → `SizedBox.shrink()`。详见约束 #11 / #16。

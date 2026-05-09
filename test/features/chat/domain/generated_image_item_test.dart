@@ -10,6 +10,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:chat_agent/features/chat/domain/chat_message.dart';
+import 'package:chat_agent/features/chat/presentation/widgets/generated_images_gallery.dart';
 
 void main() {
   group('GeneratedImageItem', () {
@@ -50,36 +51,58 @@ void main() {
     });
   });
 
+  group('AutoApprovalItem', () {
+    test('round-trips an auto-approval audit payload', () {
+      const item = AutoApprovalItem(
+        toolName: 'desktop__write_file',
+        decision: 'APPROVED',
+        source: 'llm',
+        reasoning: 'Workspace-local write with low blast radius.',
+        mode: 'permissive',
+        confidence: 0.91,
+        riskLevel: 'medium',
+        description: 'Write a generated report',
+        ts: 1714000000,
+      );
+
+      final restored = AutoApprovalItem.fromJson(item.toJson());
+
+      expect(restored.toolName, item.toolName);
+      expect(restored.decision, item.decision);
+      expect(restored.source, item.source);
+      expect(restored.reasoning, item.reasoning);
+      expect(restored.mode, item.mode);
+      expect(restored.confidence, item.confidence);
+      expect(restored.riskLevel, item.riskLevel);
+      expect(restored.description, item.description);
+      expect(restored.ts, item.ts);
+      expect(restored.isApproved, isTrue);
+    });
+  });
+
   group('markdown image URL extraction (gallery dedup)', () {
-    // Mirrors `_generatedImageMarkdownUrlRegex` in chat_page.dart.
-    final regex = RegExp(r'!\[[^\]]*\]\(([^)\s]+)');
-
-    Set<String> extract(String text) {
-      return {
-        for (final m in regex.allMatches(text))
-          if (m.group(1) != null && m.group(1)!.isNotEmpty) m.group(1)!,
-      };
-    }
-
     test('extracts a single inlined image URL', () {
       const md = 'Done!\n\n![generated](file:///tmp/a.png)\n\nEnjoy.';
-      expect(extract(md), {'file:///tmp/a.png'});
+      expect(extractGeneratedImageMarkdownUrls(md), {'file:///tmp/a.png'});
     });
 
     test('extracts multiple inlined URLs', () {
       const md =
           '![one](file:///tmp/1.png) some text ![two](https://cdn/2.png)';
-      expect(extract(md), {'file:///tmp/1.png', 'https://cdn/2.png'});
+      expect(extractGeneratedImageMarkdownUrls(md), {
+        'file:///tmp/1.png',
+        'https://cdn/2.png',
+      });
     });
 
     test('handles markdown with title segment', () {
       const md = '![alt](file:///tmp/3.png "title here")';
-      expect(extract(md), {'file:///tmp/3.png'});
+      expect(extractGeneratedImageMarkdownUrls(md), {'file:///tmp/3.png'});
     });
 
     test('returns empty set when LLM dropped the markdown line', () {
       const md = '生成的图片已成功保存到本地…';
-      expect(extract(md), isEmpty);
+      expect(extractGeneratedImageMarkdownUrls(md), isEmpty);
     });
   });
 }

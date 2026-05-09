@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import 'document/document_exporter.dart' as doc_export;
+import 'shell_environment.dart';
 
 /// Client-side executor for ``desktop__`` tools dispatched by the cloud agent.
 ///
@@ -31,6 +33,23 @@ abstract final class DesktopToolExecutor {
 
   /// Maximum combined stdout + stderr from terminal commands (100 KB).
   static const int _maxOutputBytes = 100 * 1024;
+
+  /// Maximum response body returned by the desktop HTTP executor (200 KB).
+  static const int _maxHttpResponseBytes = 200 * 1024;
+
+  /// Maximum redirects followed by the desktop HTTP executor.
+  static const int _maxHttpRedirects = 3;
+
+  static const Set<String> _blockedHttpHeaderNames = {
+    'authorization',
+    'cookie',
+    'proxy-authorization',
+    'x-api-key',
+    'x-auth-token',
+    'x-access-token',
+  };
+
+  static final RegExp _envNameRegex = RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,127}$');
 
   /// Directories the executor is allowed to operate in.  Built lazily on
   /// first access from the user's standard folders, then *augmented* at
@@ -68,11 +87,14 @@ abstract final class DesktopToolExecutor {
       if (trimmed.isEmpty) continue;
       String expanded = trimmed;
       if (expanded.startsWith('~')) {
-        final home = Platform.environment['HOME'] ??
+        final home =
+            Platform.environment['HOME'] ??
             Platform.environment['USERPROFILE'] ??
             '';
         if (home.isNotEmpty) {
-          expanded = expanded.length == 1 ? home : p.join(home, expanded.substring(2));
+          expanded = expanded.length == 1
+              ? home
+              : p.join(home, expanded.substring(2));
         }
       }
       String canonical;
@@ -88,10 +110,12 @@ abstract final class DesktopToolExecutor {
 
   /// Visible for tests / diagnostics.  Returns the union currently in effect.
   @visibleForTesting
-  static List<String> debugCurrentAllowedRoots() => List.unmodifiable(_allowedRoots);
+  static List<String> debugCurrentAllowedRoots() =>
+      List.unmodifiable(_allowedRoots);
 
   static List<String> _buildAllowedRoots() {
-    final home = Platform.environment['HOME'] ??
+    final home =
+        Platform.environment['HOME'] ??
         Platform.environment['USERPROFILE'] ??
         '';
     if (home.isEmpty) return [];
@@ -118,17 +142,17 @@ abstract final class DesktopToolExecutor {
           '/Library',
         ]
       : Platform.isWindows
-          ? const [
-              r'C:\Windows',
-              r'C:\Program Files',
-              r'C:\Program Files (x86)',
-              r'C:\ProgramData',
-              r'C:\Boot',
-              r'C:\Recovery',
-              r'C:\$Recycle.Bin',
-              r'C:\System Volume Information',
-            ]
-          : const ['/usr', '/sbin', '/bin', '/etc', '/var'];
+      ? const [
+          r'C:\Windows',
+          r'C:\Program Files',
+          r'C:\Program Files (x86)',
+          r'C:\ProgramData',
+          r'C:\Boot',
+          r'C:\Recovery',
+          r'C:\$Recycle.Bin',
+          r'C:\System Volume Information',
+        ]
+      : const ['/usr', '/sbin', '/bin', '/etc', '/var'];
 
   // ── Path validation ──────────────────────────────────────────────────────
 
@@ -156,7 +180,8 @@ abstract final class DesktopToolExecutor {
     // Expand ~ to home directory.
     var expanded = rawPath;
     if (expanded.startsWith('~/') || expanded == '~') {
-      final home = Platform.environment['HOME'] ??
+      final home =
+          Platform.environment['HOME'] ??
           Platform.environment['USERPROFILE'] ??
           '';
       if (home.isEmpty) {
@@ -232,18 +257,427 @@ abstract final class DesktopToolExecutor {
     }
   }
 
-  static Map<String, dynamic> _error(String message) =>
-      {'ok': false, 'data': null, 'error': message};
+  static Map<String, dynamic> _error(String message) => {
+    'ok': false,
+    'data': null,
+    'error': message,
+  };
 
-  static Map<String, dynamic> _success([dynamic data]) =>
-      {'ok': true, 'data': data, 'error': null};
+  static Map<String, dynamic> _success([dynamic data]) => {
+    'ok': true,
+    'data': data,
+    'error': null,
+  };
+
+  static bool _isHttpTextContent(ContentType? contentType) {
+    final mime = contentType?.mimeType.toLowerCase() ?? '';
+    if (mime.isEmpty) return true;
+    return mime.startsWith('text/') ||
+        mime.contains('json') ||
+        mime.contains('xml') ||
+        mime.contains('yaml') ||
+        mime.contains('x-www-form-urlencoded');
+  }
+
+  static int _boundedIntArg(
+    Map<String, dynamic> args,
+    String key,
+    int fallback,
+    int min,
+    int max,
+  ) {
+    final raw = args[key];
+    final value = raw is int
+        ? raw
+        : int.tryParse(raw?.toString() ?? '') ?? fallback;
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+  }
+
+  static Map<String, String> _parseHttpHeaders(Object? rawHeaders) {
+    if (rawHeaders == null) return const <String, String>{};
+    if (rawHeaders is String) {
+      final trimmed = rawHeaders.trim();
+      if (trimmed.isEmpty) return const <String, String>{};
+      final decoded = jsonDecode(trimmed);
+      rawHeaders = decoded;
+    }
+    if (rawHeaders is! Map) {
+      throw const FormatException('headers must be an object');
+    }
+    final headers = <String, String>{};
+    rawHeaders.forEach((rawName, rawValue) {
+      final name = rawName.toString().trim();
+      if (name.isEmpty) {
+        throw const FormatException('header name cannot be empty');
+      }
+      if (_blockedHttpHeaderNames.contains(name.toLowerCase())) {
+        throw FormatException('sensitive header is not allowed: $name');
+      }
+      headers[name] = rawValue?.toString() ?? '';
+    });
+    return headers;
+  }
+
+  static List<String> _parseStringList(Object? raw, {int maxItems = 24}) {
+    if (raw == null) return const <String>[];
+    final values = <Object?>[];
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) return const <String>[];
+      if (trimmed.startsWith('[')) {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is List) values.addAll(decoded);
+      } else {
+        values.addAll(trimmed.split(RegExp(r'[\s,]+')));
+      }
+    } else if (raw is List) {
+      values.addAll(raw);
+    } else {
+      throw const FormatException('expected a list or string list');
+    }
+
+    final out = <String>[];
+    final seen = <String>{};
+    for (final item in values) {
+      final value = item?.toString().trim() ?? '';
+      if (value.isEmpty) continue;
+      if (seen.add(value)) out.add(value);
+      if (out.length >= maxItems) break;
+    }
+    return out;
+  }
+
+  static bool _hostMatchesAllowed(String host, List<String> allowedHosts) {
+    final normalized = host.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+    for (final raw in allowedHosts) {
+      final pattern = raw.toLowerCase().trim();
+      if (pattern.isEmpty) continue;
+      if (pattern.startsWith('*.')) {
+        final suffix = pattern.substring(1);
+        if (normalized.endsWith(suffix)) return true;
+      } else if (pattern.startsWith('.')) {
+        if (normalized.endsWith(pattern)) return true;
+      } else if (pattern == normalized) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static Future<String> _requiredEnvValue(String name) async {
+    if (!_envNameRegex.hasMatch(name)) {
+      throw FormatException('invalid env var name: $name');
+    }
+    final value = await ShellEnvironment.get(name);
+    if (value == null || value.isEmpty) {
+      throw FormatException('missing env var: $name');
+    }
+    return value;
+  }
+
+  static Future<Map<String, String>> _parseEnvBackedHttpAuth(
+    Object? rawAuth,
+  ) async {
+    if (rawAuth == null) return const <String, String>{};
+    Object? auth = rawAuth;
+    if (auth is String) {
+      final trimmed = auth.trim();
+      if (trimmed.isEmpty) return const <String, String>{};
+      auth = jsonDecode(trimmed);
+    }
+    if (auth is! Map) {
+      throw const FormatException('auth_from_env must be an object');
+    }
+    final type = (auth['type'] ?? '').toString().trim().toLowerCase();
+    switch (type) {
+      case 'bearer':
+        final token = await _requiredEnvValue(
+          (auth['token_env'] ?? '').toString().trim(),
+        );
+        return {HttpHeaders.authorizationHeader: 'Bearer $token'};
+      case 'basic':
+        final username = await _requiredEnvValue(
+          (auth['username_env'] ?? '').toString().trim(),
+        );
+        final password = await _requiredEnvValue(
+          (auth['password_env'] ?? '').toString().trim(),
+        );
+        final encoded = base64Encode(utf8.encode('$username:$password'));
+        return {HttpHeaders.authorizationHeader: 'Basic $encoded'};
+      case 'header':
+        final headerName = (auth['header_name'] ?? '').toString().trim();
+        if (headerName.isEmpty ||
+            _blockedHttpHeaderNames.contains(headerName.toLowerCase())) {
+          throw const FormatException('invalid env-backed auth header');
+        }
+        final value = await _requiredEnvValue(
+          (auth['value_env'] ?? '').toString().trim(),
+        );
+        return {headerName: value};
+      default:
+        throw const FormatException('unsupported auth_from_env.type');
+    }
+  }
+
+  static Uri? _parseSafeHttpUri(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return null;
+    if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+    if (uri.userInfo.isNotEmpty) return null;
+    return uri;
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // A0. READ-ONLY DESKTOP HTTP
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Fetch a text/JSON HTTP resource from the user's desktop network.
+  ///
+  /// The Python agent exposes this as ``desktop__http_request`` and requires
+  /// explicit user authorization before dispatch.  This executor layer keeps
+  /// the operation bounded: GET and POST only, http(s) only, no credential
+  /// headers, no binary payloads, capped response bytes, and bounded redirects.
+  /// POST is supported for search/query APIs (Elasticsearch, Graylog, GraphQL)
+  /// that require a request body.
+  static Future<Map<String, dynamic>> httpRequest(
+    Map<String, dynamic> args,
+  ) async {
+    var rawUrl = (args['url'] ?? '').toString().trim();
+    final urlFromEnv = (args['url_from_env'] ?? '').toString().trim();
+    if (rawUrl.isNotEmpty && urlFromEnv.isNotEmpty) {
+      return _error('http_request: provide either url or url_from_env, not both');
+    }
+    if (rawUrl.isEmpty && urlFromEnv.isNotEmpty) {
+      try {
+        rawUrl = await _requiredEnvValue(urlFromEnv);
+      } on FormatException catch (e) {
+        return _error('http_request: ${e.message}');
+      }
+    }
+    final method = (args['method'] ?? 'GET').toString().trim().toUpperCase();
+    if (rawUrl.isEmpty) return _error('http_request: url is required');
+    if (method != 'GET' && method != 'POST') {
+      return _error('http_request: only GET and POST are supported');
+    }
+    final startUri = _parseSafeHttpUri(rawUrl);
+    if (startUri == null) {
+      return _error(
+        'http_request: only absolute http(s) URLs without embedded credentials are supported',
+      );
+    }
+
+    final Map<String, String> headers;
+    final List<String> allowedHosts;
+    try {
+      headers = _parseHttpHeaders(args['headers']);
+      allowedHosts = _parseStringList(args['allowed_hosts']);
+    } on FormatException catch (e) {
+      return _error('http_request: ${e.message}');
+    }
+    if (allowedHosts.isNotEmpty &&
+        !_hostMatchesAllowed(startUri.host, allowedHosts)) {
+      return _error('http_request: host is outside active Skill allowed_hosts');
+    }
+    final Map<String, String> envAuthHeaders;
+    try {
+      envAuthHeaders = await _parseEnvBackedHttpAuth(args['auth_from_env']);
+    } on FormatException catch (e) {
+      return _error('http_request: ${e.message}');
+    }
+
+    final timeoutSec = _boundedIntArg(args, 'timeout_seconds', 20, 5, 60);
+    final maxBytes = _boundedIntArg(
+      args,
+      'max_response_bytes',
+      _maxHttpResponseBytes,
+      1024,
+      _maxHttpResponseBytes,
+    );
+    final timeout = Duration(seconds: timeoutSec);
+    final client = HttpClient()..connectionTimeout = timeout;
+    Uri current = startUri;
+    final redirects = <Map<String, Object?>>[];
+    var currentMethod = method;
+    final requestBody = method == 'POST'
+        ? (args['body'] ?? '').toString()
+        : '';
+
+    try {
+      for (
+        var redirectCount = 0;
+        redirectCount <= _maxHttpRedirects;
+        redirectCount++
+      ) {
+        final request =
+            await client.openUrl(currentMethod, current).timeout(timeout);
+        request.followRedirects = false;
+        request.headers.set(
+          HttpHeaders.acceptHeader,
+          'application/json, text/plain, */*',
+        );
+        headers.forEach((name, value) => request.headers.set(name, value));
+        envAuthHeaders.forEach(
+          (name, value) => request.headers.set(name, value),
+        );
+
+        // Write body for POST requests.
+        if (currentMethod == 'POST' && requestBody.isNotEmpty) {
+          if (!headers.keys.any(
+            (h) => h.toLowerCase() == 'content-type',
+          )) {
+            request.headers.set(
+              HttpHeaders.contentTypeHeader,
+              'application/json; charset=utf-8',
+            );
+          }
+          request.write(requestBody);
+        }
+
+        final response = await request.close().timeout(timeout);
+        final status = response.statusCode;
+        final isRedirect = status >= 300 && status < 400;
+        if (isRedirect) {
+          final location = response.headers.value(HttpHeaders.locationHeader);
+          await response.drain<void>();
+          if (location == null || location.trim().isEmpty) {
+            return _error(
+              'http_request: redirect response missing Location header',
+            );
+          }
+          if (redirectCount == _maxHttpRedirects) {
+            return _error('http_request: too many redirects');
+          }
+          final next = current.resolve(location);
+          final safeNext = _parseSafeHttpUri(next.toString());
+          if (safeNext == null) {
+            return _error(
+              'http_request: redirect target is not a safe http(s) URL',
+            );
+          }
+          if (allowedHosts.isNotEmpty &&
+              !_hostMatchesAllowed(safeNext.host, allowedHosts)) {
+            return _error(
+              'http_request: redirect target is outside active Skill allowed_hosts',
+            );
+          }
+          redirects.add({'status': status, 'location': safeNext.toString()});
+          current = safeNext;
+          // RFC 7231: 301/302/303 redirect converts POST to GET.
+          if (currentMethod == 'POST' &&
+              (status == 301 || status == 302 || status == 303)) {
+            currentMethod = 'GET';
+          }
+          continue;
+        }
+
+        final contentLength = response.contentLength;
+        if (contentLength > maxBytes) {
+          await response.drain<void>();
+          return _error(
+            'http_request: response_too_large ($contentLength bytes > $maxBytes bytes)',
+          );
+        }
+        if (!_isHttpTextContent(response.headers.contentType)) {
+          await response.drain<void>();
+          final mime = response.headers.contentType?.mimeType ?? 'unknown';
+          return _error('http_request: unsupported_content_type $mime');
+        }
+
+        final bytes = BytesBuilder(copy: false);
+        var total = 0;
+        await for (final chunk in response.timeout(timeout)) {
+          total += chunk.length;
+          if (total > maxBytes) {
+            return _error(
+              'http_request: response_too_large ($total bytes > $maxBytes bytes)',
+            );
+          }
+          bytes.add(chunk);
+        }
+
+        final bodyBytes = bytes.takeBytes();
+        final charset = response.headers.contentType?.charset?.toLowerCase();
+        final body = charset == 'iso-8859-1' || charset == 'latin1'
+            ? latin1.decode(bodyBytes)
+            : utf8.decode(bodyBytes, allowMalformed: true);
+        final responseHeaders = <String, String>{};
+        for (final name in const [
+          HttpHeaders.contentTypeHeader,
+          HttpHeaders.contentLengthHeader,
+          HttpHeaders.lastModifiedHeader,
+          HttpHeaders.etagHeader,
+        ]) {
+          final value = response.headers.value(name);
+          if (value != null) responseHeaders[name] = value;
+        }
+        return _success({
+          'status': status,
+          'reason': response.reasonPhrase,
+          'url': current.toString(),
+          'redirects': redirects,
+          'headers': responseHeaders,
+          'bytes': bodyBytes.length,
+          'body': body,
+        });
+      }
+      return _error('http_request: too many redirects');
+    } on TimeoutException {
+      return _error('http_request: timed out after ${timeoutSec}s');
+    } on SocketException catch (e) {
+      return _error('http_request: network error: ${e.message}');
+    } on HandshakeException catch (e) {
+      return _error('http_request: TLS handshake failed: $e');
+    } on Object catch (e) {
+      return _error('http_request: failed: $e');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Check env var presence for active Skill runtime requirements.
+  ///
+  /// Values are intentionally never returned.  The agent only learns whether
+  /// the desktop app process can see a declared variable, which is enough to
+  /// diagnose GUI-process env mismatches without leaking credentials.
+  static Future<Map<String, dynamic>> checkEnvironment(
+    Map<String, dynamic> args,
+  ) async {
+    final List<String> names;
+    try {
+      names = _parseStringList(args['names']);
+    } on FormatException catch (e) {
+      return _error('check_environment: ${e.message}');
+    }
+    if (names.isEmpty) return _error('check_environment: names are required');
+    final source = await ShellEnvironment.sourceLabel;
+    final items = <Map<String, Object?>>[];
+    for (final name in names.take(24)) {
+      if (!_envNameRegex.hasMatch(name)) {
+        return _error('check_environment: invalid env var name: $name');
+      }
+      final present = await ShellEnvironment.isPresent(name);
+      items.add({
+        'name': name,
+        'present': present,
+        'source': source,
+      });
+    }
+    return _success({
+      'source': source,
+      'items': items,
+    });
+  }
 
   // ══════════════════════════════════════════════════════════════════════════
   // A.  FILE SYSTEM OPERATIONS
   // ══════════════════════════════════════════════════════════════════════════
 
   /// Read a file's content.  Returns text for text files, base64 for binary.
-  static Future<Map<String, dynamic>> readFile(Map<String, dynamic> args) async {
+  static Future<Map<String, dynamic>> readFile(
+    Map<String, dynamic> args,
+  ) async {
     final rawPath = args['path'] as String? ?? '';
     final encoding = args['encoding'] as String? ?? 'utf-8';
 
@@ -292,8 +726,10 @@ abstract final class DesktopToolExecutor {
       );
     }
 
-    final (resolved, pathError) =
-        _resolveAndValidatePath(rawPath, checkSystemDirs: true);
+    final (resolved, pathError) = _resolveAndValidatePath(
+      rawPath,
+      checkSystemDirs: true,
+    );
     if (resolved == null) return _error(pathError!);
 
     try {
@@ -303,9 +739,7 @@ abstract final class DesktopToolExecutor {
       }
       await file.writeAsString(content, flush: true);
       final stat = await file.stat();
-      return _success(
-        'Written ${stat.size} bytes to $rawPath',
-      );
+      return _success('Written ${stat.size} bytes to $rawPath');
     } catch (e) {
       return _error('Failed to write file: $e');
     }
@@ -319,7 +753,11 @@ abstract final class DesktopToolExecutor {
   /// repurposed to drop arbitrary binaries.  Extension is matched case-
   /// insensitively against the resolved canonical path.
   static const Set<String> _saveImageAllowedExtensions = {
-    '.jpg', '.jpeg', '.png', '.webp', '.gif',
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.webp',
+    '.gif',
   };
 
   /// Maximum image-bytes accepted by [saveGeneratedImage].  Mirrors the
@@ -361,13 +799,17 @@ abstract final class DesktopToolExecutor {
     final contentB64 = args['content_b64'] as String? ?? '';
     final createDirs = args['create_dirs'] as bool? ?? true;
 
-    if (rawPath.isEmpty) return _error('save_generated_image: path is required');
+    if (rawPath.isEmpty) {
+      return _error('save_generated_image: path is required');
+    }
     if (contentB64.isEmpty) {
       return _error('save_generated_image: content_b64 is required');
     }
 
-    final (resolved, pathError) =
-        _resolveAndValidatePath(rawPath, checkSystemDirs: true);
+    final (resolved, pathError) = _resolveAndValidatePath(
+      rawPath,
+      checkSystemDirs: true,
+    );
     if (resolved == null) return _error(pathError!);
 
     // Extension whitelist — case-insensitive.
@@ -456,8 +898,7 @@ abstract final class DesktopToolExecutor {
         if (entity is Link) {
           try {
             final target = await entity.resolveSymbolicLinks();
-            final (_, targetErr) =
-                _resolveAndValidatePath(target);
+            final (_, targetErr) = _resolveAndValidatePath(target);
             if (targetErr != null) continue;
           } catch (_) {
             continue; // Broken symlink — skip.
@@ -515,7 +956,10 @@ abstract final class DesktopToolExecutor {
       final matches = <String>[];
       var count = 0;
 
-      await for (final entity in dir.list(recursive: true, followLinks: false)) {
+      await for (final entity in dir.list(
+        recursive: true,
+        followLinks: false,
+      )) {
         if (count >= maxResults) break;
         if (entity is! File) continue;
 
@@ -543,9 +987,7 @@ abstract final class DesktopToolExecutor {
       }
 
       return _success(
-        matches.isEmpty
-            ? 'No matching files found.'
-            : matches.join('\n'),
+        matches.isEmpty ? 'No matching files found.' : matches.join('\n'),
       );
     } catch (e) {
       return _error('Failed to search files: $e');
@@ -559,8 +1001,10 @@ abstract final class DesktopToolExecutor {
     final rawPath = args['path'] as String? ?? '';
     final recursive = args['recursive'] as bool? ?? true;
 
-    final (resolved, pathError) =
-        _resolveAndValidatePath(rawPath, checkSystemDirs: true);
+    final (resolved, pathError) = _resolveAndValidatePath(
+      rawPath,
+      checkSystemDirs: true,
+    );
     if (resolved == null) return _error(pathError!);
 
     try {
@@ -579,12 +1023,16 @@ abstract final class DesktopToolExecutor {
     final rawSource = args['source'] as String? ?? '';
     final rawDest = args['destination'] as String? ?? '';
 
-    final (resolvedSrc, srcErr) =
-        _resolveAndValidatePath(rawSource, checkSystemDirs: true);
+    final (resolvedSrc, srcErr) = _resolveAndValidatePath(
+      rawSource,
+      checkSystemDirs: true,
+    );
     if (resolvedSrc == null) return _error(srcErr!);
 
-    final (resolvedDst, dstErr) =
-        _resolveAndValidatePath(rawDest, checkSystemDirs: true);
+    final (resolvedDst, dstErr) = _resolveAndValidatePath(
+      rawDest,
+      checkSystemDirs: true,
+    );
     if (resolvedDst == null) return _error(dstErr!);
 
     try {
@@ -610,8 +1058,10 @@ abstract final class DesktopToolExecutor {
     final rawPath = args['path'] as String? ?? '';
     final recursive = args['recursive'] as bool? ?? false;
 
-    final (resolved, pathError) =
-        _resolveAndValidatePath(rawPath, checkSystemDirs: true);
+    final (resolved, pathError) = _resolveAndValidatePath(
+      rawPath,
+      checkSystemDirs: true,
+    );
     if (resolved == null) return _error(pathError!);
 
     try {
@@ -677,7 +1127,14 @@ abstract final class DesktopToolExecutor {
     Map<String, dynamic> args,
   ) async {
     const supportedExtensions = {
-      '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.heic', '.avif',
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.gif',
+      '.webp',
+      '.bmp',
+      '.heic',
+      '.avif',
     };
 
     final rawPath = args['path'] as String? ?? '';
@@ -713,13 +1170,17 @@ abstract final class DesktopToolExecutor {
       final sizeMb = (stat.size / (1024 * 1024)).toStringAsFixed(1);
       // Build the file:// URL.  On Windows resolved may use backslashes; convert.
       final posixPath = resolved.replaceAll(r'\', '/');
-      final fileUrl = posixPath.startsWith('/') ? 'file://$posixPath' : 'file:///$posixPath';
+      final fileUrl = posixPath.startsWith('/')
+          ? 'file://$posixPath'
+          : 'file:///$posixPath';
 
       final info = StringBuffer()
         ..writeln('📷 $fileName ($format · $sizeMb MB)')
         ..writeln('Path: $resolved')
         ..writeln('Markdown: ![$fileName]($fileUrl)')
-        ..write('Tip: Replace the alt text with a descriptive caption for accessibility.');
+        ..write(
+          'Tip: Replace the alt text with a descriptive caption for accessibility.',
+        );
 
       return _success(info.toString());
     } catch (e) {
@@ -740,7 +1201,12 @@ abstract final class DesktopToolExecutor {
 
   /// Image extensions accepted by the scan (subset of [previewImage]).
   static const Set<String> _scanExtensions = {
-    '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp',
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.gif',
+    '.webp',
+    '.bmp',
   };
 
   /// Scan a directory for images and return thumbnails for Vision LLM matching.
@@ -900,7 +1366,9 @@ abstract final class DesktopToolExecutor {
     final entries = args['entries'] as List?;
 
     if (rawPath.isEmpty) return _error('path is required');
-    if (entries == null || entries.isEmpty) return _error('entries is required');
+    if (entries == null || entries.isEmpty) {
+      return _error('entries is required');
+    }
 
     final (resolved, pathError) = _resolveAndValidatePath(rawPath);
     if (resolved == null) return _error(pathError!);
@@ -1010,7 +1478,11 @@ abstract final class DesktopToolExecutor {
       // diagnose errors (e.g. test failures, missing binaries) rather than
       // assuming the command succeeded.
       if (result.exitCode != 0) {
-        return {'ok': false, 'data': outputStr, 'error': 'exit_code_${result.exitCode}'};
+        return {
+          'ok': false,
+          'data': outputStr,
+          'error': 'exit_code_${result.exitCode}',
+        };
       }
       return _success(outputStr);
     } on TimeoutException {
@@ -1105,7 +1577,11 @@ abstract final class DesktopToolExecutor {
       // Surface non-zero exit codes as failures so the agent accurately
       // reports test failures, compilation errors, etc.
       if (result.exitCode != 0) {
-        return {'ok': false, 'data': outputStr, 'error': 'exit_code_${result.exitCode}'};
+        return {
+          'ok': false,
+          'data': outputStr,
+          'error': 'exit_code_${result.exitCode}',
+        };
       }
       return _success(outputStr);
     } on TimeoutException {
@@ -1195,6 +1671,8 @@ abstract final class DesktopToolExecutor {
         'index_images' => await scanImagesForMatching(args),
         'update_image_index' => await updateImageIndex(args),
         'export_document' => await doc_export.exportDocument(args),
+        'check_environment' => await checkEnvironment(args),
+        'http_request' => await httpRequest(args),
         'run_command' => await runCommand(args),
         'run_script' => await runScript(args),
         'save_generated_image' => await saveGeneratedImage(args),

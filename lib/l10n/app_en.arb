@@ -28,7 +28,7 @@
   "validationPasswordMismatch": "Passwords do not match",
   "chatTitle": "AI Assistant",
   "chatInputHint": "Type a message...",
-  "composerHintSupplement": "Supplement the agent… (press ↩ to inject this turn)",
+  "composerHintSupplement": "Supplement the agent…",
   "supplementSendTooltip": "Send supplement (long-press for mode)",
   "supplementMenuSteer": "Inject into current turn",
   "supplementMenuEnqueue": "Queue, auto-send after this turn",
@@ -267,6 +267,9 @@
   "skillsSkillDescriptionRequired": "Please enter a description",
   "skillsSkillBody": "Instructions (Markdown)",
   "skillsSkillBodyHint": "Detailed Markdown instructions for this skill...",
+  "skillsSkillBodySourceMode": "Source",
+  "skillsSkillBodyPreviewMode": "Preview",
+  "skillsSkillBodyPreviewEmpty": "No skill instructions to preview yet",
   "skillsDeleteSkill": "Delete",
   "skillsDeleteConfirm": "Delete skill",
   "skillsDeleteConfirmBody": "Delete \"{name}\"?",
@@ -746,6 +749,19 @@
   "imageGenCrossProviderHint": "💡 Add an OpenAI or MiniMax config to enable AI image generation — AI will ask which model to use",
   "relatedImagesTitle": "Related Images",
   "chatGeneratedImagesTitle": "Generated images",
+  "chatGeneratedImageViewTooltip": "View image",
+  "chatGeneratedImageSaveTooltip": "Save image",
+  "chatGeneratedImageSaveDialogTitle": "Save generated image",
+  "chatGeneratedImageCopyTooltip": "Copy image link",
+  "chatGeneratedImageSaved": "Image saved",
+  "chatGeneratedImageSaveFailed": "Could not save image: {error}",
+  "@chatGeneratedImageSaveFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "chatGeneratedImageLinkCopied": "Image link copied",
+  "chatGeneratedImageOpenFailed": "This image cannot be opened",
   "relatedVideosTitle": "Recommended Videos",
   "tapToView": "Tap to view",
   "workflowStepMemoryRetrieval": "Memory retrieval",

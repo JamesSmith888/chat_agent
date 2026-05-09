@@ -6,10 +6,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
+import 'package:flutter/gestures.dart'
+    show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/rendering.dart' show ScrollDirection;
-import 'package:gpt_markdown/gpt_markdown.dart';
-import 'package:gpt_markdown/custom_widgets/markdown_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -22,17 +21,21 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/locale/locale_provider.dart';
 import '../../../../core/notifications/app_notifier.dart';
 import '../../../../core/responsive/breakpoints.dart';
+import '../../../../core/theme/app_animation.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/app_markdown.dart';
+import '../../../../core/widgets/markdown_image.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../apiconfig/data/apiconfig_repository.dart';
 import '../../../apiconfig/data/model_list_repository.dart';
 import '../../../apiconfig/domain/model_info.dart';
 import '../../../apiconfig/domain/user_api_config.dart';
-import '../widgets/markdown_image.dart';
+import '../widgets/generated_images_gallery.dart';
 import '../../../apiconfig/presentation/apiconfig_notifier.dart';
 import '../../../apiconfig/presentation/widgets/capability_badges.dart';
-import '../../data/conversation_repository.dart';
-import '../../data/supplement_repository.dart';import '../../domain/chat_message.dart';
+import '../../data/supplement_repository.dart';
+import '../../domain/chat_message.dart';
 import '../chat_notifier.dart';
 import '../../../workspace/presentation/workspace_notifier.dart';
 import '../../../workspace/presentation/workspace_picker_sheet.dart';
@@ -41,8 +44,7 @@ import '../../../skills/presentation/skill_notifier.dart';
 import '../widgets/clarification_form.dart';
 import '../widgets/suggestion_chips_bar.dart';
 import '../widgets/tool_auth_card.dart';
-import '../widgets/code_block_widget.dart';
-import '../widgets/mermaid_diagram_widget.dart';
+import '../widgets/conversation_sidebar.dart';
 import '../../../subscriptions/presentation/subscription_notifier.dart';
 import '../../../../core/services/android_accessibility_service.dart';
 import '../../../../core/services/clipboard_image_reader.dart';
@@ -81,7 +83,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   /// near the bottom right after the user takes control does not
   /// immediately re-engage auto-follow against their intent.
   DateTime? _lastUserScrollAt;
-  static const Duration _userScrollDebounce = Duration(milliseconds: 600);
+  static const Duration _userScrollDebounce = AppDuration.slow;
 
   /// ID of the assistant message whose plan bar the user has dismissed.
   /// Reset whenever the active conversation changes so the bar shows again
@@ -116,14 +118,15 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     // Debounce: ignore re-enable attempts that fire too soon after the
     // user actively grabbed control (typical 200–500 ms momentum settle).
     final last = _lastUserScrollAt;
-    if (last != null &&
-        DateTime.now().difference(last) < _userScrollDebounce) {
+    if (last != null && DateTime.now().difference(last) < _userScrollDebounce) {
       return;
     }
     final pos = _scrollController.position;
     if ((pos.maxScrollExtent - pos.pixels) < _autoScrollThreshold) {
-      debugPrint('[AutoScroll] RE-ENABLED (near bottom, '
-          'gap=${(pos.maxScrollExtent - pos.pixels).toStringAsFixed(1)})');
+      debugPrint(
+        '[AutoScroll] RE-ENABLED (near bottom, '
+        'gap=${(pos.maxScrollExtent - pos.pixels).toStringAsFixed(1)})',
+      );
       setState(() => _autoScroll = true);
     }
   }
@@ -484,8 +487,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       // Re-check: the user may have scrolled away between the moment this
       // callback was scheduled and when it actually executes.
       if (!_autoScroll && !force) {
-        debugPrint('[AutoScroll] _scrollToBottom callback ABORTED '
-            '(autoScroll changed to false)');
+        debugPrint(
+          '[AutoScroll] _scrollToBottom callback ABORTED '
+          '(autoScroll changed to false)',
+        );
         return;
       }
       if (!_scrollController.hasClients) return;
@@ -529,6 +534,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final isLoggedIn = hasToken.valueOrNull ?? false;
     final activeConfig = ref.watch(_activeApiConfigProvider);
     final allConfigs = ref.watch(_allApiConfigsProvider);
+    final unreadCount = ref.watch(inboxUnreadCountProvider);
 
     // Auto-retry active-config fetch on transient errors (e.g., Java server
     // not yet ready immediately after a cold `flutter run --profile` launch).
@@ -625,8 +631,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         : chatState.officialModelSupportsVision;
 
     final canAttach =
-        _editingMessageId == null &&
-        (modelSupportsVision || imageGenAvailable);
+        _editingMessageId == null && (modelSupportsVision || imageGenAvailable);
 
     // Compute active plan steps for the sticky bar above the input.
     // Show for the last assistant message that has plan steps, as long as the
@@ -656,11 +661,15 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final isWide = isDesktop(context);
 
     // Build the history panel once; used as sidebar on desktop, drawer on mobile.
-    final historyPanel = _HistoryDrawer(
+    final historyPanel = ConversationSidebar(
       isPanel: isWide,
       conversations: chatState.conversations,
       activeId: chatState.activeConversationId,
+      unreadCount: unreadCount,
       l10n: l10n,
+      activityBadge: DesktopToolExecutor.isSupported
+          ? const _WorkerActivityBadge()
+          : null,
       onNewConversation: () {
         _cancelEditingMessage();
         ref.read(chatProvider.notifier).newConversation();
@@ -676,6 +685,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           _cancelEditingMessage();
         }
         ref.read(chatProvider.notifier).deleteConversation(id);
+      },
+      onInboxTap: () {
+        if (!isWide) _scaffoldKey.currentState?.closeDrawer();
+        context.push(AppConstants.notificationInboxPath);
       },
       onSettingsTap: () {
         if (!isWide) _scaffoldKey.currentState?.closeDrawer();
@@ -697,45 +710,48 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 child: Listener(
                   onPointerSignal: _onPointerSignal,
                   child: NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    // --- disable on ANY user-initiated scroll (touch / wheel) ---
-                    // ScrollDirection.forward = finger swipes down (looking at
-                    // history above); ScrollDirection.reverse = finger swipes
-                    // up (looking at content below). Either direction signals
-                    // the user is taking control and we must stop forcing the
-                    // viewport to the tail.
-                    if (notification is UserScrollNotification &&
-                        notification.direction != ScrollDirection.idle) {
-                      _lastUserScrollAt = DateTime.now();
-                      if (_autoScroll) {
-                        debugPrint('[AutoScroll] DISABLED by '
-                            'UserScrollNotification.${notification.direction.name}');
-                        setState(() => _autoScroll = false);
+                    onNotification: (notification) {
+                      // --- disable on ANY user-initiated scroll (touch / wheel) ---
+                      // ScrollDirection.forward = finger swipes down (looking at
+                      // history above); ScrollDirection.reverse = finger swipes
+                      // up (looking at content below). Either direction signals
+                      // the user is taking control and we must stop forcing the
+                      // viewport to the tail.
+                      if (notification is UserScrollNotification &&
+                          notification.direction != ScrollDirection.idle) {
+                        _lastUserScrollAt = DateTime.now();
+                        if (_autoScroll) {
+                          debugPrint(
+                            '[AutoScroll] DISABLED by '
+                            'UserScrollNotification.${notification.direction.name}',
+                          );
+                          setState(() => _autoScroll = false);
+                        }
                       }
-                    }
-                    // --- re-enable when a user scroll settles near bottom ---
-                    // ScrollEndNotification is NOT fired by jumpTo, so this
-                    // only triggers from real user scroll gestures (touch
-                    // flings, trackpad momentum, mouse wheel). The debounce
-                    // inside _checkReEnableAutoScroll prevents a momentum
-                    // settle from immediately re-engaging follow.
-                    if (notification is ScrollEndNotification &&
-                        !_autoScroll) {
-                      _checkReEnableAutoScroll();
-                    }
-                    return false;
-                  },
-                  child: chatState.messages.isEmpty
-                      ? _WelcomeView(l10n: l10n, hasToken: hasToken)
-                      : _MessageList(
-                          messages: chatState.messages,
-                          scrollController: _scrollController,
-                          onUserAction: _handleUserMessageAction,
-                          onAssistantAction: _handleAssistantMessageAction,
-                          lastUsageTotalTokens: chatState.lastUsageTotalTokens,
-                          pendingInterrupt: chatState.pendingInterrupt,
-                          isResuming: chatState.isResuming,
-                        ),
+                      // --- re-enable when a user scroll settles near bottom ---
+                      // ScrollEndNotification is NOT fired by jumpTo, so this
+                      // only triggers from real user scroll gestures (touch
+                      // flings, trackpad momentum, mouse wheel). The debounce
+                      // inside _checkReEnableAutoScroll prevents a momentum
+                      // settle from immediately re-engaging follow.
+                      if (notification is ScrollEndNotification &&
+                          !_autoScroll) {
+                        _checkReEnableAutoScroll();
+                      }
+                      return false;
+                    },
+                    child: chatState.messages.isEmpty
+                        ? _WelcomeView(l10n: l10n, hasToken: hasToken)
+                        : _MessageList(
+                            messages: chatState.messages,
+                            scrollController: _scrollController,
+                            onUserAction: _handleUserMessageAction,
+                            onAssistantAction: _handleAssistantMessageAction,
+                            lastUsageTotalTokens:
+                                chatState.lastUsageTotalTokens,
+                            pendingInterrupt: chatState.pendingInterrupt,
+                            isResuming: chatState.isResuming,
+                          ),
                   ),
                 ),
               ),
@@ -966,18 +982,16 @@ final _allApiConfigsProvider = FutureProvider<List<UserApiConfig>>((ref) async {
 /// API config or saves a new key).
 final _imageGenCapabilityProvider =
     FutureProvider<({bool available, String? provider, String? model})>((
-  ref,
-) async {
-  final hasToken = await ref.watch(authHasTokenProvider.future);
-  if (!hasToken) {
-    return (available: false, provider: null, model: null);
-  }
-  // Depend on the active config so we re-fetch when it changes.
-  await ref.watch(_activeApiConfigProvider.future);
-  return ref
-      .watch(modelListRepositoryProvider)
-      .checkImageGenCapability();
-});
+      ref,
+    ) async {
+      final hasToken = await ref.watch(authHasTokenProvider.future);
+      if (!hasToken) {
+        return (available: false, provider: null, model: null);
+      }
+      // Depend on the active config so we re-fetch when it changes.
+      await ref.watch(_activeApiConfigProvider.future);
+      return ref.watch(modelListRepositoryProvider).checkImageGenCapability();
+    });
 
 // ---------------------------------------------------------------------------
 // Anonymous quota banner
@@ -1256,7 +1270,11 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     }
   }
 
-  Future<void> _changeModel(String modelId, {bool? supportsVision, int? contextWindow}) async {
+  Future<void> _changeModel(
+    String modelId, {
+    bool? supportsVision,
+    int? contextWindow,
+  }) async {
     if (_isSaving) return;
     final currentModel =
         _localModel ??
@@ -1417,7 +1435,12 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
 
     final result =
         await showModalBottomSheet<
-          ({String? configId, String? modelId, bool? supportsVision, int? contextWindow})
+          ({
+            String? configId,
+            String? modelId,
+            bool? supportsVision,
+            int? contextWindow,
+          })
         >(
           context: context,
           isScrollControlled: true,
@@ -1493,15 +1516,7 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     }
   }
 
-  static Color _providerColor(String provider) => switch (provider) {
-    'deepseek' => const Color(0xFF4A90E2),
-    'openai' => const Color(0xFF10A37F),
-    'anthropic' => const Color(0xFFD97706),
-    'google' => const Color(0xFF4285F4),
-    'openrouter' => const Color(0xFF6366F1),
-    'minimax' => const Color(0xFF7C3AED),
-    _ => const Color(0xFF6B7280),
-  };
+  static Color _providerColor(String provider) => AppColors.provider(provider);
 }
 
 /// Threshold above which the model picker adds a search bar and
@@ -1614,8 +1629,8 @@ class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
           _dsController.isAttached) {
         await _dsController.animateTo(
           1.0,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
+          duration: AppDuration.medium,
+          curve: AppCurves.standard,
         );
       }
     } catch (_) {
@@ -1633,9 +1648,14 @@ class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
   }
 
   void _onModelTap(ModelInfo m) {
-    Navigator.of(
-      context,
-    ).pop<({String? configId, String? modelId, bool? supportsVision, int? contextWindow})>((
+    Navigator.of(context).pop<
+      ({
+        String? configId,
+        String? modelId,
+        bool? supportsVision,
+        int? contextWindow,
+      })
+    >((
       configId: _configId,
       modelId: m.id,
       supportsVision: m.supportsVision,
@@ -1851,24 +1871,10 @@ class _ModelPickerSheetState extends ConsumerState<_ModelPickerSheet> {
     );
   }
 
-  static Color _providerColor(String provider) => switch (provider) {
-    'deepseek' => const Color(0xFF4A90E2),
-    'openai' => const Color(0xFF10A37F),
-    'anthropic' => const Color(0xFFD97706),
-    'google' => const Color(0xFF4285F4),
-    'openrouter' => const Color(0xFF6366F1),
-    'minimax' => const Color(0xFF7C3AED),
-    _ => const Color(0xFF6B7280),
-  };
+  static Color _providerColor(String provider) => AppColors.provider(provider);
 
   static String _providerName(String provider) => switch (provider) {
-    'deepseek' => 'DeepSeek',
-    'openai' => 'OpenAI',
-    'anthropic' => 'Anthropic',
-    'google' => 'Google',
-    'openrouter' => 'OpenRouter',
-    'minimax' => 'MiniMax',
-    _ => 'Custom',
+    _ => AppColors.providerLabel(provider),
   };
 }
 
@@ -1987,9 +1993,7 @@ class _WorkerActivityBadge extends ConsumerWidget {
       child: IconButton(
         icon: Icon(
           Icons.terminal_rounded,
-          color: activeCount > 0
-              ? Theme.of(context).colorScheme.primary
-              : null,
+          color: activeCount > 0 ? Theme.of(context).colorScheme.primary : null,
         ),
         tooltip: AppLocalizations.of(context)!.workerActivityTitle,
         onPressed: () => _showActivityPanel(context, ref),
@@ -2123,8 +2127,9 @@ class _WorkerActivityTile extends StatelessWidget {
     }
 
     final duration = activity.durationMs;
-    final durationText =
-        duration != null ? '${(duration / 1000).toStringAsFixed(1)}s' : null;
+    final durationText = duration != null
+        ? '${(duration / 1000).toStringAsFixed(1)}s'
+        : null;
 
     return ListTile(
       dense: true,
@@ -2151,228 +2156,12 @@ class _WorkerActivityTile extends StatelessWidget {
               ),
             )
           : durationText != null
-              ? Text(
-                  durationText,
-                  style: ts.labelSmall?.copyWith(color: cs.onSurfaceVariant),
-                )
-              : null,
+          ? Text(
+              durationText,
+              style: ts.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+            )
+          : null,
     );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// History Drawer
-// ---------------------------------------------------------------------------
-
-class _HistoryDrawer extends ConsumerWidget {
-  const _HistoryDrawer({
-    required this.conversations,
-    required this.activeId,
-    required this.l10n,
-    required this.onNewConversation,
-    required this.onSelect,
-    required this.onDelete,
-    required this.onSettingsTap,
-    this.isPanel = false,
-  });
-
-  final List<Conversation> conversations;
-  final String? activeId;
-  final AppLocalizations l10n;
-  final VoidCallback onNewConversation;
-  final ValueChanged<Conversation> onSelect;
-  final ValueChanged<String> onDelete;
-  final VoidCallback onSettingsTap;
-
-  /// When [isPanel] is true the widget renders as a permanent side panel
-  /// (desktop layout) rather than a modal [Drawer].
-  final bool isPanel;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
-    final unreadCount = ref.watch(inboxUnreadCountProvider);
-
-    final content = SafeArea(
-      // In panel mode, top safe-area is handled by the parent Scaffold.
-      // In drawer mode, SafeArea normally handles the notch.
-      right: false,
-      bottom: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.chatHistory,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                // Notification inbox badge
-                Badge(
-                  isLabelVisible: unreadCount > 0,
-                  label: Text('$unreadCount'),
-                  child: IconButton(
-                    icon: const Icon(Icons.notifications_outlined),
-                    tooltip: l10n.inboxTitle,
-                    onPressed: () {
-                      if (!isPanel) Navigator.of(context).pop();
-                      context.push(AppConstants.notificationInboxPath);
-                    },
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.settings_outlined),
-                  tooltip: l10n.settingsTitle,
-                  onPressed: onSettingsTap,
-                ),
-                // PC worker activity indicator — only visible on desktop when
-                // remote tool calls have been received.
-                if (DesktopToolExecutor.isSupported)
-                  const _WorkerActivityBadge(),
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  icon: const Icon(Icons.add_rounded),
-                  tooltip: l10n.chatNewConversation,
-                  onPressed: onNewConversation,
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-          Expanded(
-            child: conversations.isEmpty
-                ? Center(
-                    child: Text(
-                      l10n.chatHistoryEmpty,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: conversations.length,
-                    itemBuilder: (ctx, index) {
-                      final conv = conversations[index];
-                      final isActive = conv.id == activeId;
-                      return Dismissible(
-                        key: ValueKey(conv.id),
-                        direction: DismissDirection.endToStart,
-                        background: Container(
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.only(right: 16),
-                          color: colorScheme.errorContainer,
-                          child: Icon(
-                            Icons.delete_outline_rounded,
-                            color: colorScheme.onErrorContainer,
-                          ),
-                        ),
-                        confirmDismiss: (_) => _confirmDelete(context),
-                        onDismissed: (_) => onDelete(conv.id),
-                        child: ListTile(
-                          selected: isActive,
-                          selectedTileColor: colorScheme.primaryContainer
-                              .withValues(alpha: 0.4),
-                          leading: Icon(
-                            Icons.chat_bubble_outline_rounded,
-                            size: 18,
-                            color: isActive
-                                ? colorScheme.primary
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                          title: Text(
-                            conv.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: isActive
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                            ),
-                          ),
-                          subtitle: Text(
-                            _formatDate(conv.updatedAt, l10n),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          onTap: () => onSelect(conv),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
-
-    // Desktop: permanent side panel using a lower Material 3 tonal
-    // surface to create a natural hierarchy against the chat area
-    // (which sits on `colorScheme.surface`). A faint trailing hairline
-    // reinforces the boundary in dark themes where the tonal delta is
-    // subtler, without falling back to a hard 1px VerticalDivider that
-    // looked like a white seam between two same-colored panes.
-    if (isPanel) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            right: BorderSide(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.4),
-              width: 1,
-            ),
-          ),
-        ),
-        child: SizedBox(
-          width: 280,
-          child: Material(
-            color: colorScheme.surfaceContainerLow,
-            child: content,
-          ),
-        ),
-      );
-    }
-
-    // Mobile: standard modal Drawer.
-    return Drawer(child: content);
-  }
-
-  Future<bool?> _confirmDelete(BuildContext context) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        content: Text(l10n.chatDeleteConversationConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.commonCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              l10n.chatDeleteConversation,
-              style: TextStyle(color: Theme.of(ctx).colorScheme.error),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _formatDate(DateTime dt, AppLocalizations l10n) {
-    final now = DateTime.now();
-    final diff = now.difference(dt);
-    if (diff.inMinutes < 1) return l10n.chatTimeJustNow;
-    if (diff.inHours < 1) return l10n.chatTimeMinutesAgo(diff.inMinutes);
-    if (diff.inDays < 1) return l10n.chatTimeHoursAgo(diff.inHours);
-    if (diff.inDays < 7) return l10n.chatTimeDaysAgo(diff.inDays);
-    return '${dt.month}/${dt.day}';
   }
 }
 
@@ -2392,7 +2181,6 @@ class _WelcomeView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isLoggedIn = hasToken.valueOrNull ?? false;
 
     return Center(
       child: Padding(
@@ -2510,9 +2298,10 @@ class _MessageList extends StatelessWidget {
         // message list. See kChatContentMaxWidth doc-comment for rationale.
         const double maxContentWidth = kChatContentMaxWidth;
         const double minSidePadding = 16.0;
-        final hPad =
-            ((constraints.maxWidth - maxContentWidth) / 2)
-                .clamp(minSidePadding, double.infinity);
+        final hPad = ((constraints.maxWidth - maxContentWidth) / 2).clamp(
+          minSidePadding,
+          double.infinity,
+        );
         return ListView.builder(
           controller: scrollController,
           padding: EdgeInsets.fromLTRB(hPad, 60, hPad, 12),
@@ -2679,7 +2468,7 @@ class _MessageBubbleState extends State<_MessageBubble>
                     colorScheme,
                   ),
                   if (widget.message.generatedImages.isNotEmpty)
-                    _GeneratedImagesGallery(
+                    GeneratedImagesGallery(
                       images: widget.message.generatedImages,
                       markdownContent: widget.message.content,
                     ),
@@ -2710,9 +2499,7 @@ class _MessageBubbleState extends State<_MessageBubble>
                     citations: widget.message.citations,
                   ),
                   if (widget.message.relatedImages.isNotEmpty)
-                    _RelatedImagesGallery(
-                      images: widget.message.relatedImages,
-                    ),
+                    _RelatedImagesGallery(images: widget.message.relatedImages),
                   if (widget.message.relatedVideos.isNotEmpty)
                     _VideoRecommendationsRow(
                       videos: widget.message.relatedVideos,
@@ -2796,6 +2583,11 @@ List<Widget> _buildInterleavedContent(
             isStreaming: true,
           ),
         ),
+      for (final approval in message.autoApprovals)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+          child: _AutoApprovalChip(item: approval),
+        ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: _TypingIndicator(color: colorScheme.onSurfaceVariant),
@@ -2815,7 +2607,8 @@ List<Widget> _buildInterleavedContent(
       : null;
 
   // Workflow steps persist after streaming as a collapsed row.
-  final workflowWidget = (message.isStreaming && message.workflowSteps.isNotEmpty)
+  final workflowWidget =
+      (message.isStreaming && message.workflowSteps.isNotEmpty)
       ? Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: _WorkflowStepsIndicator(
@@ -2826,7 +2619,8 @@ List<Widget> _buildInterleavedContent(
       : null;
 
   // Remote PC tool execution status indicators.
-  final remoteToolWidget = (message.isStreaming && message.remoteToolStatuses.isNotEmpty)
+  final remoteToolWidget =
+      (message.isStreaming && message.remoteToolStatuses.isNotEmpty)
       ? Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: _RemoteToolStatusIndicator(
@@ -2842,13 +2636,16 @@ List<Widget> _buildInterleavedContent(
       if (thinkingWidget != null) thinkingWidget,
       if (workflowWidget != null) workflowWidget,
       if (remoteToolWidget != null) remoteToolWidget,
+      for (final approval in message.autoApprovals)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+          child: _AutoApprovalChip(item: approval),
+        ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: _buildMarkdown(
-          message.content,
-          message.isStreaming,
-          theme,
-          colorScheme,
+        child: AppMarkdown(
+          data: message.content,
+          isStreaming: message.isStreaming,
         ),
       ),
     ];
@@ -2859,6 +2656,7 @@ List<Widget> _buildInterleavedContent(
     ..sort((a, b) => a.textOffset.compareTo(b.textOffset));
 
   final widgets = <Widget>[];
+  final remainingApprovals = List<AutoApprovalItem>.of(message.autoApprovals);
   // Thinking bubble + workflow steps always appear first, before any text or tool cards.
   if (thinkingWidget != null) widgets.add(thinkingWidget);
   if (workflowWidget != null) widgets.add(workflowWidget);
@@ -2874,17 +2672,38 @@ List<Widget> _buildInterleavedContent(
         widgets.add(
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: _buildMarkdown(segment, false, theme, colorScheme),
+            child: AppMarkdown(data: segment),
           ),
         );
       }
       cursor = offset;
     }
     // Tool call card.
+    final approvalIndex = remainingApprovals.indexWhere(
+      (approval) => approval.toolName == tc.toolName,
+    );
+    if (approvalIndex >= 0) {
+      final approval = remainingApprovals.removeAt(approvalIndex);
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+          child: _AutoApprovalChip(item: approval),
+        ),
+      );
+    }
     widgets.add(
       Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: _ToolCallCard(toolCall: tc),
+      ),
+    );
+  }
+
+  for (final approval in remainingApprovals) {
+    widgets.add(
+      Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+        child: _AutoApprovalChip(item: approval),
       ),
     );
   }
@@ -2896,12 +2715,7 @@ List<Widget> _buildInterleavedContent(
       widgets.add(
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: _buildMarkdown(
-            remaining,
-            message.isStreaming,
-            theme,
-            colorScheme,
-          ),
+          child: AppMarkdown(data: remaining, isStreaming: message.isStreaming),
         ),
       );
     }
@@ -2928,11 +2742,24 @@ class _ThinkingBubble extends StatefulWidget {
   State<_ThinkingBubble> createState() => _ThinkingBubbleState();
 }
 
-class _ThinkingBubbleState extends State<_ThinkingBubble> {
-  final _isDesktop =
-      kIsWeb || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
-
+class _ThinkingBubbleState extends State<_ThinkingBubble>
+    with SingleTickerProviderStateMixin {
   bool _expanded = false;
+  late final AnimationController _pulseController;
+  late final Animation<double> _pulseAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+    _pulseAnimation = Tween<double>(begin: 0.4, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
+    if (widget.isStreaming) _pulseController.repeat(reverse: true);
+  }
 
   @override
   void didUpdateWidget(_ThinkingBubble old) {
@@ -2941,6 +2768,18 @@ class _ThinkingBubbleState extends State<_ThinkingBubble> {
     if (old.isStreaming && !widget.isStreaming && _expanded) {
       setState(() => _expanded = false);
     }
+    if (widget.isStreaming && !_pulseController.isAnimating) {
+      _pulseController.repeat(reverse: true);
+    } else if (!widget.isStreaming && _pulseController.isAnimating) {
+      _pulseController.stop();
+      _pulseController.value = 1.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
   }
 
   @override
@@ -2949,50 +2788,34 @@ class _ThinkingBubbleState extends State<_ThinkingBubble> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 4),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // Header row — always visible.
-          InkWell(
-            splashFactory: _isDesktop ? NoSplash.splashFactory : null,
-            highlightColor: _isDesktop ? Colors.transparent : null,
-            borderRadius: _expanded
-                ? const BorderRadius.vertical(top: Radius.circular(12))
-                : BorderRadius.circular(12),
+          // Header — minimal inline tap target.
+          GestureDetector(
             onTap: () => setState(() => _expanded = !_expanded),
+            behavior: HitTestBehavior.opaque,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.psychology_outlined,
-                    size: 15,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      l10n.thinkingLabel,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
+                  // Animated pulse dot while streaming; static icon otherwise.
                   if (widget.isStreaming)
-                    SizedBox(
-                      width: 10,
-                      height: 10,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 1.5,
-                        color: cs.onSurfaceVariant,
+                    AnimatedBuilder(
+                      animation: _pulseAnimation,
+                      builder: (_, __) => Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: cs.primary.withValues(
+                            alpha: _pulseAnimation.value,
+                          ),
+                        ),
                       ),
                     )
                   else
@@ -3000,224 +2823,75 @@ class _ThinkingBubbleState extends State<_ThinkingBubble> {
                       _expanded
                           ? Icons.expand_less_rounded
                           : Icons.expand_more_rounded,
-                      size: 16,
-                      color: cs.onSurfaceVariant,
+                      size: 14,
+                      color: cs.onSurfaceVariant.withValues(alpha: 0.5),
                     ),
+                  const SizedBox(width: 6),
+                  Text(
+                    l10n.thinkingLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                      fontWeight: FontWeight.w500,
+                      fontSize: 11,
+                    ),
+                  ),
+                  if (widget.isStreaming) ...[
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      width: 8,
+                      height: 8,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.2,
+                        color: cs.onSurfaceVariant.withValues(alpha: 0.4),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
-          // Expanded body — thinking text.
-          // Opt out of the parent message-level SelectionArea so the
-          // inner SelectableText manages its own selection independently
-          // (the two registrars would conflict otherwise).
-          if (_expanded)
-            SelectionContainer.disabled(
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border(
-                    top: BorderSide(
-                      color: cs.outlineVariant.withValues(alpha: 0.6),
+          // Body — blockquote-style with left accent border.
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topLeft,
+            child: _expanded
+                ? SelectionContainer.disabled(
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 2, bottom: 4),
+                      padding: const EdgeInsets.only(
+                        left: 12,
+                        top: 8,
+                        bottom: 8,
+                        right: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          left: BorderSide(
+                            width: 2,
+                            color: cs.primary.withValues(alpha: 0.3),
+                          ),
+                        ),
+                      ),
+                      constraints: const BoxConstraints(maxHeight: 280),
+                      child: SingleChildScrollView(
+                        child: SelectableText(
+                          widget.content,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+                            height: 1.6,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                constraints: const BoxConstraints(maxHeight: 280),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(12),
-                  child: SelectableText(
-                    widget.content,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+                  )
+                : const SizedBox.shrink(),
+          ),
         ],
       ),
     );
   }
-}
-
-// ---------------------------------------------------------------------------
-// GptMarkdown theme & codeBuilder
-// ---------------------------------------------------------------------------
-
-// Per-theme GptMarkdown config cache — avoids re-allocating heading TextStyle
-// objects on every build frame during streaming.
-ThemeData? _cachedGptMarkdownTheme;
-GptMarkdownThemeData? _cachedGptMarkdownThemeData;
-
-GptMarkdownThemeData _buildGptMarkdownThemeData(ThemeData theme) {
-  if (identical(_cachedGptMarkdownTheme, theme) &&
-      _cachedGptMarkdownThemeData != null) {
-    return _cachedGptMarkdownThemeData!;
-  }
-  _cachedGptMarkdownTheme = theme;
-  final cs = theme.colorScheme;
-  _cachedGptMarkdownThemeData = GptMarkdownThemeData(
-    brightness: theme.brightness,
-    h1: theme.textTheme.titleLarge?.copyWith(
-      color: cs.onSurface,
-      fontWeight: FontWeight.w700,
-    ),
-    h2: theme.textTheme.titleMedium?.copyWith(
-      color: cs.onSurface,
-      fontWeight: FontWeight.w600,
-    ),
-    h3: theme.textTheme.titleSmall?.copyWith(
-      color: cs.onSurface,
-      fontWeight: FontWeight.w600,
-    ),
-    hrLineColor: cs.outlineVariant,
-    linkColor: cs.primary,
-    linkHoverColor: cs.primary,
-    autoAddDividerLineAfterH1: false,
-  );
-  return _cachedGptMarkdownThemeData!;
-}
-
-Widget _buildCodeBlock(
-  BuildContext context,
-  String language,
-  String code,
-  bool closed,
-) {
-  final lang = language.trim().toLowerCase();
-  if (lang == 'mermaid') {
-    return MermaidDiagramWidget(source: code, closed: closed);
-  }
-  return CodeBlockWidget(language: language, code: code, closed: closed);
-}
-
-// Custom table builder for GptMarkdown — overrides the default which uses
-// colorScheme.onSurface (near-black) borders, making tables look heavy.
-// This renderer uses outlineVariant (a subtle tonal color) for all dividers,
-// which integrates cleanly with Material 3 surfaces.
-Widget _buildMarkdownTable(
-  BuildContext context,
-  List<CustomTableRow> tableRows,
-  TextStyle textStyle,
-  GptMarkdownConfig config,
-) {
-  if (tableRows.isEmpty) return const SizedBox.shrink();
-
-  final cs = Theme.of(context).colorScheme;
-  final borderColor = cs.outlineVariant;
-  final int maxCols = tableRows.fold(0, (m, r) => r.fields.length > m ? r.fields.length : m);
-
-  Widget buildCell(CustomTableField field, bool isHeader) {
-    final cellStyle = isHeader
-        ? textStyle.copyWith(fontWeight: FontWeight.w600)
-        : textStyle;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      child: MdWidget(
-        context,
-        field.data.trim(),
-        false,
-        config: config.copyWith(style: cellStyle),
-      ),
-    );
-  }
-
-  final scrollController = ScrollController();
-  return Scrollbar(
-    controller: scrollController,
-    child: SingleChildScrollView(
-      controller: scrollController,
-      scrollDirection: Axis.horizontal,
-      child: Table(
-        textDirection: config.textDirection,
-        defaultColumnWidth: const IntrinsicColumnWidth(),
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        border: TableBorder.all(
-          color: borderColor,
-          width: 0.5,
-        ),
-        children: tableRows.map((row) {
-          return TableRow(
-            decoration: row.isHeader
-                ? BoxDecoration(color: cs.surfaceContainerHigh)
-                : null,
-            children: List.generate(maxCols, (colIdx) {
-              final field = colIdx < row.fields.length
-                  ? row.fields[colIdx]
-                  : CustomTableField(data: '');
-              final cell = buildCell(field, row.isHeader);
-              return switch (field.alignment) {
-                TextAlign.center => Center(child: cell),
-                TextAlign.right =>
-                  Align(alignment: Alignment.centerRight, child: cell),
-                _ => Align(alignment: Alignment.centerLeft, child: cell),
-              };
-            }),
-          );
-        }).toList(),
-      ),
-    ),
-  );
-}
-
-Widget _buildMarkdown(
-  String data,
-  bool isStreaming,
-  ThemeData theme,
-  ColorScheme colorScheme,
-) {
-  final gptThemeData = _buildGptMarkdownThemeData(theme);
-
-  // GptMarkdown uses style for body text and Theme.of(context) for headings/
-  // links.  We inject our heading/link colours via GptMarkdownTheme.
-  Widget buildGpt(String text) {
-    final core = GptMarkdown(
-      text,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        color: colorScheme.onSurface,
-        height: 1.5,
-      ),
-      onLinkTap: (url, title) async {
-        final uri = Uri.tryParse(url);
-        if (uri == null) return;
-        if (await canLaunchUrl(uri)) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
-      },
-      codeBuilder: _buildCodeBlock,
-      tableBuilder: _buildMarkdownTable,
-      imageBuilder: (context, url) => MarkdownImage(url: url),
-      useDollarSignsForLatex: true,
-    );
-
-    return GptMarkdownTheme(gptThemeData: gptThemeData, child: core);
-  }
-
-  if (!isStreaming) {
-    return buildGpt(data);
-  }
-
-  // During streaming: split at the last paragraph boundary so the "frozen"
-  // prefix has a stable ValueKey — Flutter can skip re-diffing it — and only
-  // the small active tail (~1 paragraph) is re-parsed every frame.
-  final splitIdx = data.lastIndexOf('\n\n');
-  if (splitIdx <= 0) {
-    return buildGpt(data);
-  }
-
-  final frozen = data.substring(0, splitIdx);
-  final tail = data.substring(splitIdx + 2);
-
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      KeyedSubtree(
-        key: ValueKey('md_frozen_${frozen.length}'),
-        child: buildGpt(frozen),
-      ),
-      if (tail.isNotEmpty) buildGpt(tail),
-    ],
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -3251,7 +2925,7 @@ class _StickyPlanBar extends StatefulWidget {
 }
 
 class _StickyPlanBarState extends State<_StickyPlanBar> {
-  final _isDesktop = kIsWeb || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+  final _isDesktop = isDesktopPlatform;
 
   bool _expanded = false;
 
@@ -3488,11 +3162,8 @@ class _PlanStepRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Green for done steps — clearly signals success regardless of theme.
-    const doneColor = Color(0xFF2E7D32); // Material green-800
-
     final color = switch (step.status) {
-      PlanStepStatus.done => doneColor,
+      PlanStepStatus.done => AppColors.planStepDone(colorScheme),
       PlanStepStatus.running => colorScheme.tertiary,
       PlanStepStatus.evaluating => colorScheme.tertiary,
       PlanStepStatus.failed => colorScheme.error,
@@ -3835,27 +3506,11 @@ class _SkillDetailSheet extends ConsumerWidget {
             ),
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: SelectionArea(
-              child: GptMarkdownTheme(
-                gptThemeData: _buildGptMarkdownThemeData(theme),
-                child: GptMarkdown(
-                  skill.body,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurface,
-                    height: 1.5,
-                  ),
-                  onLinkTap: (url, title) async {
-                    final uri = Uri.tryParse(url);
-                    if (uri == null) return;
-                    if (await canLaunchUrl(uri)) {
-                      await launchUrl(
-                        uri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                    }
-                  },
-                  codeBuilder: _buildCodeBlock,
-                  tableBuilder: _buildMarkdownTable,
-                  useDollarSignsForLatex: true,
+              child: AppMarkdown(
+                data: skill.body,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurface,
+                  height: 1.5,
                 ),
               ),
             ),
@@ -4016,8 +3671,7 @@ class _UserMessageSurfaceState extends State<_UserMessageSurface> {
     SelectableRegionState selectableRegionState,
   ) {
     final l10n = AppLocalizations.of(context)!;
-    final buttonItems =
-        selectableRegionState.contextMenuButtonItems.toList();
+    final buttonItems = selectableRegionState.contextMenuButtonItems.toList();
 
     // Append our custom "Edit & Resend" action after the default items.
     buttonItems.add(
@@ -4070,99 +3724,100 @@ class _UserMessageSurfaceState extends State<_UserMessageSurface> {
                   child: Text(
                     widget.message.content,
                     style: widget.textStyle,
-                    maxLines:
-                        (_isLong && !_expanded) ? _kCollapseMaxLines : null,
+                    maxLines: (_isLong && !_expanded)
+                        ? _kCollapseMaxLines
+                        : null,
                     overflow: (_isLong && !_expanded)
                         ? TextOverflow.ellipsis
                         : TextOverflow.clip,
                   ),
                 ),
-                // Expand / collapse indicator — only for long messages.
-                // Wrapped in its own GestureDetector so a tap on the chevron
-                // toggles expansion without bubbling up to the bubble's
-                // InkWell (which would open the menu instead).
-                if (_isLong)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Semantics(
-                      button: true,
-                      label: _expanded
-                          ? l10n.thinkingCollapse
-                          : l10n.thinkingExpand,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => setState(() => _expanded = !_expanded),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _expanded
-                                  ? l10n.thinkingCollapse
-                                  : l10n.thinkingExpand,
-                              style: widget.textStyle?.copyWith(
-                                fontSize: 12,
-                                color: cs.onPrimary.withValues(alpha: 0.65),
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            Icon(
-                              _expanded
-                                  ? Icons.expand_less_rounded
-                                  : Icons.expand_more_rounded,
-                              size: 14,
+              // Expand / collapse indicator — only for long messages.
+              // Wrapped in its own GestureDetector so a tap on the chevron
+              // toggles expansion without bubbling up to the bubble's
+              // InkWell (which would open the menu instead).
+              if (_isLong)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Semantics(
+                    button: true,
+                    label: _expanded
+                        ? l10n.thinkingCollapse
+                        : l10n.thinkingExpand,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _expanded = !_expanded),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _expanded
+                                ? l10n.thinkingCollapse
+                                : l10n.thinkingExpand,
+                            style: widget.textStyle?.copyWith(
+                              fontSize: 12,
                               color: cs.onPrimary.withValues(alpha: 0.65),
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            _expanded
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded,
+                            size: 14,
+                            color: cs.onPrimary.withValues(alpha: 0.65),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                if (_copied)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Icon(
-                      Icons.check_rounded,
-                      size: 14,
-                      color: cs.onPrimary.withValues(alpha: 0.8),
-                    ),
+                ),
+              if (_copied)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 14,
+                    color: cs.onPrimary.withValues(alpha: 0.8),
                   ),
-                // Supplement-bubble badges (constraint #19).
-                // Three independent flags can light up:
-                //   • isSupplement              → "↩ 补充"
-                //   • supplementAcknowledged    → "✓ 已采纳"
-                //   • supplementAutoSent        → "↩ 自动续发"
-                if (widget.message.isSupplement ||
-                    widget.message.supplementAcknowledged ||
-                    widget.message.supplementAutoSent)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        if (widget.message.isSupplement)
-                          _SupplementChip(
-                            label: l10n.supplementBubbleBadge,
-                            colorScheme: cs,
-                          ),
-                        if (widget.message.supplementAcknowledged)
-                          _SupplementChip(
-                            label: l10n.supplementBubbleAcknowledged,
-                            colorScheme: cs,
-                            highlight: true,
-                          ),
-                        if (widget.message.supplementAutoSent)
-                          _SupplementChip(
-                            label: l10n.supplementBubbleAutoSent,
-                            colorScheme: cs,
-                          ),
-                      ],
-                    ),
+                ),
+              // Supplement-bubble badges (constraint #19).
+              // Three independent flags can light up:
+              //   • isSupplement              → "↩ 补充"
+              //   • supplementAcknowledged    → "✓ 已采纳"
+              //   • supplementAutoSent        → "↩ 自动续发"
+              if (widget.message.isSupplement ||
+                  widget.message.supplementAcknowledged ||
+                  widget.message.supplementAutoSent)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      if (widget.message.isSupplement)
+                        _SupplementChip(
+                          label: l10n.supplementBubbleBadge,
+                          colorScheme: cs,
+                        ),
+                      if (widget.message.supplementAcknowledged)
+                        _SupplementChip(
+                          label: l10n.supplementBubbleAcknowledged,
+                          colorScheme: cs,
+                          highlight: true,
+                        ),
+                      if (widget.message.supplementAutoSent)
+                        _SupplementChip(
+                          label: l10n.supplementBubbleAutoSent,
+                          colorScheme: cs,
+                        ),
+                    ],
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
+      ),
     );
   }
 }
@@ -4305,9 +3960,9 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        AppLocalizations.of(context)!.chatCitationsTitle(
-                          widget.citations.length,
-                        ),
+                        AppLocalizations.of(
+                          context,
+                        )!.chatCitationsTitle(widget.citations.length),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colorScheme.primary,
                           fontWeight: FontWeight.w600,
@@ -4442,8 +4097,7 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
                                               overflow: TextOverflow.ellipsis,
                                               style: theme.textTheme.labelSmall
                                                   ?.copyWith(
-                                                    color:
-                                                        colorScheme.outline,
+                                                    color: colorScheme.outline,
                                                   ),
                                             ),
                                           ],
@@ -4455,8 +4109,9 @@ class _MessageActionButtonState extends State<_MessageActionButton> {
                                           src.thumbnailUrl!.isNotEmpty) ...[
                                         const SizedBox(width: 8),
                                         ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(6),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
                                           child: CachedNetworkImage(
                                             imageUrl: src.thumbnailUrl!,
                                             width: 48,
@@ -4532,8 +4187,9 @@ class _RelatedImagesGallery extends StatelessWidget {
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (context, i) {
               final img = images[i];
-              final thumbUrl =
-                  img.thumbnailUrl.isNotEmpty ? img.thumbnailUrl : img.imageUrl;
+              final thumbUrl = img.thumbnailUrl.isNotEmpty
+                  ? img.thumbnailUrl
+                  : img.imageUrl;
               return GestureDetector(
                 onTap: () {
                   // Open the full-resolution image fullscreen.
@@ -4585,10 +4241,7 @@ class _RelatedImagesGallery extends StatelessWidget {
                               gradient: LinearGradient(
                                 begin: Alignment.bottomCenter,
                                 end: Alignment.topCenter,
-                                colors: [
-                                  Color(0xCC000000),
-                                  Colors.transparent,
-                                ],
+                                colors: [Color(0xCC000000), Colors.transparent],
                               ),
                             ),
                             padding: const EdgeInsets.fromLTRB(6, 16, 6, 5),
@@ -4613,87 +4266,6 @@ class _RelatedImagesGallery extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Generated Images Gallery
-// ---------------------------------------------------------------------------
-
-/// Pre-compiled regex extracting image URLs from markdown ``![alt](url …)``
-/// syntax.  Matches up to the first whitespace or closing paren so it copes
-/// with optional title segments such as ``![alt](url "title")`` correctly.
-final RegExp _generatedImageMarkdownUrlRegex = RegExp(
-  r'!\[[^\]]*\]\(([^)\s]+)',
-);
-
-/// Horizontally scrollable gallery surfacing AI-generated images delivered
-/// out-of-band via the ``generated_image`` SSE event.
-///
-/// Each entry is shown only when the same ``imageUrl`` does **not** already
-/// appear inline in the assistant's markdown body — so models that faithfully
-/// echo the markdown returned by ``generate_image`` (the historical happy
-/// path) do not render the image twice, and models that paraphrase or drop
-/// the markdown line still surface the image to the user.
-class _GeneratedImagesGallery extends StatelessWidget {
-  const _GeneratedImagesGallery({
-    required this.images,
-    required this.markdownContent,
-  });
-
-  final List<GeneratedImageItem> images;
-  final String markdownContent;
-
-  @override
-  Widget build(BuildContext context) {
-    final inlineUrls = <String>{};
-    for (final m in _generatedImageMarkdownUrlRegex.allMatches(
-      markdownContent,
-    )) {
-      final url = m.group(1);
-      if (url != null && url.isNotEmpty) {
-        inlineUrls.add(url);
-      }
-    }
-    final pending = images
-        .where((i) => i.imageUrl.isNotEmpty && !inlineUrls.contains(i.imageUrl))
-        .toList(growable: false);
-    if (pending.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    final theme = Theme.of(context);
-    final l10n = AppLocalizations.of(context)!;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text(
-              l10n.chatGeneratedImagesTitle,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          // Wrap so multiple generated images on a wide chat column sit
-          // side-by-side instead of stacking into a long vertical list.
-          // Each tile is sized via MarkdownImage's default
-          // kChatImageMaxWidth/Height tokens so they stay visually balanced.
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              for (final img in pending) MarkdownImage(url: img.imageUrl),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }
@@ -4898,10 +4470,7 @@ class _TokenUsageBadge extends StatelessWidget {
   }
 
   Color _ringColor(double ratio, ColorScheme cs) {
-    if (ratio >= 0.90) return cs.error;
-    if (ratio >= 0.75) return const Color(0xFFE65100);
-    if (ratio >= 0.50) return const Color(0xFFF9A825);
-    return const Color(0xFF2E7D32);
+    return AppColors.tokenUsageRing(ratio, cs);
   }
 
   void _showDetail(BuildContext context) {
@@ -5231,9 +4800,6 @@ class _TokenDetailRow extends StatelessWidget {
 }
 
 class _ToolCallCardState extends State<_ToolCallCard> {
-  final _isDesktop =
-      kIsWeb || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
-
   /// Tools whose execution can take many seconds and whose users
   /// historically had no idea anything was happening (sub-agent web
   /// research most famously).  For these we open the card by default
@@ -5304,126 +4870,288 @@ class _ToolCallCardState extends State<_ToolCallCard> {
     final isTerminated = tc.result == '[terminated]';
     final hasProgress = tc.progress.isNotEmpty;
 
-    return SizedBox(
-      width: double.infinity,
+    // Accent color indicates status: primary while running, subtle when done.
+    final accentColor = isDone
+        ? colorScheme.onSurfaceVariant.withValues(alpha: 0.2)
+        : colorScheme.primary.withValues(alpha: 0.5);
 
-      child: Material(
-        color: colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          splashFactory: _isDesktop ? NoSplash.splashFactory : null,
-          highlightColor: _isDesktop ? Colors.transparent : null,
-          onTap: () {
-            // Manual interaction always cancels the auto-collapse timer
-            // so the user keeps full control of card state once they
-            // touch it (constraint #113 hard rule: never override an
-            // explicit user gesture with framework heuristics).
-            _autoCollapseTimer?.cancel();
-            setState(() => _expanded = !_expanded);
-          },
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    // Status indicator
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      child: isTerminated
-                          ? Icon(
-                              Icons.cancel_outlined,
-                              size: 15,
-                              color: colorScheme.onSurfaceVariant,
-                              key: const ValueKey('terminated'),
-                            )
-                          : isDone
-                          ? Icon(
-                              Icons.check_circle_outline_rounded,
-                              size: 15,
-                              color: colorScheme.primary,
-                              key: const ValueKey('done'),
-                            )
-                          : SizedBox(
-                              width: 13,
-                              height: 13,
-                              key: const ValueKey('running'),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 1.5,
-                                color: colorScheme.primary,
-                              ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Header — minimal inline row.
+          GestureDetector(
+            onTap: () {
+              // Manual interaction always cancels the auto-collapse timer
+              // so the user keeps full control of card state once they
+              // touch it (constraint #113 hard rule: never override an
+              // explicit user gesture with framework heuristics).
+              _autoCollapseTimer?.cancel();
+              setState(() => _expanded = !_expanded);
+            },
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  // Status indicator
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    child: isTerminated
+                        ? Icon(
+                            Icons.cancel_outlined,
+                            size: 14,
+                            color: colorScheme.onSurfaceVariant.withValues(
+                              alpha: 0.6,
                             ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        l10n.chatToolCallLabel(tc.toolName),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w500,
+                            key: const ValueKey('terminated'),
+                          )
+                        : isDone
+                        ? Icon(
+                            Icons.check_circle_outline_rounded,
+                            size: 14,
+                            color: colorScheme.primary.withValues(alpha: 0.7),
+                            key: const ValueKey('done'),
+                          )
+                        : SizedBox(
+                            width: 12,
+                            height: 12,
+                            key: const ValueKey('running'),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.5,
+                              color: colorScheme.primary,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      l10n.chatToolCallLabel(tc.toolName),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.7,
                         ),
-                        overflow: TextOverflow.ellipsis,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 11,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Icon(
+                    _expanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 14,
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Body — left accent border, animate open/close.
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topLeft,
+            child: _expanded
+                ? Container(
+                    margin: const EdgeInsets.only(top: 2, bottom: 4),
+                    padding: const EdgeInsets.only(
+                      left: 12,
+                      top: 6,
+                      bottom: 6,
+                      right: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(width: 2, color: accentColor),
                       ),
                     ),
-                    Icon(
-                      _expanded
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: colorScheme.onSurfaceVariant,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (tc.args.isNotEmpty)
+                          _ToolSection(
+                            label: l10n.chatToolCallArgs,
+                            content: tc.args,
+                            colorScheme: colorScheme,
+                            theme: theme,
+                          ),
+                        if (hasProgress) ...[
+                          if (tc.args.isNotEmpty) const SizedBox(height: 6),
+                          _SubagentProgressSection(
+                            items: tc.progress,
+                            colorScheme: colorScheme,
+                            theme: theme,
+                          ),
+                        ],
+                        if (isTerminated) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            l10n.chatToolCallTerminated,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                              fontStyle: FontStyle.italic,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ] else if (isDone) ...[
+                          if (tc.args.isNotEmpty || hasProgress)
+                            const SizedBox(height: 6),
+                          _ToolSection(
+                            label: l10n.chatToolCallResult,
+                            content: tc.result!,
+                            colorScheme: colorScheme,
+                            theme: theme,
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            l10n.chatToolCallRunning,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                              fontStyle: FontStyle.italic,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AutoApprovalChip extends StatelessWidget {
+  const _AutoApprovalChip({required this.item});
+
+  final AutoApprovalItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final approved = item.isApproved;
+    final accent = approved ? AppColors.success : colorScheme.error;
+    final source = _sourceLabel(l10n, item.source);
+    final confidence = item.confidence;
+    final confidenceText = confidence == null
+        ? ''
+        : ' ${(confidence * 100).clamp(0, 100).toStringAsFixed(0)}%';
+    final decisionText = approved
+        ? l10n.approvalAutoApproved
+        : l10n.approvalAutoDenied;
+    final risk = (item.riskLevel ?? '').trim();
+    final description = (item.description ?? '').trim();
+    final reasoning = item.reasoning.trim();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: kChatContentMaxWidth),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs,
+        ),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.08),
+          borderRadius: AppRadius.circularSm,
+          border: Border.all(color: accent.withValues(alpha: 0.24)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  approved
+                      ? Icons.verified_user_outlined
+                      : Icons.gpp_bad_outlined,
+                  size: 14,
+                  color: accent,
                 ),
-                if (_expanded) ...[
-                  const SizedBox(height: 8),
-                  if (tc.args.isNotEmpty)
-                    _ToolSection(
-                      label: l10n.chatToolCallArgs,
-                      content: tc.args,
-                      colorScheme: colorScheme,
-                      theme: theme,
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(
+                    '$decisionText · $source$confidenceText · ${item.toolName}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w600,
                     ),
-                  if (hasProgress) ...[
-                    const SizedBox(height: 6),
-                    _SubagentProgressSection(
-                      items: tc.progress,
-                      colorScheme: colorScheme,
-                      theme: theme,
-                    ),
-                  ],
-                  if (isTerminated) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      l10n.chatToolCallTerminated,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ] else if (isDone) ...[
-                    const SizedBox(height: 6),
-                    _ToolSection(
-                      label: l10n.chatToolCallResult,
-                      content: tc.result!,
-                      colorScheme: colorScheme,
-                      theme: theme,
-                    ),
-                  ] else ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      l10n.chatToolCallRunning,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
-                  ],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (risk.isNotEmpty) ...[
+                  const SizedBox(width: AppSpacing.xs),
+                  _AutoApprovalRiskPill(risk: risk, accent: accent),
                 ],
               ],
             ),
-          ),
+            if (reasoning.isNotEmpty || description.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                reasoning.isNotEmpty ? reasoning : description,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  height: 1.35,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _sourceLabel(AppLocalizations l10n, String source) => switch (source) {
+    'rule' => l10n.approvalSourceRule,
+    'llm' => l10n.approvalSourceLlm,
+    'user_pref' => l10n.approvalSourceUserPref,
+    'fallback' => l10n.approvalSourceFallback,
+    _ => source.isEmpty ? l10n.approvalSourceFallback : source,
+  };
+}
+
+class _AutoApprovalRiskPill extends StatelessWidget {
+  const _AutoApprovalRiskPill({required this.risk, required this.accent});
+
+  final String risk;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = risk.toUpperCase();
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: 1,
+      ),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.12),
+        borderRadius: AppRadius.circularXs,
+      ),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: accent,
+          fontWeight: FontWeight.w700,
+          fontSize: 9,
         ),
       ),
     );
@@ -5469,30 +5197,22 @@ class _SubagentProgressSection extends StatelessWidget {
         Text(
           l10n.chatSubagentProgressTitle,
           style: theme.textTheme.labelSmall?.copyWith(
-            color: colorScheme.primary,
-            fontWeight: FontWeight.w600,
+            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+            fontWeight: FontWeight.w500,
             fontSize: 10,
           ),
         ),
         const SizedBox(height: 4),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final i in sortedIters)
-                _SubagentProgressRow(
-                  item: byIter[i]!,
-                  colorScheme: colorScheme,
-                  theme: theme,
-                ),
-            ],
-          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final i in sortedIters)
+              _SubagentProgressRow(
+                item: byIter[i]!,
+                colorScheme: colorScheme,
+                theme: theme,
+              ),
+          ],
         ),
       ],
     );
@@ -5599,25 +5319,23 @@ class _ToolSection extends StatelessWidget {
         Text(
           label,
           style: theme.textTheme.labelSmall?.copyWith(
-            color: colorScheme.primary,
-            fontWeight: FontWeight.w600,
+            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+            fontWeight: FontWeight.w500,
             fontSize: 10,
           ),
         ),
         const SizedBox(height: 2),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(
-            content,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontFamily: 'monospace',
-              color: colorScheme.onSurface,
-              fontSize: 11,
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 160),
+          child: SingleChildScrollView(
+            child: Text(
+              content,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontFamily: 'monospace',
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+                fontSize: 11,
+                height: 1.5,
+              ),
             ),
           ),
         ),
@@ -5695,7 +5413,9 @@ class _WorkflowStepsIndicatorState extends State<_WorkflowStepsIndicator> {
       }
     }
     if (widget.totalDurationMs != null) {
-      parts.add('${l10n.workflowStepTotal} ${_fmtDuration(widget.totalDurationMs!)}');
+      parts.add(
+        '${l10n.workflowStepTotal} ${_fmtDuration(widget.totalDurationMs!)}',
+      );
     }
     return parts.join(' · ');
   }
@@ -5755,10 +5475,8 @@ class _WorkflowStepsIndicatorState extends State<_WorkflowStepsIndicator> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final s in widget.steps)
-            _buildStepRow(context, s, cs, ts),
-          if (widget.totalDurationMs != null)
-            _buildTotalRow(cs, ts),
+          for (final s in widget.steps) _buildStepRow(context, s, cs, ts),
+          if (widget.totalDurationMs != null) _buildTotalRow(cs, ts),
         ],
       ),
     );
@@ -6030,9 +5748,7 @@ class _RetrievedMemoriesSheet extends StatelessWidget {
                 child: Text(
                   l10n.memorySheetEmpty,
                   textAlign: TextAlign.center,
-                  style: ts.bodyMedium?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: ts.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
                 ),
               )
             else
@@ -6048,8 +5764,10 @@ class _RetrievedMemoriesSheet extends StatelessWidget {
                       children: [
                         if (groupIndex > 0) const SizedBox(height: 16),
                         Padding(
-                          padding:
-                              const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
                           child: Text(
                             _localiseType(l10n, type),
                             style: ts.labelMedium?.copyWith(
@@ -6118,8 +5836,10 @@ class _MemoryItemTile extends StatelessWidget {
               if (sourceLabel != null) ...[
                 const SizedBox(width: 6),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: cs.secondaryContainer.withValues(alpha: 0.6),
                     borderRadius: BorderRadius.circular(4),
@@ -6138,10 +5858,7 @@ class _MemoryItemTile extends StatelessWidget {
           const SizedBox(height: 4),
           SelectableText(
             item.valuePreview,
-            style: ts.bodySmall?.copyWith(
-              color: cs.onSurface,
-              height: 1.35,
-            ),
+            style: ts.bodySmall?.copyWith(color: cs.onSurface, height: 1.35),
           ),
         ],
       ),
@@ -6231,7 +5948,9 @@ class _RemoteToolStatusIndicatorState
     final l10n = AppLocalizations.of(context)!;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: _expanded ? _buildExpanded(cs, ts, l10n) : _buildCollapsed(cs, ts, l10n),
+      child: _expanded
+          ? _buildExpanded(cs, ts, l10n)
+          : _buildCollapsed(cs, ts, l10n),
     );
   }
 
@@ -6263,12 +5982,13 @@ class _RemoteToolStatusIndicatorState
 
   Widget _buildExpanded(ColorScheme cs, TextTheme ts, AppLocalizations l10n) {
     return GestureDetector(
-      onTap: widget.isStreaming ? null : () => setState(() => _expanded = false),
+      onTap: widget.isStreaming
+          ? null
+          : () => setState(() => _expanded = false),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final s in widget.statuses)
-            _buildStatusRow(s, cs, ts, l10n),
+          for (final s in widget.statuses) _buildStatusRow(s, cs, ts, l10n),
         ],
       ),
     );
@@ -6295,10 +6015,7 @@ class _RemoteToolStatusIndicatorState
       icon = SizedBox(
         width: 13,
         height: 13,
-        child: CircularProgressIndicator(
-          strokeWidth: 1.5,
-          color: cs.primary,
-        ),
+        child: CircularProgressIndicator(strokeWidth: 1.5, color: cs.primary),
       );
       labelColor = cs.onSurface;
     }
@@ -6306,9 +6023,7 @@ class _RemoteToolStatusIndicatorState
     final label = _toolLabel(s.toolName);
     final String statusText;
     if (s.isCompleted) {
-      statusText = isOk
-          ? l10n.remoteToolCompleted
-          : l10n.remoteToolFailed;
+      statusText = isOk ? l10n.remoteToolCompleted : l10n.remoteToolFailed;
     } else {
       statusText = l10n.remoteToolExecuting;
     }
@@ -6325,10 +6040,7 @@ class _RemoteToolStatusIndicatorState
           Flexible(
             child: Text(
               '$statusText: $label',
-              style: ts.labelSmall?.copyWith(
-                color: labelColor,
-                fontSize: 11,
-              ),
+              style: ts.labelSmall?.copyWith(color: labelColor, fontSize: 11),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -6484,15 +6196,13 @@ class _InputBarState extends State<_InputBar>
     _hasText = widget.controller.text.isNotEmpty;
     _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: AppDuration.pulse,
     );
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.2).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
     // Desktop: Enter sends the message; Shift+Enter inserts a newline.
     // kIsWeb short-circuits before Platform.is* to avoid errors on web.
-    final isDesktopPlatform =
-        kIsWeb || Platform.isMacOS || Platform.isWindows || Platform.isLinux;
     if (isDesktopPlatform) {
       widget.focusNode.onKeyEvent = _handleKeyEvent;
     }
@@ -6682,8 +6392,7 @@ class _InputBarState extends State<_InputBar>
   /// On desktop, wraps the [TextField] in an [Actions] override for
   /// [PasteTextIntent] so clipboard images are pasted as attachments.
   Widget _buildTextField() {
-    final isDesktop =
-        !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
+    final isDesktop = !kIsWeb && isDesktopPlatform;
 
     final textField = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 44, maxHeight: 120),
@@ -7039,10 +6748,7 @@ class _AttachmentThumb extends StatelessWidget {
           color: colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(
-          Icons.image_rounded,
-          color: colorScheme.onSurfaceVariant,
-        ),
+        child: Icon(Icons.image_rounded, color: colorScheme.onSurfaceVariant),
       );
     }
 
@@ -7138,9 +6844,9 @@ class _AttachmentPickerSheet extends StatelessWidget {
     final bytes = await img.readAsBytes();
     if (bytes.length > _maxFileSizeBytes) {
       if (context.mounted) {
-        ProviderScope.containerOf(context)
-            .read(appNotifierProvider.notifier)
-            .error(l10n.attachmentSizeExceeded);
+        ProviderScope.containerOf(
+          context,
+        ).read(appNotifierProvider.notifier).error(l10n.attachmentSizeExceeded);
       }
       return;
     }
@@ -7179,9 +6885,9 @@ class _AttachmentPickerSheet extends StatelessWidget {
         .where((f) => f.bytes != null && f.bytes!.length <= _maxFileSizeBytes)
         .toList();
     if (result.files.length != files.length && context.mounted) {
-      ProviderScope.containerOf(context)
-          .read(appNotifierProvider.notifier)
-          .error(l10n.attachmentSizeExceeded);
+      ProviderScope.containerOf(
+        context,
+      ).read(appNotifierProvider.notifier).error(l10n.attachmentSizeExceeded);
     }
     final attachments = files.map((f) {
       final mime = lookupMimeType(f.name) ?? 'application/octet-stream';
@@ -7208,9 +6914,9 @@ class _AttachmentPickerSheet extends StatelessWidget {
     final f = result.files.first;
     if (f.bytes == null || f.bytes!.length > _maxFileSizeBytes) {
       if (context.mounted) {
-        ProviderScope.containerOf(context)
-            .read(appNotifierProvider.notifier)
-            .error(l10n.attachmentSizeExceeded);
+        ProviderScope.containerOf(
+          context,
+        ).read(appNotifierProvider.notifier).error(l10n.attachmentSizeExceeded);
       }
       return;
     }
@@ -7489,10 +7195,7 @@ class _SupplementButton extends StatelessWidget {
       context: context,
       position: const RelativeRect.fromLTRB(0, 0, 0, 0),
       items: [
-        PopupMenuItem(
-          value: 'steer',
-          child: Text(l10n.supplementMenuSteer),
-        ),
+        PopupMenuItem(value: 'steer', child: Text(l10n.supplementMenuSteer)),
         PopupMenuItem(
           value: 'enqueue',
           child: Text(l10n.supplementMenuEnqueue),
@@ -7928,10 +7631,7 @@ class _ImageGenIndicator extends ConsumerWidget {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  Icon(
-                    Icons.palette_rounded,
-                    color: colorScheme.tertiary,
-                  ),
+                  Icon(Icons.palette_rounded, color: colorScheme.tertiary),
                   const SizedBox(width: 8),
                   Text(
                     l10n.imageGenInfoTitle,
@@ -7986,8 +7686,7 @@ class _DeviceSelectorChip extends ConsumerWidget {
     // additionally keep it visible whenever a target is currently selected
     // (defensive: a stale selection should remain togglable / clearable even
     // if the device briefly drops out of the polled list).
-    final remoteDevices =
-        ref.watch(connectedRemoteDevicesProvider).valueOrNull;
+    final remoteDevices = ref.watch(connectedRemoteDevicesProvider).valueOrNull;
     final hasRemoteDevices = remoteDevices != null && remoteDevices.isNotEmpty;
     final hasSelection = targetDeviceId != null;
     if (!hasRemoteDevices && !hasSelection) return const SizedBox.shrink();
@@ -8136,10 +7835,10 @@ class _WorkspaceBadge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final activeId =
-        ref.watch(chatProvider.select((s) => s.activeWorkspaceId));
-    final workspaces =
-        ref.watch(workspaceNotifierProvider.select((s) => s.workspaces));
+    final activeId = ref.watch(chatProvider.select((s) => s.activeWorkspaceId));
+    final workspaces = ref.watch(
+      workspaceNotifierProvider.select((s) => s.workspaces),
+    );
 
     String? activeName;
     if (activeId != null) {

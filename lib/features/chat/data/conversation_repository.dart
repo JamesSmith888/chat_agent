@@ -88,6 +88,8 @@ Map<String, dynamic> _messageToJson(ChatMessage m) => {
     'relatedVideos': m.relatedVideos.map((v) => v.toJson()).toList(),
   if (m.generatedImages.isNotEmpty)
     'generatedImages': m.generatedImages.map((i) => i.toJson()).toList(),
+  if (m.autoApprovals.isNotEmpty)
+    'autoApprovals': m.autoApprovals.map((a) => a.toJson()).toList(),
   if (m.workflowSteps.isNotEmpty)
     'workflowSteps': m.workflowSteps.map((s) => s.toJson()).toList(),
   if (m.totalDurationMs != null) 'totalDurationMs': m.totalDurationMs,
@@ -145,6 +147,9 @@ ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
       .toList(),
   generatedImages: ((json['generatedImages'] as List<dynamic>?) ?? const [])
       .map((item) => GeneratedImageItem.fromJson(item as Map<String, dynamic>))
+      .toList(),
+  autoApprovals: ((json['autoApprovals'] as List<dynamic>?) ?? const [])
+      .map((item) => AutoApprovalItem.fromJson(item as Map<String, dynamic>))
       .toList(),
   workflowSteps: ((json['workflowSteps'] as List<dynamic>?) ?? const [])
       .map((item) => WorkflowStep.fromJson(item as Map<String, dynamic>))

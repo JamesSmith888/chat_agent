@@ -468,6 +468,18 @@ class AutoApprovedEvent extends ChatStreamEvent {
 
   /// Unix timestamp recorded when the decision was made.
   final double ts;
+
+  AutoApprovalItem toItem() => AutoApprovalItem(
+    toolName: toolName,
+    decision: decision,
+    source: source,
+    reasoning: reasoning,
+    mode: mode,
+    confidence: confidence,
+    riskLevel: riskLevel,
+    description: description,
+    ts: ts,
+  );
 }
 
 /// Build a [WorkflowStepEvent] from a parsed ``workflow_step`` SSE JSON
@@ -487,10 +499,183 @@ WorkflowStepEvent _parseWorkflowStepEvent(Map<String, dynamic> json) {
   );
 }
 
+/// Parses one decoded SSE payload into a typed [ChatStreamEvent].
+///
+/// Both the normal stream and interrupt-resume stream use this single parser
+/// so new server events cannot accidentally be wired into one path but not the
+/// other. Unknown events return `null` and are skipped by callers.
+@visibleForTesting
+ChatStreamEvent? parseChatStreamEvent(
+  Map<String, dynamic> json, {
+  String fallbackThreadId = '',
+}) {
+  final eventType = json['type'] as String?;
+
+  switch (eventType) {
+    case 'thinking_delta':
+      final content = json['content'] as String? ?? '';
+      return content.isEmpty ? null : ThinkingDeltaEvent(content);
+    case 'text':
+      final content = json['content'] as String? ?? '';
+      return content.isEmpty ? null : TextDeltaEvent(content);
+    case 'tool_call_start':
+      return ToolCallStartEvent(
+        toolCallId: json['tool_call_id'] as String? ?? '',
+        toolName: json['tool_name'] as String? ?? '',
+      );
+    case 'tool_call_delta':
+      final delta = json['args_delta'] as String? ?? '';
+      return delta.isEmpty
+          ? null
+          : ToolCallDeltaEvent(
+              toolCallId: json['tool_call_id'] as String? ?? '',
+              argsDelta: delta,
+            );
+    case 'tool_call':
+      return ToolCallEvent(
+        toolCallId: json['tool_call_id'] as String? ?? '',
+        toolName: json['tool_name'] as String? ?? '',
+        args: json['args'] as String? ?? '',
+      );
+    case 'silent_tool_call':
+      return SilentToolCallEvent(
+        toolCallId: json['tool_call_id'] as String? ?? '',
+        toolName: json['tool_name'] as String? ?? '',
+        args: json['args'] as String? ?? '',
+      );
+    case 'subagent_progress':
+      return SubagentProgressEvent(
+        toolCallId: json['tool_call_id'] as String? ?? '',
+        phase: json['phase'] as String? ?? 'tool_start',
+        tool: json['tool'] as String? ?? '',
+        preview: json['preview'] as String? ?? '',
+        iter: (json['iter'] as num?)?.toInt() ?? 0,
+        elapsedMs: (json['elapsed_ms'] as num?)?.toInt() ?? 0,
+        ok: json['ok'] as bool?,
+        hits: (json['hits'] as num?)?.toInt(),
+      );
+    case 'supplement_acknowledged':
+      return SupplementAcknowledgedEvent(
+        supplementId: json['supplement_id'] as String? ?? '',
+        mode: json['mode'] as String? ?? 'steer',
+        injectedAtRound: (json['injected_at_round'] as num?)?.toInt() ?? 0,
+        queueRemaining: (json['queue_remaining'] as num?)?.toInt() ?? 0,
+      );
+    case 'supplement_followup_queued':
+      return SupplementFollowupQueuedEvent(
+        supplementId: json['supplement_id'] as String? ?? '',
+        text: json['text'] as String? ?? '',
+      );
+    case 'supplement_rejected':
+      return SupplementRejectedEvent(
+        supplementId: json['supplement_id'] as String?,
+        reason: json['reason'] as String? ?? 'unknown',
+        message: json['message'] as String?,
+      );
+    case 'tool_result':
+      return ToolResultEvent(
+        toolCallId: json['tool_call_id'] as String? ?? '',
+        result: json['result'] as String? ?? '',
+      );
+    case 'citations':
+      final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
+      return CitationsEvent(
+        sources: sourcesJson
+            .whereType<Map<String, dynamic>>()
+            .map(CitationItem.fromJson)
+            .toList(),
+      );
+    case 'related_images':
+      final imagesJson = json['images'] as List<dynamic>? ?? const [];
+      return RelatedImagesEvent(
+        images: imagesJson
+            .whereType<Map<String, dynamic>>()
+            .map(RelatedImageItem.fromJson)
+            .toList(),
+      );
+    case 'related_videos':
+      final videosJson = json['videos'] as List<dynamic>? ?? const [];
+      return RelatedVideosEvent(
+        videos: videosJson
+            .whereType<Map<String, dynamic>>()
+            .map(RelatedVideoItem.fromJson)
+            .toList(),
+      );
+    case 'generated_image':
+      final url = json['image_url'] as String? ?? '';
+      return url.isEmpty
+          ? null
+          : GeneratedImageEvent(
+              imageUrl: url,
+              prompt: json['prompt'] as String? ?? '',
+              model: json['model'] as String? ?? '',
+              aspectRatio: json['aspect_ratio'] as String? ?? '',
+              cached: json['cached'] as bool? ?? false,
+            );
+    case 'error':
+      return ErrorEvent(
+        json['message'] as String? ?? 'Unknown error',
+        code: json['code'] as String?,
+      );
+    case 'usage':
+      return UsageEvent(
+        totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
+        requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
+        responseTokens: (json['response_tokens'] as num?)?.toInt() ?? 0,
+        contextWindow: (json['context_window'] as num?)?.toInt(),
+      );
+    case 'warning':
+      return WarnEvent(json['message'] as String? ?? '');
+    case 'skill_activated':
+      final skillName = json['skill_name'] as String? ?? '';
+      return skillName.isEmpty ? null : SkillActivatedEvent(skillName);
+    case 'plan_update':
+      final stepsJson = json['steps'] as List<dynamic>? ?? const [];
+      return PlanUpdateEvent(
+        steps: stepsJson
+            .whereType<Map<String, dynamic>>()
+            .map(PlanStep.fromJson)
+            .toList(),
+      );
+    case 'workflow_step':
+      return _parseWorkflowStepEvent(json);
+    case 'remote_tool_status':
+      return RemoteToolStatusEvent(
+        toolCallId: json['tool_call_id'] as String? ?? '',
+        toolName: json['tool_name'] as String? ?? '',
+        status: json['status'] as String? ?? 'started',
+        ok: json['ok'] as bool?,
+      );
+    case 'auto_approved':
+      return AutoApprovedEvent(
+        toolName: json['tool_name'] as String? ?? '',
+        decision: json['decision'] as String? ?? '',
+        source: json['source'] as String? ?? '',
+        reasoning: json['reasoning'] as String? ?? '',
+        mode: json['mode'] as String? ?? '',
+        confidence: (json['confidence'] as num?)?.toDouble(),
+        riskLevel: json['risk_level'] as String?,
+        description: json['description'] as String?,
+        ts: (json['ts'] as num?)?.toDouble() ?? 0.0,
+      );
+    case 'interrupt':
+      return InterruptEvent(
+        interruptType: json['interrupt_type'] as String? ?? '',
+        threadId: json['thread_id'] as String? ?? fallbackThreadId,
+        toolName: json['tool_name'] as String?,
+        description: json['description'] as String?,
+        riskLevel: json['risk_level'] as String?,
+        form: json['form'] as Map<String, dynamic>?,
+      );
+  }
+
+  return null;
+}
+
 class ChatRepository {
   ChatRepository(Ref ref)
-      : _manager = ref.read(tokenRefreshManagerProvider),
-        _quotaRepo = ref.read(quotaRepositoryProvider);
+    : _manager = ref.read(tokenRefreshManagerProvider),
+      _quotaRepo = ref.read(quotaRepositoryProvider);
 
   final TokenRefreshManager _manager;
   final QuotaRepository _quotaRepo;
@@ -672,7 +857,9 @@ class ChatRepository {
       final buffer = StringBuffer();
       var eventCount = 0;
 
-      await for (final strChunk in stream.cast<List<int>>().transform(utf8.decoder)) {
+      await for (final strChunk in stream.cast<List<int>>().transform(
+        utf8.decoder,
+      )) {
         buffer.write(strChunk);
 
         // Guard against runaway SSE payloads (e.g. a bug causing the server to
@@ -711,247 +898,28 @@ class ChatRepository {
 
           try {
             final json = jsonDecode(data) as Map<String, dynamic>;
-            final eventType = json['type'] as String?;
-
-            if (eventType == 'thinking_delta') {
-              final content = json['content'] as String? ?? '';
-              if (content.isNotEmpty) controller.add(ThinkingDeltaEvent(content));
-            } else if (eventType == 'text') {
-              final content = json['content'] as String? ?? '';
-              if (content.isNotEmpty) {
-                eventCount++;
-                controller.add(TextDeltaEvent(content));
-              }
-            } else if (eventType == 'tool_call_start') {
+            final parsed = parseChatStreamEvent(
+              json,
+              fallbackThreadId: threadId,
+            );
+            if (parsed != null) {
               eventCount++;
-              controller.add(
-                ToolCallStartEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  toolName: json['tool_name'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'tool_call_delta') {
-              final delta = json['args_delta'] as String? ?? '';
-              if (delta.isNotEmpty) {
-                controller.add(
-                  ToolCallDeltaEvent(
-                    toolCallId: json['tool_call_id'] as String? ?? '',
-                    argsDelta: delta,
-                  ),
+              if (parsed is ErrorEvent) {
+                debugPrint(
+                  '[ChatRepository] SSE error: ${parsed.message} (code: ${parsed.code ?? '<none>'})',
+                );
+                // Do NOT return here: drain remaining buffered chunks so we
+                // process any usage / tool_summary event that the server may
+                // have already written before the error event. The notifier
+                // cancels the request once it handles the ErrorEvent.
+              } else if (parsed is WarnEvent) {
+                debugPrint('[ChatRepository] SSE warning: ${parsed.message}');
+              } else if (parsed is InterruptEvent) {
+                debugPrint(
+                  '[ChatRepository] SSE interrupt: type=${parsed.interruptType} thread=${parsed.threadId}',
                 );
               }
-            } else if (eventType == 'tool_call') {
-              eventCount++;
-              controller.add(
-                ToolCallEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  toolName: json['tool_name'] as String? ?? '',
-                  args: json['args'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'silent_tool_call') {
-              // Internal client-tool dispatch (no UI tool card).
-              eventCount++;
-              controller.add(
-                SilentToolCallEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  toolName: json['tool_name'] as String? ?? '',
-                  args: json['args'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'subagent_progress') {
-              // Live progress emitted from inside a research sub-agent
-              // (constraint #113).  See [SubagentProgressEvent] for the
-              // wire schema; the notifier appends one entry per event
-              // to the parent ``spawn_research_subagent`` tool card.
-              eventCount++;
-              controller.add(
-                SubagentProgressEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  phase: json['phase'] as String? ?? 'tool_start',
-                  tool: json['tool'] as String? ?? '',
-                  preview: json['preview'] as String? ?? '',
-                  iter: (json['iter'] as num?)?.toInt() ?? 0,
-                  elapsedMs: (json['elapsed_ms'] as num?)?.toInt() ?? 0,
-                  ok: json['ok'] as bool?,
-                  hits: (json['hits'] as num?)?.toInt(),
-                ),
-              );
-            } else if (eventType == 'supplement_acknowledged') {
-              // In-flight user supplement injected mid-turn (constraint #49).
-              eventCount++;
-              controller.add(
-                SupplementAcknowledgedEvent(
-                  supplementId: json['supplement_id'] as String? ?? '',
-                  mode: json['mode'] as String? ?? 'steer',
-                  injectedAtRound:
-                      (json['injected_at_round'] as num?)?.toInt() ?? 0,
-                  queueRemaining:
-                      (json['queue_remaining'] as num?)?.toInt() ?? 0,
-                ),
-              );
-            } else if (eventType == 'supplement_followup_queued') {
-              // ``mode='enqueue'`` supplement drained at stream end —
-              // notifier auto-sends as a new user turn (constraint #49).
-              eventCount++;
-              controller.add(
-                SupplementFollowupQueuedEvent(
-                  supplementId: json['supplement_id'] as String? ?? '',
-                  text: json['text'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'supplement_rejected') {
-              // Reserved — REST endpoint returns rejections synchronously
-              // today.  Future-proofs async owner-mismatch / drain-time
-              // failures (constraint #49).
-              eventCount++;
-              controller.add(
-                SupplementRejectedEvent(
-                  supplementId: json['supplement_id'] as String?,
-                  reason: json['reason'] as String? ?? 'unknown',
-                  message: json['message'] as String?,
-                ),
-              );
-            } else if (eventType == 'tool_result') {
-              eventCount++;
-              controller.add(
-                ToolResultEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  result: json['result'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'citations') {
-              eventCount++;
-              final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
-              controller.add(
-                CitationsEvent(
-                  sources: sourcesJson
-                      .whereType<Map<String, dynamic>>()
-                      .map(CitationItem.fromJson)
-                      .toList(),
-                ),
-              );
-            } else if (eventType == 'related_images') {
-              eventCount++;
-              final imagesJson = json['images'] as List<dynamic>? ?? const [];
-              controller.add(
-                RelatedImagesEvent(
-                  images: imagesJson
-                      .whereType<Map<String, dynamic>>()
-                      .map(RelatedImageItem.fromJson)
-                      .toList(),
-                ),
-              );
-            } else if (eventType == 'related_videos') {
-              eventCount++;
-              final videosJson = json['videos'] as List<dynamic>? ?? const [];
-              controller.add(
-                RelatedVideosEvent(
-                  videos: videosJson
-                      .whereType<Map<String, dynamic>>()
-                      .map(RelatedVideoItem.fromJson)
-                      .toList(),
-                ),
-              );
-            } else if (eventType == 'generated_image') {
-              eventCount++;
-              final url = json['image_url'] as String? ?? '';
-              if (url.isNotEmpty) {
-                controller.add(
-                  GeneratedImageEvent(
-                    imageUrl: url,
-                    prompt: json['prompt'] as String? ?? '',
-                    model: json['model'] as String? ?? '',
-                    aspectRatio: json['aspect_ratio'] as String? ?? '',
-                    cached: json['cached'] as bool? ?? false,
-                  ),
-                );
-              }
-            } else if (eventType == 'error') {
-              final message = json['message'] as String? ?? 'Unknown error';
-              final code = json['code'] as String?;
-              debugPrint(
-                '[ChatRepository] SSE error: $message (code: ${code ?? '<none>'})',
-              );
-              controller.add(ErrorEvent(message, code: code));
-              // Do NOT return here: drain remaining buffered chunks so we process
-              // any usage / tool_summary event that the server may have already
-              // written before the error event.  The stream will close naturally
-              // after we encounter [DONE] or exhaust the connection.
-            } else if (eventType == 'usage') {
-              controller.add(
-                UsageEvent(
-                  totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
-                  requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
-                  responseTokens:
-                      (json['response_tokens'] as num?)?.toInt() ?? 0,
-                  contextWindow: (json['context_window'] as num?)?.toInt(),
-                ),
-              );
-            } else if (eventType == 'warning') {
-              final message = json['message'] as String? ?? '';
-              debugPrint('[ChatRepository] SSE warning: $message');
-              controller.add(WarnEvent(message));
-            } else if (eventType == 'skill_activated') {
-              final skillName = json['skill_name'] as String? ?? '';
-              if (skillName.isNotEmpty) {
-                eventCount++;
-                controller.add(SkillActivatedEvent(skillName));
-              }
-            } else if (eventType == 'plan_update') {
-              final stepsJson = json['steps'] as List<dynamic>? ?? const [];
-              controller.add(
-                PlanUpdateEvent(
-                  steps: stepsJson
-                      .whereType<Map<String, dynamic>>()
-                      .map(PlanStep.fromJson)
-                      .toList(),
-                ),
-              );
-            } else if (eventType == 'workflow_step') {
-              controller.add(_parseWorkflowStepEvent(json));
-            } else if (eventType == 'remote_tool_status') {
-              controller.add(
-                RemoteToolStatusEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  toolName: json['tool_name'] as String? ?? '',
-                  status: json['status'] as String? ?? 'started',
-                  ok: json['ok'] as bool?,
-                ),
-              );
-            } else if (eventType == 'auto_approved') {
-              // Auto-approval cascade reached a terminal verdict for a
-              // tool call — render an inline chip above the tool card.
-              controller.add(
-                AutoApprovedEvent(
-                  toolName: json['tool_name'] as String? ?? '',
-                  decision: json['decision'] as String? ?? '',
-                  source: json['source'] as String? ?? '',
-                  reasoning: json['reasoning'] as String? ?? '',
-                  mode: json['mode'] as String? ?? '',
-                  confidence: (json['confidence'] as num?)?.toDouble(),
-                  riskLevel: json['risk_level'] as String?,
-                  description: json['description'] as String?,
-                  ts: (json['ts'] as num?)?.toDouble() ?? 0.0,
-                ),
-              );
-            } else if (eventType == 'interrupt') {
-              // Graph paused — agent needs user input before continuing.
-              final interruptType = json['interrupt_type'] as String? ?? '';
-              final tid = json['thread_id'] as String? ?? '';
-              debugPrint(
-                '[ChatRepository] SSE interrupt: type=$interruptType thread=$tid',
-              );
-              controller.add(
-                InterruptEvent(
-                  interruptType: interruptType,
-                  threadId: tid,
-                  toolName: json['tool_name'] as String?,
-                  description: json['description'] as String?,
-                  riskLevel: json['risk_level'] as String?,
-                  form: json['form'] as Map<String, dynamic>?,
-                ),
-              );
+              controller.add(parsed);
             } else if (json.containsKey('error')) {
               // Legacy error format
               final message = json['error'] as String? ?? 'Unknown error';
@@ -1099,7 +1067,9 @@ class ChatRepository {
       final stream = resumeBody.stream;
       final buffer = StringBuffer();
 
-      await for (final strChunk in stream.cast<List<int>>().transform(utf8.decoder)) {
+      await for (final strChunk in stream.cast<List<int>>().transform(
+        utf8.decoder,
+      )) {
         buffer.write(strChunk);
 
         // Same overflow guard as _startStreaming — prevents OOM on broken streams.
@@ -1127,206 +1097,18 @@ class ChatRepository {
 
           try {
             final json = jsonDecode(data) as Map<String, dynamic>;
-            final eventType = json['type'] as String?;
-
-            if (eventType == 'thinking_delta') {
-              final content = json['content'] as String? ?? '';
-              if (content.isNotEmpty) controller.add(ThinkingDeltaEvent(content));
-            } else if (eventType == 'text') {
-              final content = json['content'] as String? ?? '';
-              if (content.isNotEmpty) controller.add(TextDeltaEvent(content));
-            } else if (eventType == 'tool_call_start') {
-              controller.add(
-                ToolCallStartEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  toolName: json['tool_name'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'tool_call_delta') {
-              final delta = json['args_delta'] as String? ?? '';
-              if (delta.isNotEmpty) {
-                controller.add(
-                  ToolCallDeltaEvent(
-                    toolCallId: json['tool_call_id'] as String? ?? '',
-                    argsDelta: delta,
-                  ),
-                );
+            final parsed = parseChatStreamEvent(
+              json,
+              fallbackThreadId: threadId,
+            );
+            if (parsed != null) {
+              controller.add(parsed);
+              if (parsed is ErrorEvent) {
+                await controller.close();
+                return;
               }
-            } else if (eventType == 'tool_call') {
-              controller.add(
-                ToolCallEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  toolName: json['tool_name'] as String? ?? '',
-                  args: json['args'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'silent_tool_call') {
-              controller.add(
-                SilentToolCallEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  toolName: json['tool_name'] as String? ?? '',
-                  args: json['args'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'subagent_progress') {
-              controller.add(
-                SubagentProgressEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  phase: json['phase'] as String? ?? 'tool_start',
-                  tool: json['tool'] as String? ?? '',
-                  preview: json['preview'] as String? ?? '',
-                  iter: (json['iter'] as num?)?.toInt() ?? 0,
-                  elapsedMs: (json['elapsed_ms'] as num?)?.toInt() ?? 0,
-                  ok: json['ok'] as bool?,
-                  hits: (json['hits'] as num?)?.toInt(),
-                ),
-              );
-            } else if (eventType == 'supplement_acknowledged') {
-              controller.add(
-                SupplementAcknowledgedEvent(
-                  supplementId: json['supplement_id'] as String? ?? '',
-                  mode: json['mode'] as String? ?? 'steer',
-                  injectedAtRound:
-                      (json['injected_at_round'] as num?)?.toInt() ?? 0,
-                  queueRemaining:
-                      (json['queue_remaining'] as num?)?.toInt() ?? 0,
-                ),
-              );
-            } else if (eventType == 'supplement_followup_queued') {
-              controller.add(
-                SupplementFollowupQueuedEvent(
-                  supplementId: json['supplement_id'] as String? ?? '',
-                  text: json['text'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'supplement_rejected') {
-              controller.add(
-                SupplementRejectedEvent(
-                  supplementId: json['supplement_id'] as String?,
-                  reason: json['reason'] as String? ?? 'unknown',
-                  message: json['message'] as String?,
-                ),
-              );
-            } else if (eventType == 'tool_result') {
-              controller.add(
-                ToolResultEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  result: json['result'] as String? ?? '',
-                ),
-              );
-            } else if (eventType == 'citations') {
-              final sourcesJson = json['sources'] as List<dynamic>? ?? const [];
-              controller.add(
-                CitationsEvent(
-                  sources: sourcesJson
-                      .whereType<Map<String, dynamic>>()
-                      .map(CitationItem.fromJson)
-                      .toList(),
-                ),
-              );
-            } else if (eventType == 'related_images') {
-              final imagesJson = json['images'] as List<dynamic>? ?? const [];
-              controller.add(
-                RelatedImagesEvent(
-                  images: imagesJson
-                      .whereType<Map<String, dynamic>>()
-                      .map(RelatedImageItem.fromJson)
-                      .toList(),
-                ),
-              );
-            } else if (eventType == 'related_videos') {
-              final videosJson = json['videos'] as List<dynamic>? ?? const [];
-              controller.add(
-                RelatedVideosEvent(
-                  videos: videosJson
-                      .whereType<Map<String, dynamic>>()
-                      .map(RelatedVideoItem.fromJson)
-                      .toList(),
-                ),
-              );
-            } else if (eventType == 'generated_image') {
-              final url = json['image_url'] as String? ?? '';
-              if (url.isNotEmpty) {
-                controller.add(
-                  GeneratedImageEvent(
-                    imageUrl: url,
-                    prompt: json['prompt'] as String? ?? '',
-                    model: json['model'] as String? ?? '',
-                    aspectRatio: json['aspect_ratio'] as String? ?? '',
-                    cached: json['cached'] as bool? ?? false,
-                  ),
-                );
-              }
-            } else if (eventType == 'usage') {
-              controller.add(
-                UsageEvent(
-                  totalTokens: (json['total_tokens'] as num?)?.toInt() ?? 0,
-                  requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
-                  responseTokens:
-                      (json['response_tokens'] as num?)?.toInt() ?? 0,
-                  contextWindow: (json['context_window'] as num?)?.toInt(),
-                ),
-              );
-            } else if (eventType == 'warning') {
-              controller.add(WarnEvent(json['message'] as String? ?? ''));
-            } else if (eventType == 'skill_activated') {
-              final skillName = json['skill_name'] as String? ?? '';
-              if (skillName.isNotEmpty) {
-                controller.add(SkillActivatedEvent(skillName));
-              }
-            } else if (eventType == 'plan_update') {
-              final stepsJson = json['steps'] as List<dynamic>? ?? const [];
-              controller.add(
-                PlanUpdateEvent(
-                  steps: stepsJson
-                      .whereType<Map<String, dynamic>>()
-                      .map(PlanStep.fromJson)
-                      .toList(),
-                ),
-              );
-            } else if (eventType == 'workflow_step') {
-              controller.add(_parseWorkflowStepEvent(json));
-            } else if (eventType == 'remote_tool_status') {
-              controller.add(
-                RemoteToolStatusEvent(
-                  toolCallId: json['tool_call_id'] as String? ?? '',
-                  toolName: json['tool_name'] as String? ?? '',
-                  status: json['status'] as String? ?? 'started',
-                  ok: json['ok'] as bool?,
-                ),
-              );
-            } else if (eventType == 'auto_approved') {
-              controller.add(
-                AutoApprovedEvent(
-                  toolName: json['tool_name'] as String? ?? '',
-                  decision: json['decision'] as String? ?? '',
-                  source: json['source'] as String? ?? '',
-                  reasoning: json['reasoning'] as String? ?? '',
-                  mode: json['mode'] as String? ?? '',
-                  confidence: (json['confidence'] as num?)?.toDouble(),
-                  riskLevel: json['risk_level'] as String?,
-                  description: json['description'] as String?,
-                  ts: (json['ts'] as num?)?.toDouble() ?? 0.0,
-                ),
-              );
-            } else if (eventType == 'interrupt') {
-              controller.add(
-                InterruptEvent(
-                  interruptType: json['interrupt_type'] as String? ?? '',
-                  threadId: json['thread_id'] as String? ?? threadId,
-                  toolName: json['tool_name'] as String?,
-                  description: json['description'] as String?,
-                  riskLevel: json['risk_level'] as String?,
-                  form: json['form'] as Map<String, dynamic>?,
-                ),
-              );
-            } else if (eventType == 'error') {
-              controller.add(
-                ErrorEvent(
-                  json['message'] as String? ?? 'Unknown error',
-                  code: json['code'] as String?,
-                ),
-              );
+            } else if (json.containsKey('error')) {
+              controller.addError(json['error'] as String? ?? 'Unknown error');
               await controller.close();
               return;
             }
@@ -1368,7 +1150,9 @@ class ChatRepository {
       try {
         dio.close(force: true);
       } catch (_) {}
-      if (shouldCloseOnFinally && !controller.isClosed) await controller.close();
+      if (shouldCloseOnFinally && !controller.isClosed) {
+        await controller.close();
+      }
     }
   }
 }

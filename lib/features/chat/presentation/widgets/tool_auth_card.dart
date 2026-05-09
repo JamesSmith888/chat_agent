@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../chat_notifier.dart';
 
@@ -158,7 +159,7 @@ class ToolAuthCard extends ConsumerWidget {
 
   Color _riskColor(String? riskLevel, ColorScheme cs) => switch (riskLevel) {
     'high' => cs.error,
-    'medium' => const Color(0xFFE07B00),
+    'medium' => AppColors.riskMedium,
     _ => cs.primary,
   };
 

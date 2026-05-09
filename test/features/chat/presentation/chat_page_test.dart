@@ -7,6 +7,7 @@ import 'package:chat_agent/features/auth/data/auth_repository.dart';
 import 'package:chat_agent/features/chat/domain/chat_message.dart';
 import 'package:chat_agent/features/chat/presentation/chat_notifier.dart';
 import 'package:chat_agent/features/chat/presentation/pages/chat_page.dart';
+import 'package:chat_agent/features/subscriptions/presentation/subscription_notifier.dart';
 import 'package:chat_agent/l10n/app_localizations.dart';
 
 class FakeChatNotifier extends ChatNotifier {
@@ -70,6 +71,7 @@ void main() {
         overrides: [
           chatProvider.overrideWith(FakeChatNotifier.new),
           authHasTokenProvider.overrideWith((ref) async => true),
+          inboxUnreadCountProvider.overrideWithValue(0),
         ],
         child: MaterialApp(
           locale: const Locale('zh'),
@@ -97,7 +99,7 @@ void main() {
   testWidgets('user message can enter edit mode and resend', (tester) async {
     await pumpChatPage(tester);
 
-    await tester.tap(find.text('Original prompt').first);
+    await tester.longPress(find.text('Original prompt').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('编辑并重发'));

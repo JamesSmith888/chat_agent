@@ -28,7 +28,7 @@
   "validationPasswordMismatch": "两次输入的密码不一致",
   "chatTitle": "AI 助手",
   "chatInputHint": "输入消息...",
-  "composerHintSupplement": "继续补充给 Agent…（按↩注入当前回合）",
+  "composerHintSupplement": "继续补充给 Agent…",
   "supplementSendTooltip": "发送补充（长按选择模式）",
   "supplementMenuSteer": "立即注入到当前回合",
   "supplementMenuEnqueue": "排队，结束后自动续发",
@@ -259,6 +259,9 @@
   "skillsSkillDescriptionRequired": "请输入技能描述",
   "skillsSkillBody": "技能指令（Markdown）",
   "skillsSkillBodyHint": "使用 Markdown 格式描述技能的详细指令...",
+  "skillsSkillBodySourceMode": "原文",
+  "skillsSkillBodyPreviewMode": "预览",
+  "skillsSkillBodyPreviewEmpty": "暂无技能指令可预览",
   "skillsDeleteSkill": "删除",
   "skillsDeleteConfirm": "删除技能",
   "skillsDeleteConfirmBody": "确认删除 \"{name}\"？",
@@ -744,6 +747,19 @@
   "imageGenCrossProviderHint": "💡 添加一个 OpenAI 或 MiniMax 配置即可同时使用 AI 绘图功能，AI 会自动询问你选择哪个绘图模型",
   "relatedImagesTitle": "相关图片",
   "chatGeneratedImagesTitle": "已生成的图片",
+  "chatGeneratedImageViewTooltip": "查看大图",
+  "chatGeneratedImageSaveTooltip": "保存图片",
+  "chatGeneratedImageSaveDialogTitle": "保存生成的图片",
+  "chatGeneratedImageCopyTooltip": "复制图片链接",
+  "chatGeneratedImageSaved": "图片已保存",
+  "chatGeneratedImageSaveFailed": "保存图片失败：{error}",
+  "@chatGeneratedImageSaveFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "chatGeneratedImageLinkCopied": "图片链接已复制",
+  "chatGeneratedImageOpenFailed": "无法打开这张图片",
   "relatedVideosTitle": "推荐视频",
   "tapToView": "点击查看",
   "workflowStepMemoryRetrieval": "记忆检索",

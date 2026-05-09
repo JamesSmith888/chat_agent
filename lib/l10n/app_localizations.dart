@@ -269,7 +269,7 @@ abstract class AppLocalizations {
   /// No description provided for @composerHintSupplement.
   ///
   /// In zh, this message translates to:
-  /// **'继续补充给 Agent…（按↩注入当前回合）'**
+  /// **'继续补充给 Agent…'**
   String get composerHintSupplement;
 
   /// No description provided for @supplementSendTooltip.
@@ -1075,6 +1075,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'使用 Markdown 格式描述技能的详细指令...'**
   String get skillsSkillBodyHint;
+
+  /// No description provided for @skillsSkillBodySourceMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'原文'**
+  String get skillsSkillBodySourceMode;
+
+  /// No description provided for @skillsSkillBodyPreviewMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'预览'**
+  String get skillsSkillBodyPreviewMode;
+
+  /// No description provided for @skillsSkillBodyPreviewEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无技能指令可预览'**
+  String get skillsSkillBodyPreviewEmpty;
 
   /// No description provided for @skillsDeleteSkill.
   ///
@@ -3319,6 +3337,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已生成的图片'**
   String get chatGeneratedImagesTitle;
+
+  /// No description provided for @chatGeneratedImageViewTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看大图'**
+  String get chatGeneratedImageViewTooltip;
+
+  /// No description provided for @chatGeneratedImageSaveTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存图片'**
+  String get chatGeneratedImageSaveTooltip;
+
+  /// No description provided for @chatGeneratedImageSaveDialogTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存生成的图片'**
+  String get chatGeneratedImageSaveDialogTitle;
+
+  /// No description provided for @chatGeneratedImageCopyTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制图片链接'**
+  String get chatGeneratedImageCopyTooltip;
+
+  /// No description provided for @chatGeneratedImageSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片已保存'**
+  String get chatGeneratedImageSaved;
+
+  /// No description provided for @chatGeneratedImageSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存图片失败：{error}'**
+  String chatGeneratedImageSaveFailed(String error);
+
+  /// No description provided for @chatGeneratedImageLinkCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片链接已复制'**
+  String get chatGeneratedImageLinkCopied;
+
+  /// No description provided for @chatGeneratedImageOpenFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开这张图片'**
+  String get chatGeneratedImageOpenFailed;
 
   /// No description provided for @relatedVideosTitle.
   ///

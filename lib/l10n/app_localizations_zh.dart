@@ -93,7 +93,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatInputHint => '输入消息...';
 
   @override
-  String get composerHintSupplement => '继续补充给 Agent…（按↩注入当前回合）';
+  String get composerHintSupplement => '继续补充给 Agent…';
 
   @override
   String get supplementSendTooltip => '发送补充（长按选择模式）';
@@ -529,6 +529,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get skillsSkillBodyHint => '使用 Markdown 格式描述技能的详细指令...';
+
+  @override
+  String get skillsSkillBodySourceMode => '原文';
+
+  @override
+  String get skillsSkillBodyPreviewMode => '预览';
+
+  @override
+  String get skillsSkillBodyPreviewEmpty => '暂无技能指令可预览';
 
   @override
   String get skillsDeleteSkill => '删除';
@@ -1701,6 +1710,32 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatGeneratedImagesTitle => '已生成的图片';
+
+  @override
+  String get chatGeneratedImageViewTooltip => '查看大图';
+
+  @override
+  String get chatGeneratedImageSaveTooltip => '保存图片';
+
+  @override
+  String get chatGeneratedImageSaveDialogTitle => '保存生成的图片';
+
+  @override
+  String get chatGeneratedImageCopyTooltip => '复制图片链接';
+
+  @override
+  String get chatGeneratedImageSaved => '图片已保存';
+
+  @override
+  String chatGeneratedImageSaveFailed(String error) {
+    return '保存图片失败：$error';
+  }
+
+  @override
+  String get chatGeneratedImageLinkCopied => '图片链接已复制';
+
+  @override
+  String get chatGeneratedImageOpenFailed => '无法打开这张图片';
 
   @override
   String get relatedVideosTitle => '推荐视频';

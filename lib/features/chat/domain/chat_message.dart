@@ -158,6 +158,59 @@ class ToolCallItem {
   }
 }
 
+/// One auto-approval audit record emitted by the Python service before a tool
+/// call that would otherwise have required an interrupt.
+class AutoApprovalItem {
+  const AutoApprovalItem({
+    required this.toolName,
+    required this.decision,
+    required this.source,
+    required this.reasoning,
+    required this.mode,
+    required this.ts,
+    this.confidence,
+    this.riskLevel,
+    this.description,
+  });
+
+  final String toolName;
+  final String decision;
+  final String source;
+  final String reasoning;
+  final String mode;
+  final double? confidence;
+  final String? riskLevel;
+  final String? description;
+  final double ts;
+
+  bool get isApproved => decision == 'APPROVED';
+
+  Map<String, dynamic> toJson() => {
+    'tool_name': toolName,
+    'decision': decision,
+    'source': source,
+    'reasoning': reasoning,
+    'mode': mode,
+    'ts': ts,
+    if (confidence != null) 'confidence': confidence,
+    if (riskLevel != null) 'risk_level': riskLevel,
+    if (description != null) 'description': description,
+  };
+
+  factory AutoApprovalItem.fromJson(Map<String, dynamic> json) =>
+      AutoApprovalItem(
+        toolName: json['tool_name'] as String? ?? '',
+        decision: json['decision'] as String? ?? '',
+        source: json['source'] as String? ?? '',
+        reasoning: json['reasoning'] as String? ?? '',
+        mode: json['mode'] as String? ?? '',
+        confidence: (json['confidence'] as num?)?.toDouble(),
+        riskLevel: json['risk_level'] as String?,
+        description: json['description'] as String?,
+        ts: (json['ts'] as num?)?.toDouble() ?? 0,
+      );
+}
+
 /// A single live progress row emitted from inside a research sub-agent.
 /// Schema mirrors the server-side ``subagent_progress`` SSE event
 /// (see `app/agent/subagent.py::_trace_tool_call` / constraint #113).
@@ -292,14 +345,13 @@ class WorkflowStep {
     int? durationMs,
     bool? cached,
     List<RetrievedMemoryItem>? items,
-  }) =>
-      WorkflowStep(
-        step: step,
-        status: 'completed',
-        durationMs: durationMs ?? this.durationMs,
-        cached: cached ?? this.cached,
-        items: (items != null && items.isNotEmpty) ? items : this.items,
-      );
+  }) => WorkflowStep(
+    step: step,
+    status: 'completed',
+    durationMs: durationMs ?? this.durationMs,
+    cached: cached ?? this.cached,
+    items: (items != null && items.isNotEmpty) ? items : this.items,
+  );
 
   Map<String, dynamic> toJson() => {
     'step': step,
@@ -311,15 +363,15 @@ class WorkflowStep {
   };
 
   factory WorkflowStep.fromJson(Map<String, dynamic> json) => WorkflowStep(
-        step: json['step'] as String? ?? '',
-        status: json['status'] as String? ?? 'completed',
-        durationMs: (json['durationMs'] as num?)?.toInt(),
-        cached: json['cached'] as bool? ?? false,
-        items: ((json['items'] as List<dynamic>?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(RetrievedMemoryItem.fromJson)
-            .toList(growable: false),
-      );
+    step: json['step'] as String? ?? '',
+    status: json['status'] as String? ?? 'completed',
+    durationMs: (json['durationMs'] as num?)?.toInt(),
+    cached: json['cached'] as bool? ?? false,
+    items: ((json['items'] as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(RetrievedMemoryItem.fromJson)
+        .toList(growable: false),
+  );
 }
 
 /// One memory entry surfaced to the user via the "记忆检索 / Memory retrieval"
@@ -401,11 +453,11 @@ class RemoteToolStatus {
   bool get isCompleted => status == 'completed';
 
   RemoteToolStatus complete({bool ok = true}) => RemoteToolStatus(
-        toolCallId: toolCallId,
-        toolName: toolName,
-        status: 'completed',
-        ok: ok,
-      );
+    toolCallId: toolCallId,
+    toolName: toolName,
+    status: 'completed',
+    ok: ok,
+  );
 }
 
 class ChatMessage {
@@ -425,6 +477,7 @@ class ChatMessage {
     this.relatedImages = const [],
     this.relatedVideos = const [],
     this.generatedImages = const [],
+    this.autoApprovals = const [],
     this.workflowSteps = const [],
     this.remoteToolStatuses = const [],
     this.totalDurationMs,
@@ -488,6 +541,13 @@ class ChatMessage {
   /// one image (markdown path wins).
   final List<GeneratedImageItem> generatedImages;
 
+  /// Auto-approval / auto-denial audit records for tool calls in this
+  /// assistant turn.  These records are delivered before the related tool call,
+  /// so they live at message level and are matched to tool cards by tool name
+  /// during rendering; unmatched denials are still shown as standalone audit
+  /// chips rather than disappearing.
+  final List<AutoApprovalItem> autoApprovals;
+
   /// Server-side preparation workflow steps (memory retrieval, model call).
   /// Populated from ``workflow_step`` SSE events.  Only meaningful while
   /// [isStreaming] is true — once the model starts producing text the widget
@@ -547,6 +607,7 @@ class ChatMessage {
     List<RelatedImageItem>? relatedImages,
     List<RelatedVideoItem>? relatedVideos,
     List<GeneratedImageItem>? generatedImages,
+    List<AutoApprovalItem>? autoApprovals,
     List<WorkflowStep>? workflowSteps,
     List<RemoteToolStatus>? remoteToolStatuses,
     int? totalDurationMs,
@@ -572,6 +633,7 @@ class ChatMessage {
       relatedImages: relatedImages ?? this.relatedImages,
       relatedVideos: relatedVideos ?? this.relatedVideos,
       generatedImages: generatedImages ?? this.generatedImages,
+      autoApprovals: autoApprovals ?? this.autoApprovals,
       workflowSteps: workflowSteps ?? this.workflowSteps,
       remoteToolStatuses: remoteToolStatuses ?? this.remoteToolStatuses,
       totalDurationMs: totalDurationMs ?? this.totalDurationMs,

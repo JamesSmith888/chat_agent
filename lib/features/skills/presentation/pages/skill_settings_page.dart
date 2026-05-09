@@ -9,6 +9,7 @@ import '../../../skills/domain/skill_file_info.dart';
 import '../../../skills/domain/user_skill.dart';
 import '../../data/skill_repository.dart';
 import '../skill_notifier.dart';
+import '../widgets/skill_body_editor.dart';
 import '../../../../core/responsive/responsive_center.dart';
 
 class SkillSettingsPage extends ConsumerStatefulWidget {
@@ -52,16 +53,16 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
       ),
       body: ResponsiveCenter(
         child: switch (state) {
-        SkillLoading() => const Center(child: CircularProgressIndicator()),
-        SkillError(:final message) => _ErrorView(
-          message: message,
-          onRetry: () => ref.read(skillNotifierProvider.notifier).load(),
-        ),
-        SkillLoaded(:final skills) =>
-          skills.isEmpty
-              ? _EmptyView(onAdd: () => _showCreateDialog(context))
-              : _SkillList(skills: skills),
-      },
+          SkillLoading() => const Center(child: CircularProgressIndicator()),
+          SkillError(:final message) => _ErrorView(
+            message: message,
+            onRetry: () => ref.read(skillNotifierProvider.notifier).load(),
+          ),
+          SkillLoaded(:final skills) =>
+            skills.isEmpty
+                ? _EmptyView(onAdd: () => _showCreateDialog(context))
+                : _SkillList(skills: skills),
+        },
       ),
     );
   }
@@ -272,10 +273,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
     );
   }
 
-  void _showSnackBar(
-    String message, {
-    bool isError = false,
-  }) {
+  void _showSnackBar(String message, {bool isError = false}) {
     if (isError) {
       ref.notify.error(message);
     } else {
@@ -386,20 +384,7 @@ class _SkillFormPageState extends State<_SkillFormPage> {
             const SizedBox(height: 16),
 
             // ── Body ──
-            Text(
-              l10n.skillsSkillBody,
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
-            const SizedBox(height: 4),
-            TextField(
-              controller: widget.bodyCtrl,
-              maxLines: 12,
-              decoration: InputDecoration(
-                hintText: l10n.skillsSkillBodyHint,
-                border: const OutlineInputBorder(),
-              ),
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            ),
+            SkillBodyEditor(controller: widget.bodyCtrl),
             const SizedBox(height: 24),
 
             // ── Bundled files section ──
@@ -828,7 +813,8 @@ class _ExistingFileRow extends ConsumerWidget {
       );
     } catch (_) {
       if (context.mounted) {
-        ProviderScope.containerOf(context).read(appNotifierProvider.notifier)
+        ProviderScope.containerOf(context)
+            .read(appNotifierProvider.notifier)
             .error(AppLocalizations.of(context)!.commonError);
       }
       return;
@@ -1081,8 +1067,9 @@ class _SkillCard extends ConsumerWidget {
               files: pendingFiles.isEmpty ? null : pendingFiles,
             );
         if (error != null && context.mounted) {
-          ProviderScope.containerOf(context).read(appNotifierProvider.notifier)
-              .error(error);
+          ProviderScope.containerOf(
+            context,
+          ).read(appNotifierProvider.notifier).error(error);
         }
       }
     } finally {

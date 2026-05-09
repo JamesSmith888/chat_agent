@@ -97,8 +97,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatInputHint => 'Type a message...';
 
   @override
-  String get composerHintSupplement =>
-      'Supplement the agent… (press ↩ to inject this turn)';
+  String get composerHintSupplement => 'Supplement the agent…';
 
   @override
   String get supplementSendTooltip => 'Send supplement (long-press for mode)';
@@ -542,6 +541,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get skillsSkillBodyHint =>
       'Detailed Markdown instructions for this skill...';
+
+  @override
+  String get skillsSkillBodySourceMode => 'Source';
+
+  @override
+  String get skillsSkillBodyPreviewMode => 'Preview';
+
+  @override
+  String get skillsSkillBodyPreviewEmpty =>
+      'No skill instructions to preview yet';
 
   @override
   String get skillsDeleteSkill => 'Delete';
@@ -1764,6 +1773,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatGeneratedImagesTitle => 'Generated images';
+
+  @override
+  String get chatGeneratedImageViewTooltip => 'View image';
+
+  @override
+  String get chatGeneratedImageSaveTooltip => 'Save image';
+
+  @override
+  String get chatGeneratedImageSaveDialogTitle => 'Save generated image';
+
+  @override
+  String get chatGeneratedImageCopyTooltip => 'Copy image link';
+
+  @override
+  String get chatGeneratedImageSaved => 'Image saved';
+
+  @override
+  String chatGeneratedImageSaveFailed(String error) {
+    return 'Could not save image: $error';
+  }
+
+  @override
+  String get chatGeneratedImageLinkCopied => 'Image link copied';
+
+  @override
+  String get chatGeneratedImageOpenFailed => 'This image cannot be opened';
 
   @override
   String get relatedVideosTitle => 'Recommended Videos';
