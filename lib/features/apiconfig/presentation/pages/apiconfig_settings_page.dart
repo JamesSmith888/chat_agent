@@ -250,7 +250,8 @@ class _SavePageState extends ConsumerState<_SavePage> {
         .where(
           (m) =>
               m.id.toLowerCase().contains(query) ||
-              m.displayName.toLowerCase().contains(query),
+              m.displayName.toLowerCase().contains(query) ||
+              (m.upstreamId?.toLowerCase().contains(query) ?? false),
         )
         .toList();
   }
@@ -1420,6 +1421,17 @@ class _ModelGrid extends StatefulWidget {
 class _ModelGridState extends State<_ModelGrid> {
   bool _expanded = false;
 
+  void _copyModelId(BuildContext context, ModelInfo m) {
+    final l10n = AppLocalizations.of(context)!;
+    Clipboard.setData(ClipboardData(text: m.id));
+    ProviderScope.containerOf(
+      context,
+    ).read(appNotifierProvider.notifier).success(
+      l10n.chatMessageCopied,
+      duration: const Duration(seconds: 2),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -1439,23 +1451,44 @@ class _ModelGridState extends State<_ModelGrid> {
           runSpacing: 8,
           children: visibleModels.map((m) {
             final isSelected = widget.selectedModel == m.id;
-            return FilterChip(
-              label: Text(m.displayName),
-              selected: isSelected,
-              onSelected: (_) => widget.onChanged(m),
-              showCheckmark: false,
-              selectedColor: colorScheme.primaryContainer,
-              labelStyle: TextStyle(
-                color: isSelected
-                    ? colorScheme.onPrimaryContainer
-                    : colorScheme.onSurfaceVariant,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-              ),
-              side: BorderSide(
-                color: isSelected
-                    ? colorScheme.primary
-                    : colorScheme.outlineVariant,
-                width: isSelected ? 1.5 : 1,
+            final subtitle = m.modelSubtitle;
+            return GestureDetector(
+              onLongPress: () => _copyModelId(context, m),
+              child: FilterChip(
+                label: subtitle != null
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(m.displayName),
+                          Text(
+                            subtitle,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: colorScheme.onSurfaceVariant.withValues(
+                                alpha: 0.6,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(m.displayName),
+                selected: isSelected,
+                onSelected: (_) => widget.onChanged(m),
+                showCheckmark: false,
+                selectedColor: colorScheme.primaryContainer,
+                labelStyle: TextStyle(
+                  color: isSelected
+                      ? colorScheme.onPrimaryContainer
+                      : colorScheme.onSurfaceVariant,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                ),
+                side: BorderSide(
+                  color: isSelected
+                      ? colorScheme.primary
+                      : colorScheme.outlineVariant,
+                  width: isSelected ? 1.5 : 1,
+                ),
               ),
             );
           }).toList(),

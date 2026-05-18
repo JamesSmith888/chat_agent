@@ -105,6 +105,8 @@ Map<String, dynamic> _usageToJson(UsageInfo u) => {
   'requestTokens': u.requestTokens,
   'responseTokens': u.responseTokens,
   if (u.contextWindow != null) 'contextWindow': u.contextWindow,
+  if (u.lastRequestInputTokens != null)
+    'lastRequestInputTokens': u.lastRequestInputTokens,
 };
 
 Map<String, dynamic> _toolCallToJson(ToolCallItem item) => {
@@ -113,6 +115,8 @@ Map<String, dynamic> _toolCallToJson(ToolCallItem item) => {
   'args': item.args,
   'result': item.result,
   'textOffset': item.textOffset,
+  if (item.backupId != null) 'backupId': item.backupId,
+  if (item.reverted) 'reverted': true,
 };
 
 ChatMessage _messageFromJson(Map<String, dynamic> json) => ChatMessage(
@@ -167,6 +171,7 @@ UsageInfo _usageFromJson(Map<String, dynamic> json) => UsageInfo(
   requestTokens: (json['requestTokens'] as num?)?.toInt() ?? 0,
   responseTokens: (json['responseTokens'] as num?)?.toInt() ?? 0,
   contextWindow: (json['contextWindow'] as num?)?.toInt(),
+  lastRequestInputTokens: (json['lastRequestInputTokens'] as num?)?.toInt(),
 );
 
 ToolCallItem _toolCallFromJson(Map<String, dynamic> json) => ToolCallItem(
@@ -175,6 +180,8 @@ ToolCallItem _toolCallFromJson(Map<String, dynamic> json) => ToolCallItem(
   args: json['args'] as String,
   result: json['result'] as String?,
   textOffset: (json['textOffset'] as int?) ?? 0,
+  backupId: json['backupId'] as String?,
+  reverted: json['reverted'] as bool? ?? false,
 );
 
 /// Attachment metadata serialization — bytes are intentionally excluded.

@@ -66,6 +66,9 @@ class AppConstants {
   /// Auto-approval mode picker (constraint #86 in ai-chat-agent).
   static const String approvalSettingsPath = '/approval-settings';
 
+  /// Admin-only system settings page (Tier 2 runtime knobs).
+  static const String adminSettingsPath = '/admin-settings';
+
   // ── Java REST endpoints: user preferences ────────────────────────────────
   static const String preferenceGetPath = '/api/v1/preferences/get';
   static const String preferenceSetPath = '/api/v1/preferences/set';
@@ -74,6 +77,7 @@ class AppConstants {
   /// Preference key constants (server-side whitelist in
   /// ``UserPreferenceService.ALLOWED_VALUES_BY_KEY``).
   static const String prefKeyApprovalMode = 'approval_mode';
+  static const String prefKeyOutputCompression = 'output_compression';
 
   // ── Agent API endpoints ──────────────────────────────────────────────────
   /// SSE chat stream: POST ${agentBaseUrl}${chatStreamPath}

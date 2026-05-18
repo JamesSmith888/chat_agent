@@ -53,6 +53,13 @@ class Workspace with _$Workspace {
     /// (constraints, terminology, target audience, etc.).
     @Default('') String notes,
 
+    /// Compact developer context collected by the desktop client / PC worker:
+    /// git branch/status, build-system hints, rules-file previews, and a
+    /// dependency summary.  Full files, diffs, stdout, and lockfiles do not
+    /// belong here; Python applies a second allow-list and size cap before
+    /// rendering this into the dynamic prompt tail.
+    @Default(<String, dynamic>{}) Map<String, dynamic> projectContext,
+
     /// Optional skill names the user prefers in this workspace.  Surfaced
     /// to the model in the workspace block; not enforced.
     @Default(<String>[]) List<String> preferredSkills,
@@ -79,15 +86,13 @@ extension WorkspaceX on Workspace {
   /// the server would drop are simply omitted here to keep network
   /// payloads minimal.  Empty strings collapse to absent keys.
   Map<String, dynamic> toRequestPayload() {
-    final out = <String, dynamic>{
-      'id': id,
-      'name': name,
-    };
+    final out = <String, dynamic>{'id': id, 'name': name};
     if (description.isNotEmpty) out['description'] = description;
     if (rootPaths.isNotEmpty) out['root_paths'] = rootPaths;
     if (imageSourcePath.isNotEmpty) out['image_source_path'] = imageSourcePath;
     if (outputPath.isNotEmpty) out['output_path'] = outputPath;
     if (notes.isNotEmpty) out['notes'] = notes;
+    if (projectContext.isNotEmpty) out['project_context'] = projectContext;
     if (preferredSkills.isNotEmpty) out['preferred_skills'] = preferredSkills;
     if (preferredModelProvider.isNotEmpty) {
       out['preferred_model_provider'] = preferredModelProvider;

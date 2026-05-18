@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/notifications/app_notifier.dart';
-import '../../../../core/theme/app_markdown_style.dart';
+import '../../../../core/widgets/app_markdown.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../skills/presentation/skill_notifier.dart';
 import '../marketplace_notifier.dart';
@@ -303,11 +302,7 @@ class _DetailBody extends StatelessWidget {
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: MarkdownBody(
-                  data: detail.description,
-                  softLineBreak: true,
-                  styleSheet: buildAppMarkdownStyleSheet(context),
-                ),
+                child: AppMarkdown(data: detail.description),
               ),
             ),
             const SizedBox(height: 16),

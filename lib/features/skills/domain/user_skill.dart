@@ -16,7 +16,7 @@ class UserSkill with _$UserSkill {
     // Optional Agent Skills frontmatter fields
     String? license,
     String? compatibility,
-    Map<String, String>? metadata,
+    Map<String, dynamic>? metadata,
     String? allowedTools,
     // Bundled files (Tier-3 resources)
     @Default([]) List<SkillFileInfo> files,

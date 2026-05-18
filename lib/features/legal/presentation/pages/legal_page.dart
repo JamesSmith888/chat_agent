@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
-import '../../../../core/theme/app_markdown_style.dart';
+
+import '../../../../core/widgets/app_markdown.dart';
 import '../../legal_content.dart';
 
 /// A full-screen scrollable page that renders legal text (Privacy Policy or
@@ -35,11 +35,11 @@ class LegalPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: Markdown(
-        data: content,
-        selectable: true,
+      body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-        styleSheet: buildAppMarkdownStyleSheet(context),
+        child: SelectionArea(
+          child: AppMarkdown(data: content),
+        ),
       ),
     );
   }

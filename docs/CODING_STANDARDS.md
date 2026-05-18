@@ -133,19 +133,19 @@ refactor chat feature to use Riverpod notifier
 
 从 Skills 管理页删除 skill 后，必须执行 `ref.invalidate(marketplaceNotifierProvider)`，使商店在下次进入时从服务器重新拉取已安装列表，防止"删了还显示已安装"的状态残留。
 
-## 桌面剪贴板图片粘贴
+## 桌面剪贴板附件粘贴
 
-桌面平台（macOS / Windows / Linux）在聊天输入框中支持 Cmd+V / Ctrl+V 直接粘贴剪贴板中的图片为附件（`lib/core/services/clipboard_image_reader.dart` + `chat_page.dart` `_ClipboardImagePasteOverride` / `_PasteWithImageAction` + `_AttachmentThumb`）。
+桌面平台（macOS / Windows / Linux）在聊天输入框中支持 Cmd+V / Ctrl+V 直接粘贴剪贴板中的文件或图片为附件（`lib/core/services/clipboard_image_reader.dart` + `chat_page.dart` `_ClipboardAttachmentPasteOverride` / `_PasteWithAttachmentAction` + `_AttachmentThumb`）。
 
-**架构**：通过 Flutter `Actions` 机制覆盖 `PasteTextIntent`（而非 `onKeyEvent` 拦截），统一处理键盘快捷键和 macOS 菜单栏 `Edit → Paste` 两个粘贴路径。`_ClipboardImagePasteOverride` 仅在 `canAttach=true`（模型支持 vision 或图片生成可用）且桌面平台时包裹 `TextField`。`_PasteWithImageAction.invoke()` 同步捕获 `callingAction`（默认 `_PasteSelectionAction`），再异步调用 `ClipboardImageReader`：剪贴板含图片 → `onPasteAttachments` 添加 `ChatAttachment`；无图片 → `fallback.invoke(intent)` 委托默认文本粘贴。
+**架构**：通过 Flutter `Actions` 机制覆盖 `PasteTextIntent`（而非 `onKeyEvent` 拦截），统一处理键盘快捷键和 macOS 菜单栏 `Edit → Paste` 两个粘贴路径。`_ClipboardAttachmentPasteOverride` 仅在 `canAttach=true`（非编辑模式）且桌面平台时包裹 `TextField`。`_PasteWithAttachmentAction.invoke()` 同步捕获 `callingAction`（默认 `_PasteSelectionAction`），再异步调用 `ClipboardAttachmentReader`：先读 `Pasteboard.files()` 中的文档/文件，再检查文本 fallback，最后才读取 raw image bytes。**禁止**把 raw image 读取放在文件/文本之前——Word / Finder 常同时暴露 PNG 预览和真实 `.docx` 文件，image-first 会把文档误判成 `clipboard_*.png`。
 
-`ClipboardImageReader`（`pasteboard` 包）：magic-byte MIME 检测（PNG/JPEG/GIF/WebP/BMP）、20 MB 上限、平台门控 `isSupported`、fail-safe（任何异常返回 null）。移动端不受影响——桌面平台门控 `isDesktop && widget.canAttach`。
+`ClipboardAttachmentReader` / `ClipboardImageReader`（`pasteboard` 包）：文档扩展名白名单为 `docx/xlsx/xls/txt/md/csv`；图片粘贴仍走 magic-byte MIME 检测（PNG/JPEG/GIF/WebP/BMP）；所有直接上传附件统一使用 `ChatAttachmentLimits.maxDirectUploadBytes = 7 MiB`，低于 Python `Attachment.data` base64 上限，避免客户端显示 20 MB 但服务端 422。移动端不受影响——桌面平台门控 `isDesktop && widget.canAttach`。
 
 **`_AttachmentThumb` 渲染优先级**：`AttachmentType.image` 时优先渲染 `attachment.bytes`（`Image.memory`，剪贴板粘贴/刚选择的图片走此分支），其次渲染 `attachment.filePath`（相册选择的有磁盘路径），均无则展示占位图标。**禁止**仅以 `filePath.isNotEmpty` 作为图片预览判断条件——剪贴板图片的 `filePath` 始终为空，否则会回退到通用文件 chip 仅显示"附件"label 而非缩略图。
 
 ## 图片生成 UX 解耦
 
-附件按钮（`canAttach`）的可见性从单一 `supportsVision` 解耦为 `modelSupportsVision || imageGenAvailable`——即使用户配置的 LLM 不支持 vision（如 MiniMax M2.7），只要 API key 对应的 provider 支持图片生成（openai/minimax），附件按钮仍然可见，用户可上传参考图片用于图生图（I2I）或 Agent 在 prompt 中描述附件内容。`_imageGenCapabilityProvider`（`FutureProvider`）通过 `/models/image-gen-capability` 接口检测可用性。
+附件按钮（`canAttach`）的可见性只受编辑状态限制：文档是文本摄入能力，不依赖 vision 或图片生成。图片/相机选项仍由 `modelSupportsVision || imageGenAvailable` 控制；不支持图片能力的模型仍可上传/粘贴文本可解析文档。`_imageGenCapabilityProvider`（`FutureProvider`）通过 `/models/image-gen-capability` 接口检测可用性。
 
 **`_ImageGenIndicator`**：从 14px 图标升级为 `ActionChip`（`l10n.imageGenChipLabel`），点击弹出 `ModalBottomSheet` 展示使用指南（含 I2I 提示，按 provider 动态显示）。
 
@@ -286,11 +286,11 @@ await _repo.streamChat(..., workspace: workspacePayload);
 
 ### 与服务端 `validate_workspace_payload` allow-list 同步
 
-`WorkspaceX.toRequestPayload()` 输出字段集合：`{id, name, description, root_paths, image_source_path, output_path, notes, preferred_skills, preferred_model_provider, preferred_model}` 必须与 [ai-chat-agent/app/agent/workspace.py](../../ai-chat-agent/app/agent/workspace.py)::`validate_workspace_payload` allow-list **完全一致**。allow-list 之外字段服务端静默丢弃。新增字段必须三处同步：
+`WorkspaceX.toRequestPayload()` 输出字段集合：`{id, name, description, root_paths, image_source_path, output_path, notes, project_context, preferred_skills, preferred_model_provider, preferred_model}` 必须与 [ai-chat-agent/app/agent/workspace.py](../../ai-chat-agent/app/agent/workspace.py)::`validate_workspace_payload` allow-list **完全一致**。allow-list 之外字段服务端静默丢弃。新增字段必须三处同步：
 
 1. `Workspace` freezed 模型新增字段 + `WorkspaceX.toRequestPayload()` map 加键
-2. 服务端 `validate_workspace_payload` allow-list + `_KEY_CAPS` 加上限
-3. 服务端 `build_workspace_block` 渲染顺序
+2. 服务端 `validate_workspace_payload` allow-list + 字段上限/嵌套 sanitizer
+3. 服务端 `build_workspace_block` 或对应动态块（如 `build_project_context_block`）渲染顺序
 
 ### UI 文案 + 提示通道
 
@@ -301,3 +301,35 @@ await _repo.streamChat(..., workspace: workspacePayload);
 
 - [test/features/workspace/workspace_repository_test.dart](../test/features/workspace/workspace_repository_test.dart) 9 个测试覆盖创建/重名拒绝/字段上限/系统目录拒绝/删除清理/lastUsedId 自动失效
 - [test/core/services/desktop_tool_executor_workspace_test.dart](../test/core/services/desktop_tool_executor_workspace_test.dart) 4 个测试覆盖 `setWorkspaceRoots` 白名单合并/清空/dedup
+
+## Admin System Settings 保存与 Agent 刷新
+
+Java `system_settings` 表是 Admin UI 的持久化真源，但 Python Agent 运行时读取的是进程内 `Settings` overlay；只有 Python 执行 `POST /api/v1/system-settings/refresh` 或 request-boundary refresh 后，`non_plan_max_tool_rounds` 等 Tier-2 旋钮才会在 Agent 里生效。
+
+### 保存链路
+
+`SystemSettingsRepository.update(key, value)` 只负责写 Java。保存完所有 `_edits` 后，`AdminSettingsPage._saveAll()` 必须 `await repo.refreshAgentSettings()`，并根据返回值提示用户：
+
+- `true` → `ref.notify.success(l10n.adminSettingsSaved)`
+- `false` → `ref.notify.warning(l10n.adminSettingsSavedAgentRefreshFailed)`
+
+禁止 fire-and-forget：历史实现 `void refreshAgentSettings() { _dio.post(...).ignore(); }` 让 UI 先显示“系统设置已保存”，但 Python 仍可能尚未刷新，用户紧接着发 chat 时 Agent 继续按旧默认值执行（生产 trace：chat 15:24:29 因 8 轮停止，Python 15:25:43 才刷新到 13）。
+
+### 红线
+
+- `refreshAgentSettings()` 必须返回 `Future<bool>`，调用方必须 await；新增任何 Admin runtime setting 保存入口必须复用该方法。
+- `refreshAgentSettings()` 使用同一个 `Dio`，让 `AuthInterceptor` 注入 JWT；不要手写裸 `Dio` 或绕过 repository 边界。
+- 用户提示必须走 `ref.notify.*`，文案必须双语同步到 `app_zh.arb` / `app_en.arb`，禁止 `ScaffoldMessenger.showSnackBar`。
+- Python request-boundary refresh 是最终兜底，不是客户端恢复 fire-and-forget 的理由；客户端成功提示应尽量代表 Java 保存与 Python refresh 都完成。
+
+## Agent Skill 目录包与脚本执行
+
+本地/PC Skill package 是标准 Agent Skills 协议的一部分：一个目录内含 `SKILL.md`，可选 `scripts/`、`references/`、`assets/`。Flutter 只负责在用户机器上做沙盒 I/O 和进程执行，Skill 解析、命名规范化、frontmatter 语义、Java 持久化都在 Python/Java 侧完成。
+
+`DesktopToolExecutor.packageSkillDirectory` 是目录打包唯一入口：调用前必须经过 `_resolveAndValidatePath`，目录必须存在 `SKILL.md`；递归扫描时 `followLinks:false`，跳过 symlink、`.git`、`node_modules`、build/dist/target、二进制/非 UTF-8 文件和超过 Python 传入 cap 的文件；返回 compact `{skill_markdown, files, skipped}`，禁止把完整包写入本地 conversation cache。新增 skip reason 或 cap 时必须同步 Python `SKILL_DIRECTORY_*` settings 与 `docs/SKILLS_AND_MCP.md` / `docs/TOOLS_SPEC.md`。
+
+`DesktopToolExecutor.runSkillScript` 只能执行 Python 已解析的 `files` bundle，不接受任意 shell script 字符串。实现必须 materialize 到 `Directory.systemTemp.createTemp('agent_skill_')`，用 `_joinInsideTemp` 防 path traversal，设置 `CLAUDE_SKILL_DIR` / `SKILL_DIR`，通过 `Process.run(exe, [scriptFile.path, ...args])` 执行，`includeParentEnvironment:false` 且环境只基于 `_cleanEnvironment`；finally 必须递归删除临时目录。`interpreter=auto` 只按扩展选择 `python3` / `node` / `bash` / `sh`，新增解释器必须有生产场景和测试覆盖。移动端本机不执行脚本，只能通过 PC worker 复用该 executor；无 PC worker 时应降级为 `read_skill_file` 文本资源查看。
+
+测试：
+
+- [test/core/services/desktop_tool_executor_skill_test.dart](../test/core/services/desktop_tool_executor_skill_test.dart) 覆盖 Skill 目录打包与临时 `CLAUDE_SKILL_DIR` 脚本执行。

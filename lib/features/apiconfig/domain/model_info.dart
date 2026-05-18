@@ -29,6 +29,10 @@ class ModelInfo with _$ModelInfo {
     @JsonKey(name: 'output_modalities') @Default(['text']) List<String> outputModalities,
     @JsonKey(name: 'supports_tool_use') @Default(true) bool supportsToolUse,
     @JsonKey(name: 'supports_reasoning') @Default(false) bool supportsReasoning,
+    /// Raw upstream ID from the provider's `/models` response, only set
+    /// when the effective [id] was derived from `display_name` and differs
+    /// from the original listing ID (e.g. gateway routing prefix).
+    @JsonKey(name: 'upstream_id') String? upstreamId,
   }) = _ModelInfo;
 
   factory ModelInfo.fromJson(Map<String, dynamic> json) =>
@@ -38,4 +42,13 @@ class ModelInfo with _$ModelInfo {
   bool get supportsAudio => inputModalities.contains('audio');
   bool get supportsVideo => inputModalities.contains('video');
   bool get supportsImageGeneration => outputModalities.contains('image');
+
+  /// Secondary identifier shown when the upstream API uses a different ID
+  /// than what gets sent to chat completions (e.g. gateway routing prefixes),
+  /// or when the API identifier differs from the display name.
+  String? get modelSubtitle {
+    if (upstreamId != null) return upstreamId;
+    if (id != displayName) return id;
+    return null;
+  }
 }

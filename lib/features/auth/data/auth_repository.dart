@@ -23,7 +23,7 @@ class AuthRepository {
     final auth = AuthResponse.fromJson(data);
     // Sync the manager's cache so the next request is served from memory.
     await _tokenManager.updateTokens(auth.accessToken, auth.refreshToken);
-    await _saveUserInfo(auth.user.username, auth.user.email);
+    await _saveUserInfo(auth.user.username, auth.user.email, auth.user.role);
     return auth;
   }
 
@@ -40,7 +40,7 @@ class AuthRepository {
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
     final auth = AuthResponse.fromJson(data);
     await _tokenManager.updateTokens(auth.accessToken, auth.refreshToken);
-    await _saveUserInfo(auth.user.username, auth.user.email);
+    await _saveUserInfo(auth.user.username, auth.user.email, auth.user.role);
     return auth;
   }
 
@@ -81,11 +81,13 @@ class AuthRepository {
 
   Future<String?> getUsername() => _storage.read(key: AppConstants.usernameKey);
   Future<String?> getEmail() => _storage.read(key: AppConstants.emailKey);
+  Future<String?> getRole() => _storage.read(key: 'user_role');
 
-  Future<void> _saveUserInfo(String username, String email) async {
+  Future<void> _saveUserInfo(String username, String email, String role) async {
     await Future.wait([
       _storage.write(key: AppConstants.usernameKey, value: username),
       _storage.write(key: AppConstants.emailKey, value: email),
+      _storage.write(key: 'user_role', value: role),
     ]);
   }
 }

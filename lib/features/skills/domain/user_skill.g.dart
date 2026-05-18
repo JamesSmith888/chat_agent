@@ -16,9 +16,7 @@ _$UserSkillImpl _$$UserSkillImplFromJson(Map<String, dynamic> json) =>
       createdAt: DateTime.parse(json['createdAt'] as String),
       license: json['license'] as String?,
       compatibility: json['compatibility'] as String?,
-      metadata: (json['metadata'] as Map<String, dynamic>?)?.map(
-        (k, e) => MapEntry(k, e as String),
-      ),
+      metadata: json['metadata'] as Map<String, dynamic>?,
       allowedTools: json['allowedTools'] as String?,
       files:
           (json['files'] as List<dynamic>?)

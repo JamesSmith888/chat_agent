@@ -22,6 +22,7 @@ import '../../../mcp/presentation/mcp_notifier.dart';
 import '../../../subscriptions/presentation/subscription_notifier.dart';
 import '../../../memory/presentation/memory_notifier.dart';
 import '../../data/update_repository.dart';
+import '../../data/preference_repository.dart';
 import '../../domain/app_release.dart';
 import '../update_notifier.dart';
 import 'system_prompt_page.dart';
@@ -370,6 +371,11 @@ class SettingsPage extends ConsumerWidget {
                             context.push(AppConstants.approvalSettingsPath)
                         : null,
                   ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  _OutputCompressionTile(
+                    isLoggedIn: isLoggedIn,
+                    colorScheme: colorScheme,
+                  ),
                   if (Platform.isAndroid) ...[
                     const Divider(indent: 16, endIndent: 16, height: 1),
                     ListTile(
@@ -384,6 +390,27 @@ class SettingsPage extends ConsumerWidget {
                 ],
               ),
             ),
+
+            // ── Admin (role-gated) ────────────────────────────────────────
+            if (isLoggedIn &&
+                (userInfo.valueOrNull?.$3 == 'ADMIN' ||
+                    userInfo.valueOrNull?.$3 == 'ROLE_ADMIN')) ...[
+              _SectionHeader(
+                label: l10n.adminSettingsSection,
+                colorScheme: colorScheme,
+                theme: theme,
+              ),
+              AppCard(
+                child: ListTile(
+                  leading: Icon(Icons.admin_panel_settings_rounded,
+                      color: colorScheme.primary),
+                  title: Text(l10n.adminSettingsTitle),
+                  subtitle: Text(l10n.adminSettingsSubtitle),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push(AppConstants.adminSettingsPath),
+                ),
+              ),
+            ],
 
             // ── Appearance (theme + language) ─────────────────────────────
             _SectionHeader(
@@ -799,11 +826,13 @@ class SettingsPage extends ConsumerWidget {
 }
 
 /// Returns (username, email) tuple from secure storage.
-final _userInfoProvider = FutureProvider<(String, String)>((ref) async {
+final _userInfoProvider =
+    FutureProvider<(String, String, String)>((ref) async {
   final repo = ref.watch(authRepositoryProvider);
   final username = await repo.getUsername() ?? '';
   final email = await repo.getEmail() ?? '';
-  return (username, email);
+  final role = await repo.getRole() ?? '';
+  return (username, email, role);
 });
 
 /// Inline row that pairs a tile title with a tappable help icon.
@@ -1093,6 +1122,57 @@ class _UpdateDialog extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Output Compression Toggle
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/// Async provider that loads the persisted ``output_compression`` preference.
+final _outputCompressionProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final repo = ref.watch(preferenceRepositoryProvider);
+  final value = await repo.get(AppConstants.prefKeyOutputCompression);
+  // Default to true (enabled) when not set.
+  return value?.toLowerCase() != 'false';
+});
+
+class _OutputCompressionTile extends ConsumerWidget {
+  const _OutputCompressionTile({
+    required this.isLoggedIn,
+    required this.colorScheme,
+  });
+
+  final bool isLoggedIn;
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final asyncEnabled = ref.watch(_outputCompressionProvider);
+    final enabled = asyncEnabled.valueOrNull ?? true;
+
+    return SwitchListTile.adaptive(
+      secondary: Icon(Icons.compress_rounded, color: colorScheme.primary),
+      title: Text(l10n.outputCompressionTitle),
+      subtitle: Text(l10n.outputCompressionSubtitle),
+      value: isLoggedIn && enabled,
+      onChanged: isLoggedIn
+          ? (value) async {
+              try {
+                await ref
+                    .read(preferenceRepositoryProvider)
+                    .set(AppConstants.prefKeyOutputCompression,
+                        value ? 'true' : 'false');
+                ref.invalidate(_outputCompressionProvider);
+              } catch (_) {
+                if (context.mounted) {
+                  ref.notify.error(l10n.genericError);
+                }
+              }
+            }
+          : null,
     );
   }
 }

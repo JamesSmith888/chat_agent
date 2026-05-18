@@ -114,7 +114,7 @@ chat_agent/
 4. 终端命令使用清洗后的环境变量（仅 PATH / HOME / LANG）
 5. 输出截断（stdout+stderr 合计 100 KB）
 
-`http_request` 是 Python `desktop__http_request` 的客户端执行分支，用于经用户授权从桌面网络读取内网/配置中心只读 HTTP 资源。它只支持 `GET`、`http(s)`、无 URL 内嵌凭据，拒绝 `Authorization` / `Cookie` / `X-API-Key` 等敏感 header，响应限定为文本/JSON/XML/YAML/Form，默认 200 KB 上限、最多 3 次安全重定向。它不改变文件沙盒，也不替代 Python 服务端 `fetch_url` 的公网 SSRF 防护。
+`http_request` 是 Python `desktop__http_request` 的客户端执行分支，用于经用户授权从桌面网络读取内网/配置中心 HTTP 资源。它只支持 `GET` 与查询型 `POST`（Elasticsearch / Graylog / GraphQL 等搜索 API），仅允许 `http(s)`、无 URL 内嵌凭据，拒绝 `Authorization` / `Cookie` / `X-API-Key` 等敏感 header，响应限定为文本/JSON/XML/YAML/Form，默认 200 KB 上限、最多 3 次安全重定向。超限响应必须截断成功返回 `truncated=true`，且 `HttpClientResponse` body 读取只能使用单个 stream 订阅。它不改变文件沙盒，也不替代 Python 服务端 `fetch_url` 的公网 SSRF 防护。
 
 `_streamResponse` 在每次 SSE 请求前通过 `DesktopToolExecutor.isSupported` 检测并在请求体中设置 `desktop_connected: bool`。Python 侧 `prepare_tools` 回调据此动态移除 `desktop__*` 工具。
 
@@ -201,7 +201,7 @@ lib/features/workspace/
 
 ### 与服务端约束 #47 的契约
 
-客户端 `WorkspaceX.toRequestPayload()` 输出的 JSON 字段集合必须与服务端 `app/agent/workspace.py::validate_workspace_payload` allow-list 严格对齐——allow-list 之外字段服务端会静默丢弃。任何字段新增必须**双源同步**（Flutter 模型 + Python validator）。
+客户端 `WorkspaceX.toRequestPayload()` 输出的 JSON 字段集合必须与服务端 `app/agent/workspace.py::validate_workspace_payload` allow-list 严格对齐，当前包括 `project_context` 紧凑开发者上下文字段——allow-list 之外字段服务端会静默丢弃。任何字段新增必须**双源同步**（Flutter 模型 + Python validator）。
 
 ### 持久化
 

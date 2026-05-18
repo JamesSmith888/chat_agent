@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_constants.dart';
-import '../../../../core/theme/app_markdown_style.dart';
+import '../../../../core/widgets/app_markdown.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../chat/presentation/chat_notifier.dart';
 import '../../data/subscription_repository.dart';
@@ -303,24 +302,21 @@ class _InboxDetailSheetState extends ConsumerState<_InboxDetailSheet> {
                       style: theme.textTheme.bodyMedium,
                     )
                   else
-                    MarkdownBody(
-                      data: displayItem.content.isNotEmpty
-                          ? displayItem.content
-                          : (displayItem.summary ?? ''),
-                      selectable: true,
-                      styleSheet: buildAppMarkdownStyleSheet(context).copyWith(
-                        p: theme.textTheme.bodyMedium,
+                    SelectionArea(
+                      child: AppMarkdown(
+                        data: displayItem.content.isNotEmpty
+                            ? displayItem.content
+                            : (displayItem.summary ?? ''),
+                        onLinkTap: (url, title) async {
+                          final uri = Uri.tryParse(url);
+                          if (uri != null) {
+                            await launchUrl(
+                              uri,
+                              mode: LaunchMode.inAppBrowserView,
+                            );
+                          }
+                        },
                       ),
-                      onTapLink: (text, href, title) async {
-                        if (href == null) return;
-                        final uri = Uri.tryParse(href);
-                        if (uri != null) {
-                          await launchUrl(
-                            uri,
-                            mode: LaunchMode.inAppBrowserView,
-                          );
-                        }
-                      },
                     ),
                   // ── Citations ────────────────────────────────────────────
                   if (displayItem.citations.isNotEmpty) ...[

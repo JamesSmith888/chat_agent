@@ -19,7 +19,7 @@ class SkillRepository {
     required String body,
     String? license,
     String? compatibility,
-    Map<String, String>? metadata,
+    Map<String, dynamic>? metadata,
     String? allowedTools,
     List<Map<String, String>>? files, // [{filename, content}, ...]
   }) async {
@@ -58,7 +58,7 @@ class SkillRepository {
     required String body,
     String? license,
     String? compatibility,
-    Map<String, String>? metadata,
+    Map<String, dynamic>? metadata,
     String? allowedTools,
     List<Map<String, String>>? files, // null = leave unchanged, [] = delete all
   }) async {
@@ -70,8 +70,8 @@ class SkillRepository {
         'body': body,
         if (license != null) 'license': license,
         if (compatibility != null) 'compatibility': compatibility,
-        if (metadata != null) 'metadata': metadata,
-        if (allowedTools != null) 'allowedTools': allowedTools,
+        'metadata': metadata, // always include — Java sets null when absent
+        'allowedTools': allowedTools, // always include — Java sets null when absent
         'files': files, // explicitly pass null/list (full replace semantics)
       },
     );

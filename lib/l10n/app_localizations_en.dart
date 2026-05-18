@@ -136,6 +136,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get supplementRejectedTextTooLong => 'Supplement text is too long';
 
   @override
+  String get agentLearnedUndo => 'Undo';
+
+  @override
+  String get agentLearnedUndoSuccess => 'Undone';
+
+  @override
+  String get agentLearnedUndoFailed => 'Undo failed';
+
+  @override
   String get chatWelcomeTitle => 'Hi, I\'m your AI Agent';
 
   @override
@@ -650,6 +659,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'e.g. Requires Python 3.14+, macOS only';
 
   @override
+  String get skillsAllowedTools => 'Allowed Tools';
+
+  @override
+  String get skillsAllowedToolsHint =>
+      'Comma-separated tool names, e.g. web_search, fetch_url';
+
+  @override
+  String get skillsMetadata => 'Runtime Config';
+
+  @override
+  String get skillsMetadataEmpty => 'No runtime config';
+
+  @override
+  String get skillsAllowedToolsBadge => 'Tools';
+
+  @override
+  String get skillsMetadataBadge => 'Config';
+
+  @override
+  String get skillsFileSaving => 'Saving files…';
+
+  @override
   String get skillsScriptNotSupported =>
       'Skill instructions work fully; scripts/ execution is not yet implemented';
 
@@ -884,7 +915,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachmentPickerAudio => 'Audio';
 
   @override
-  String get attachmentSizeExceeded => 'File too large, skipped (max 20 MB)';
+  String get attachmentSizeExceeded => 'File too large, skipped (max 7 MB)';
+
+  @override
+  String get attachmentCountExceeded => 'Attachment limit reached (max 10)';
+
+  @override
+  String get clipboardPasteUnsupportedFile =>
+      'The clipboard file type is not supported. Use docx, xlsx, xls, txt, md, or csv documents.';
+
+  @override
+  String get clipboardPastePartialUnsupported =>
+      'Some clipboard files were not added because of type or size limits.';
 
   @override
   String get settingsAiConfig => 'AI Configuration';
@@ -1286,6 +1328,16 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '$count turn',
     );
     return '$_temp0';
+  }
+
+  @override
+  String chatStreamingContext(String percent) {
+    return 'Context $percent';
+  }
+
+  @override
+  String chatStreamingToolRound(int round) {
+    return 'Tool round $round';
   }
 
   @override
@@ -1908,6 +1960,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get approvalSettingsSubtitle => 'Tool-call authorization policy';
 
   @override
+  String get outputCompressionTitle => 'Tool Output Compression';
+
+  @override
+  String get outputCompressionSubtitle =>
+      'Strip noise from terminal output to reduce token usage';
+
+  @override
   String get approvalSettingsHelpTitle => 'What is auto-approval?';
 
   @override
@@ -2074,4 +2133,318 @@ class AppLocalizationsEn extends AppLocalizations {
   String workspaceBadgeTooltip(String name) {
     return 'Active workspace: $name';
   }
+
+  @override
+  String get chatToolRevertButton => 'Revert';
+
+  @override
+  String get chatToolReverted => 'Reverted';
+
+  @override
+  String get chatToolRevertSuccess => 'Edit reverted successfully';
+
+  @override
+  String get chatToolRevertFailed => 'Failed to revert edit';
+
+  @override
+  String get adminSettingsSection => 'Administration';
+
+  @override
+  String get adminSettingsTitle => 'System Settings';
+
+  @override
+  String get adminSettingsSubtitle => 'Manage Agent runtime parameters';
+
+  @override
+  String get adminSettingsSaveButton => 'Save';
+
+  @override
+  String get adminSettingsSaved => 'System settings saved';
+
+  @override
+  String get adminSettingsSavedAgentRefreshFailed =>
+      'System settings were saved, but Agent refresh failed; the next request will fetch the latest configuration again';
+
+  @override
+  String adminSettingsSaveFailed(String error) {
+    return 'Save failed: $error';
+  }
+
+  @override
+  String adminSettingsLoadError(String error) {
+    return 'Failed to load system settings: $error';
+  }
+
+  @override
+  String get adminCatAgentLoop => 'Agent Loop';
+
+  @override
+  String get adminCatTools => 'Tools';
+
+  @override
+  String get adminCatPlan => 'Plan';
+
+  @override
+  String get adminCatDraft => 'Draft';
+
+  @override
+  String get adminCatApproval => 'Approval';
+
+  @override
+  String get adminCatCheckpoint => 'Checkpoint';
+
+  @override
+  String get adminCatSubagent => 'Sub-Agent';
+
+  @override
+  String get adminCatContext => 'Context Window';
+
+  @override
+  String get adminKeyMaxToolRounds => 'Max Tool Rounds';
+
+  @override
+  String get adminDescMaxToolRounds =>
+      'Base tool-call round limit per Agent.iter() (1-100)';
+
+  @override
+  String get adminKeyNonPlanMaxToolRounds => 'Non-Plan Tool Rounds';
+
+  @override
+  String get adminDescNonPlanMaxToolRounds =>
+      'Non-plan-path tool budget (4-50)';
+
+  @override
+  String get adminKeyWebSearchMaxConcurrent => 'Search Concurrency';
+
+  @override
+  String get adminDescWebSearchMaxConcurrent =>
+      'Per-turn concurrent web_search cap (1-10)';
+
+  @override
+  String get adminKeyToolDenyRules => 'Tool Deny Rules';
+
+  @override
+  String get adminDescToolDenyRules =>
+      'Comma-separated tool name glob patterns to deny';
+
+  @override
+  String get adminKeySkillContextToolNarrowingEnabled => 'Skill Tool Narrowing';
+
+  @override
+  String get adminDescSkillContextToolNarrowingEnabled =>
+      'Suppress irrelevant tool groups when a Skill declares allowedTools';
+
+  @override
+  String get adminKeyToolOutputCompressionEnabled => 'Output Compression';
+
+  @override
+  String get adminDescToolOutputCompressionEnabled =>
+      'Terminal output compression master switch';
+
+  @override
+  String get adminKeyToolOutputCompressionLevel => 'Compression Level';
+
+  @override
+  String get adminDescToolOutputCompressionLevel => 'off | basic | aggressive';
+
+  @override
+  String get adminKeyPlanStepFailedAction => 'Step Failure Action';
+
+  @override
+  String get adminDescPlanStepFailedAction => 'abort | skip | retry_once';
+
+  @override
+  String get adminKeyPlanStepToolBudgetSimple => 'Simple Step Budget';
+
+  @override
+  String get adminDescPlanStepToolBudgetSimple =>
+      'Simple step tool budget (2-50)';
+
+  @override
+  String get adminKeyPlanStepToolBudgetMedium => 'Medium Step Budget';
+
+  @override
+  String get adminDescPlanStepToolBudgetMedium =>
+      'Medium step tool budget (4-50)';
+
+  @override
+  String get adminKeyPlanStepToolBudgetComplex => 'Complex Step Budget';
+
+  @override
+  String get adminDescPlanStepToolBudgetComplex =>
+      'Complex step tool budget (8-50)';
+
+  @override
+  String get adminKeyPlanEndStateEvalEnabled => 'End-State Evaluation';
+
+  @override
+  String get adminDescPlanEndStateEvalEnabled =>
+      'End-state plan LLM summariser master switch';
+
+  @override
+  String get adminKeyDraftMaxContinuations => 'Draft Max Continuations';
+
+  @override
+  String get adminDescDraftMaxContinuations =>
+      'Max draft-continuation turns (1-50)';
+
+  @override
+  String get adminKeyDefaultApprovalMode => 'Default Approval Mode';
+
+  @override
+  String get adminDescDefaultApprovalMode =>
+      'manual | conservative | permissive';
+
+  @override
+  String get adminKeyHitlPendingTtlSeconds => 'HITL Timeout';
+
+  @override
+  String get adminDescHitlPendingTtlSeconds =>
+      'Outstanding HITL interrupt TTL seconds (60-86400)';
+
+  @override
+  String get adminKeyCheckpointTtlHours => 'Checkpoint TTL';
+
+  @override
+  String get adminDescCheckpointTtlHours =>
+      'Checkpoint data retention hours (1-8760)';
+
+  @override
+  String get adminKeySubagentEnabled => 'Sub-Agent Enabled';
+
+  @override
+  String get adminDescSubagentEnabled => 'Research sub-agent master switch';
+
+  @override
+  String get adminKeySubagentMaxIterations => 'Sub-Agent Max Iterations';
+
+  @override
+  String get adminDescSubagentMaxIterations =>
+      'Sub-agent tool-round budget (2-40)';
+
+  @override
+  String get adminKeySubagentTimeoutSeconds => 'Sub-Agent Timeout';
+
+  @override
+  String get adminDescSubagentTimeoutSeconds =>
+      'Sub-agent wall-clock timeout seconds (30-600)';
+
+  @override
+  String get adminKeyContextWindowSlideThreshold => 'Slide Threshold';
+
+  @override
+  String get adminDescContextWindowSlideThreshold =>
+      'Tail-sliding compaction trigger fraction (0.3-0.9)';
+
+  @override
+  String get adminKeyContextWindowCriticalThreshold => 'Critical Threshold';
+
+  @override
+  String get adminDescContextWindowCriticalThreshold =>
+      'Mid-turn hard-break threshold (0.6-0.95)';
+
+  @override
+  String get adminHelpClose => 'Close';
+
+  @override
+  String get adminHelpMaxToolRounds =>
+      'Maximum number of tool-call rounds per single Agent run.\n\nExample: Set to 25 means the Agent can call tools (search, read files, generate images, etc.) up to 25 times before it must stop. A simple task like checking the weather may only need 1-2 rounds, while writing a long article may use all 25.\n\nToo low cuts off complex tasks; too high wastes tokens.';
+
+  @override
+  String get adminHelpNonPlanMaxToolRounds =>
+      'Tool-round cap for non-plan (simple chat) requests.\n\nExample: When a user asks a casual question that doesn\'t trigger a plan, the Agent gets at most 8 rounds. This prevents simple questions from consuming too many resources.\n\nIf complex non-plan tasks are frequently cut short, consider raising this.';
+
+  @override
+  String get adminHelpWebSearchMaxConcurrent =>
+      'Maximum concurrent web searches per turn.\n\nExample: Set to 3 means the Agent can fire up to 3 search requests simultaneously — like opening 3 browser tabs at once.\n\nToo high may trigger search API rate limits; too low slows multi-topic research.';
+
+  @override
+  String get adminHelpToolDenyRules =>
+      'Comma-separated glob patterns of tool names to block.\n\nExample: \"desktop__*\" blocks all desktop tools; \"generate_image,run_code\" blocks image generation and code execution. Leave empty to allow all tools.\n\nUseful for temporarily restricting Agent capabilities.';
+
+  @override
+  String get adminHelpSkillContextToolNarrowingEnabled =>
+      'When a Skill declares an allowedTools list, automatically hide unrelated tools from the Agent.\n\nExample: After activating an \"HTTP Config Query\" Skill, the Agent won\'t see tools like \"generate_image\" or \"save_draft\" — only HTTP request and web search remain visible.\n\nDisabling this lets the Agent see all tools, but it may waste rounds calling irrelevant ones.';
+
+  @override
+  String get adminHelpToolOutputCompressionEnabled =>
+      'Whether to compress long tool outputs before feeding them to the model.\n\nExample: A command returns 5,000 lines of logs — with compression enabled, only key info (errors, summaries) is kept, greatly reducing token usage.\n\nDisable for scenarios requiring exact raw output (e.g. debugging).';
+
+  @override
+  String get adminHelpToolOutputCompressionLevel =>
+      'How aggressively tool outputs are compressed.\n\n• off: No compression, full raw text\n• basic: Remove blank lines and repetition\n• aggressive: Keep only key summaries and errors\n\nExample: A 1,000-line build log might shrink to 300 lines with basic, or 50 lines with aggressive.';
+
+  @override
+  String get adminHelpPlanStepFailedAction =>
+      'What to do when a plan step fails.\n\n• abort: Stop the entire plan immediately\n• skip: Skip the failed step, continue with the next\n• retry_once: Retry once, then skip if still failing\n\nExample: Step 3 of a 5-step article plan (\"generate cover image\") fails — abort abandons the whole article; skip continues writing the remaining sections.';
+
+  @override
+  String get adminHelpPlanStepToolBudgetSimple =>
+      'Tool-call budget for steps marked as simple.\n\nExample: \"Write an introduction paragraph\" — typically needs 1-2 searches plus 1 draft save, well within 8 rounds.\n\nToo low may prevent even simple steps from completing.';
+
+  @override
+  String get adminHelpPlanStepToolBudgetMedium =>
+      'Tool-call budget for medium-complexity steps.\n\nExample: \"Research and write a product comparison\" needs multiple searches, parameter comparison, and draft writes — around 18 rounds.\n\nThis is the default tier for most regular plan steps.';
+
+  @override
+  String get adminHelpPlanStepToolBudgetComplex =>
+      'Tool-call budget for complex steps.\n\nExample: \"Research 10 brands and write individual reviews\" requires extensive searching and multiple writes — up to 35 rounds.\n\nOnly used when a step is explicitly marked as complex.';
+
+  @override
+  String get adminHelpPlanEndStateEvalEnabled =>
+      'After all plan steps finish, have an LLM judge the overall quality.\n\nExample: After writing a 5-step article, the evaluator checks whether all sections are complete and nothing the user requested is missing.\n\nDisabling skips the quality check. Plans with only 1-2 steps automatically skip evaluation to save cost.';
+
+  @override
+  String get adminHelpDraftMaxContinuations =>
+      'Maximum continuation turns for drafts outside of a plan.\n\nExample: User says \"write me an article\" without triggering plan mode — the Agent can append/revise the draft for up to 10 rounds.\n\nToo low may cut long articles short.';
+
+  @override
+  String get adminHelpDefaultApprovalMode =>
+      'Default tool-call approval policy.\n\n• manual: Every sensitive operation requires explicit user confirmation (safest)\n• conservative: Low-risk ops auto-approved; high-risk still requires confirmation\n• permissive: Most ops auto-approved; only extreme-risk asks for confirmation\n\nExample: In manual mode the Agent asks before every command; in permissive mode only dangerous operations like file deletion prompt you.';
+
+  @override
+  String get adminHelpHitlPendingTtlSeconds =>
+      'How long the Agent waits for user confirmation (seconds).\n\nExample: The Agent asks to run a command and waits for your approval. If you don\'t respond within 1,800 seconds (30 minutes), the request expires.\n\nToo short means you might miss it; too long risks stale operations being accidentally approved.';
+
+  @override
+  String get adminHelpCheckpointTtlHours =>
+      'How long conversation state snapshots are kept on the server (hours).\n\nExample: Set to 48 means your conversation state from 2 days ago is still available to resume. Older states are automatically cleaned up.\n\nToo short may prevent resuming a conversation the next day.';
+
+  @override
+  String get adminHelpSubagentEnabled =>
+      'Whether the Agent can dispatch a sub-agent for research.\n\nExample: While writing an article, the main Agent sends a sub-agent to research a topic. The sub-agent searches and summarizes, then returns distilled findings — keeping the main Agent\'s context clean.\n\nDisabling forces all research to happen in the main Agent.';
+
+  @override
+  String get adminHelpSubagentMaxIterations =>
+      'Maximum tool rounds a sub-agent can use.\n\nExample: A sub-agent researching \"latest AI frameworks\" can use up to 25 rounds of search + fetch.\n\nToo low may produce shallow research; too high slows overall response time.';
+
+  @override
+  String get adminHelpSubagentTimeoutSeconds =>
+      'Maximum wall-clock time for a sub-agent (seconds).\n\nExample: Set to 120 means the sub-agent must finish within 2 minutes, even if it hasn\'t used all its tool rounds.\n\nThis prevents a stuck sub-agent from blocking the user indefinitely.';
+
+  @override
+  String get adminHelpContextWindowSlideThreshold =>
+      'Context usage fraction that triggers sliding-window compression.\n\nExample: With a 128K token window and threshold 0.6, compression kicks in at ~77K tokens used — older messages are summarized to free up space.\n\nToo low compresses too aggressively (losing useful context); too high risks hitting the hard limit.';
+
+  @override
+  String get adminHelpContextWindowCriticalThreshold =>
+      'Context usage fraction that triggers an emergency hard break.\n\nExample: At 0.85, when token usage exceeds 85% the Agent immediately stops its tool loop and returns what it has — preventing a request failure from hitting the model\'s hard token limit.\n\nThis is the last safety net and should always be above the slide threshold.';
+
+  @override
+  String get agentLearnedTitle => 'Agent Self-Learning';
+
+  @override
+  String get agentLearnedMemory => 'Memory updated';
+
+  @override
+  String get agentLearnedSkillPatch => 'Skill optimized';
+
+  @override
+  String get agentLearnedSkillSuggestion => 'Skill suggestion';
+
+  @override
+  String get agentLearnedExperienceLesson => 'Experience learned';
+
+  @override
+  String get agentLearnedFailureLesson => 'Correction learned';
 }

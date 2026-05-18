@@ -2,7 +2,7 @@ name: chat_agent
 description: "AI Chat Agent mobile application"
 publish_to: 'none'
 
-version: 0.1.20+21
+version: 0.1.21+22
 
 environment:
   sdk: ^3.11.1
@@ -31,7 +31,6 @@ dependencies:
   # Data models
   freezed_annotation: ^2.4.4
   json_annotation: ^4.9.0
-  flutter_markdown_plus: ^1.0.7
   gpt_markdown: ^1.1.6
   highlight: ^0.7.0
   flutter_highlight: ^0.7.0
@@ -57,8 +56,8 @@ dependencies:
   # Path manipulation (used by DesktopToolExecutor)
   path: ^1.9.0
 
-  # Desktop clipboard image reading for paste-to-attach (macOS / Windows / Linux)
-  pasteboard: ^0.2.0
+  # Desktop clipboard attachment reading for paste-to-attach (files/images/text)
+  pasteboard: ^0.5.0
 
   # Cached network images with shimmer placeholder (used by MarkdownImage widget)
   cached_network_image: ^3.4.1

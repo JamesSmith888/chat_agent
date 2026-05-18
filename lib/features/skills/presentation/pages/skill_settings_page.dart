@@ -83,8 +83,10 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
     final bodyCtrl = TextEditingController(text: initialBody);
     final licenseCtrl = TextEditingController(text: initialLicense);
     final compatCtrl = TextEditingController(text: initialCompatibility);
+    final allowedToolsCtrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
     final pendingFiles = <Map<String, String>>[];
+    final deletedFilenames = <String>{};
 
     try {
       final confirmed = await Navigator.of(context).push<bool>(
@@ -98,10 +100,12 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
             bodyCtrl: bodyCtrl,
             licenseCtrl: licenseCtrl,
             compatCtrl: compatCtrl,
+            allowedToolsCtrl: allowedToolsCtrl,
             formKey: formKey,
             nameEnabled: initialName.isEmpty,
             pendingFiles: pendingFiles,
             existingFiles: const [],
+            deletedFilenames: deletedFilenames,
             isCreate: true,
           ),
         ),
@@ -123,7 +127,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
               files: pendingFiles.isEmpty ? null : pendingFiles,
             );
         if (error != null && context.mounted) {
-          _showSnackBar(error, isError: true);
+          _showNotification(error, isError: true);
         }
       }
     } finally {
@@ -132,6 +136,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
       bodyCtrl.dispose();
       licenseCtrl.dispose();
       compatCtrl.dispose();
+      allowedToolsCtrl.dispose();
     }
   }
 
@@ -205,7 +210,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
 
         final parsed = _parseSkillMd(content);
         if (parsed == null) {
-          _showSnackBar(l10n.skillsImportInvalidFormat, isError: true);
+          _showNotification(l10n.skillsImportInvalidFormat, isError: true);
           return;
         }
 
@@ -273,7 +278,7 @@ class _SkillSettingsPageState extends ConsumerState<SkillSettingsPage> {
     );
   }
 
-  void _showSnackBar(String message, {bool isError = false}) {
+  void _showNotification(String message, {bool isError = false}) {
     if (isError) {
       ref.notify.error(message);
     } else {
@@ -295,13 +300,16 @@ class _SkillFormPage extends StatefulWidget {
     required this.bodyCtrl,
     required this.licenseCtrl,
     required this.compatCtrl,
+    required this.allowedToolsCtrl,
     required this.formKey,
     required this.nameEnabled,
     required this.pendingFiles,
     required this.existingFiles,
+    required this.deletedFilenames,
     required this.isCreate,
     this.skillId,
     this.skillName,
+    this.metadata,
   });
 
   final String title;
@@ -311,13 +319,16 @@ class _SkillFormPage extends StatefulWidget {
   final TextEditingController bodyCtrl;
   final TextEditingController licenseCtrl;
   final TextEditingController compatCtrl;
+  final TextEditingController allowedToolsCtrl;
   final GlobalKey<FormState> formKey;
   final bool nameEnabled;
   final List<Map<String, String>> pendingFiles;
   final List<SkillFileInfo> existingFiles;
+  final Set<String> deletedFilenames;
   final bool isCreate;
   final String? skillId;
   final String? skillName;
+  final Map<String, dynamic>? metadata;
 
   @override
   State<_SkillFormPage> createState() => _SkillFormPageState();
@@ -330,7 +341,8 @@ class _SkillFormPageState extends State<_SkillFormPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -391,6 +403,7 @@ class _SkillFormPageState extends State<_SkillFormPage> {
             _FilesSection(
               pendingFiles: widget.pendingFiles,
               existingFiles: widget.existingFiles,
+              deletedFilenames: widget.deletedFilenames,
               skillId: widget.skillId,
               isCreate: widget.isCreate,
               onChanged: () => setState(() {}),
@@ -442,6 +455,38 @@ class _SkillFormPageState extends State<_SkillFormPage> {
                   border: const OutlineInputBorder(),
                 ),
               ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: widget.allowedToolsCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.skillsAllowedTools,
+                  hintText: l10n.skillsAllowedToolsHint,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              if (widget.metadata != null && widget.metadata!.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(l10n.skillsMetadata, style: theme.textTheme.labelMedium),
+                const SizedBox(height: 4),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest.withAlpha(100),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: colorScheme.outlineVariant),
+                  ),
+                  child: Text(
+                    widget.metadata!.entries
+                        .map((e) => '${e.key}: ${e.value}')
+                        .join('\n'),
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
             ],
             const SizedBox(height: 32),
 
@@ -473,6 +518,7 @@ class _FilesSection extends StatefulWidget {
   const _FilesSection({
     required this.pendingFiles,
     required this.existingFiles,
+    required this.deletedFilenames,
     required this.isCreate,
     required this.onChanged,
     this.skillId,
@@ -480,6 +526,7 @@ class _FilesSection extends StatefulWidget {
 
   final List<Map<String, String>> pendingFiles;
   final List<SkillFileInfo> existingFiles;
+  final Set<String> deletedFilenames;
   final bool isCreate;
   final VoidCallback onChanged;
   final String? skillId;
@@ -489,8 +536,6 @@ class _FilesSection extends StatefulWidget {
 }
 
 class _FilesSectionState extends State<_FilesSection> {
-  final _filesToDelete = <String>{};
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -498,7 +543,7 @@ class _FilesSectionState extends State<_FilesSection> {
     final theme = Theme.of(context);
 
     final visibleExisting = widget.existingFiles
-        .where((f) => !_filesToDelete.contains(f.filename))
+        .where((f) => !widget.deletedFilenames.contains(f.filename))
         .toList();
 
     return Column(
@@ -535,8 +580,13 @@ class _FilesSectionState extends State<_FilesSection> {
             (f) => _ExistingFileRow(
               file: f,
               skillId: widget.skillId,
+              pendingFiles: widget.pendingFiles,
+              deletedFilenames: widget.deletedFilenames,
               onDelete: () => setState(() {
-                _filesToDelete.add(f.filename);
+                widget.deletedFilenames.add(f.filename);
+                widget.onChanged();
+              }),
+              onEdited: () => setState(() {
                 widget.onChanged();
               }),
             ),
@@ -752,11 +802,17 @@ class _ExistingFileRow extends ConsumerWidget {
   const _ExistingFileRow({
     required this.file,
     required this.onDelete,
+    required this.onEdited,
+    required this.pendingFiles,
+    required this.deletedFilenames,
     this.skillId,
   });
 
   final SkillFileInfo file;
   final VoidCallback onDelete;
+  final VoidCallback onEdited;
+  final List<Map<String, String>> pendingFiles;
+  final Set<String> deletedFilenames;
   final String? skillId;
 
   @override
@@ -781,9 +837,9 @@ class _ExistingFileRow extends ConsumerWidget {
         children: [
           if (skillId != null)
             IconButton(
-              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              icon: const Icon(Icons.edit_outlined, size: 18),
               tooltip: l10n.skillsEditFile,
-              onPressed: () => _viewFile(context, ref, skillId!),
+              onPressed: () => _editFile(context, ref, skillId!),
             ),
           IconButton(
             icon: Icon(
@@ -799,7 +855,7 @@ class _ExistingFileRow extends ConsumerWidget {
     );
   }
 
-  Future<void> _viewFile(
+  Future<void> _editFile(
     BuildContext context,
     WidgetRef ref,
     String skillId,
@@ -822,8 +878,10 @@ class _ExistingFileRow extends ConsumerWidget {
 
     if (!context.mounted) return;
     final contentCtrl = TextEditingController(text: content);
+    final formKey = GlobalKey<FormState>();
+    final l10n = AppLocalizations.of(context)!;
 
-    await Navigator.of(context).push(
+    final confirmed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (ctx) => Scaffold(
@@ -834,24 +892,64 @@ class _ExistingFileRow extends ConsumerWidget {
             ),
             leading: IconButton(
               icon: const Icon(Icons.close),
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: () => Navigator.pop(ctx, false),
             ),
           ),
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            child: TextField(
-              controller: contentCtrl,
-              readOnly: true,
-              maxLines: null,
-              expands: true,
-              textAlignVertical: TextAlignVertical.top,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          body: Form(
+            key: formKey,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: contentCtrl,
+                      maxLines: null,
+                      expands: true,
+                      textAlignVertical: TextAlignVertical.top,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                      ),
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                      ),
+                      validator: (v) => (v == null || v.isEmpty)
+                          ? l10n.skillsFileContentRequired
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SafeArea(
+                      child: FilledButton(
+                        onPressed: () {
+                          if (formKey.currentState!.validate()) {
+                            Navigator.pop(ctx, true);
+                          }
+                        },
+                        child: Text(l10n.skillsFileSaved),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
+
+    if (confirmed == true) {
+      // Move existing file to pending (edited) + mark old as deleted
+      deletedFilenames.add(file.filename);
+      pendingFiles.add({
+        'filename': file.filename,
+        'content': contentCtrl.text,
+      });
+      onEdited();
+    }
     contentCtrl.dispose();
   }
 }
@@ -949,36 +1047,34 @@ class _SkillCard extends ConsumerWidget {
                         ),
                         if (skill.files.isNotEmpty) ...[
                           const SizedBox(width: 6),
-                          Tooltip(
-                            message: l10n.skillsFiles,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colorScheme.secondaryContainer,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.attach_file_rounded,
-                                    size: 10,
-                                    color: colorScheme.onSecondaryContainer,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    '${skill.files.length}',
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: colorScheme.onSecondaryContainer,
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          _SkillBadge(
+                            icon: Icons.attach_file_rounded,
+                            label: '${skill.files.length}',
+                            tooltip: l10n.skillsFiles,
+                            color: colorScheme.secondaryContainer,
+                            onColor: colorScheme.onSecondaryContainer,
+                          ),
+                        ],
+                        if (skill.allowedTools != null &&
+                            skill.allowedTools!.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          _SkillBadge(
+                            icon: Icons.build_circle_outlined,
+                            label: l10n.skillsAllowedToolsBadge,
+                            tooltip: skill.allowedTools!,
+                            color: colorScheme.tertiaryContainer,
+                            onColor: colorScheme.onTertiaryContainer,
+                          ),
+                        ],
+                        if (skill.metadata != null &&
+                            skill.metadata!.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          _SkillBadge(
+                            icon: Icons.settings_outlined,
+                            label: l10n.skillsMetadataBadge,
+                            tooltip: skill.metadata!.keys.join(', '),
+                            color: colorScheme.surfaceContainerHighest,
+                            onColor: colorScheme.onSurfaceVariant,
                           ),
                         ],
                       ],
@@ -1025,8 +1121,12 @@ class _SkillCard extends ConsumerWidget {
     final licenseCtrl = TextEditingController(text: skill.license ?? '');
     final compatCtrl = TextEditingController(text: skill.compatibility ?? '');
     final nameCtrl = TextEditingController(text: skill.name);
+    final allowedToolsCtrl = TextEditingController(
+      text: skill.allowedTools ?? '',
+    );
     final formKey = GlobalKey<FormState>();
     final pendingFiles = <Map<String, String>>[];
+    final deletedFilenames = <String>{};
 
     try {
       final confirmed = await Navigator.of(context).push<bool>(
@@ -1040,18 +1140,59 @@ class _SkillCard extends ConsumerWidget {
             bodyCtrl: bodyCtrl,
             licenseCtrl: licenseCtrl,
             compatCtrl: compatCtrl,
+            allowedToolsCtrl: allowedToolsCtrl,
             formKey: formKey,
             nameEnabled: false,
             pendingFiles: pendingFiles,
             existingFiles: skill.files,
+            deletedFilenames: deletedFilenames,
             isCreate: false,
             skillId: skill.id,
             skillName: skill.name,
+            metadata: skill.metadata,
           ),
         ),
       );
 
       if (confirmed == true && context.mounted) {
+        // --- Determine the files payload for full-replace semantics ---
+        // Java API: files=null → keep existing; files=[list] → delete all + recreate
+        final hasFileChanges =
+            pendingFiles.isNotEmpty || deletedFilenames.isNotEmpty;
+
+        List<Map<String, String>>? filesPayload;
+        if (hasFileChanges) {
+          // Collect retained existing files (those NOT deleted and NOT
+          // already overridden by a pending file with the same name).
+          final pendingNames = pendingFiles.map((f) => f['filename']!).toSet();
+          final retainedExisting = skill.files
+              .where(
+                (f) =>
+                    !deletedFilenames.contains(f.filename) &&
+                    !pendingNames.contains(f.filename),
+              )
+              .toList();
+
+          // Lazy-load content for retained existing files
+          final repo = ref.read(skillRepositoryProvider);
+          final loadedExisting = <Map<String, String>>[];
+          for (final f in retainedExisting) {
+            try {
+              final content = await repo.getFileContent(
+                skillId: skill.id,
+                filename: f.filename,
+              );
+              loadedExisting.add({'filename': f.filename, 'content': content});
+            } catch (_) {
+              // Skip files that fail to load — best effort
+            }
+          }
+
+          filesPayload = [...loadedExisting, ...pendingFiles];
+        }
+
+        final allowedToolsText = allowedToolsCtrl.text.trim();
+
         final error = await ref
             .read(skillNotifierProvider.notifier)
             .update(
@@ -1064,7 +1205,9 @@ class _SkillCard extends ConsumerWidget {
               compatibility: compatCtrl.text.trim().isEmpty
                   ? null
                   : compatCtrl.text.trim(),
-              files: pendingFiles.isEmpty ? null : pendingFiles,
+              metadata: skill.metadata,
+              allowedTools: allowedToolsText.isEmpty ? null : allowedToolsText,
+              files: filesPayload,
             );
         if (error != null && context.mounted) {
           ProviderScope.containerOf(
@@ -1078,6 +1221,7 @@ class _SkillCard extends ConsumerWidget {
       bodyCtrl.dispose();
       licenseCtrl.dispose();
       compatCtrl.dispose();
+      allowedToolsCtrl.dispose();
     }
   }
 
@@ -1112,6 +1256,49 @@ class _SkillCard extends ConsumerWidget {
       // installed IDs from the server — the item reverts to "not installed".
       ref.invalidate(marketplaceNotifierProvider);
     }
+  }
+}
+
+class _SkillBadge extends StatelessWidget {
+  const _SkillBadge({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.color,
+    required this.onColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final Color color;
+  final Color onColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 10, color: onColor),
+            const SizedBox(width: 3),
+            Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: onColor, fontSize: 10),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

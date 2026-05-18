@@ -189,7 +189,11 @@ SSE 流收到 `tool_call` 事件时，由 `_isClientExecutedTool(toolName)` 判�
 
 `desktop__check_environment` 对应 `DesktopToolExecutor.executeCommand('check_environment', args)`：只检查 Python active Skill contract 声明过的 env 名称在桌面 app 进程环境里是否存在，结果仅含 `name` / `present` / `source=desktop_process_env`，禁止返回值、长度、hash、前缀或任何可派生 secret 的信息。
 
-`desktop__http_request` 对应 `DesktopToolExecutor.executeCommand('http_request', args)`：仅执行只读 GET，用于 Python 已经完成授权判断后的内网/配置中心 HTTP 查询；客户端仍必须执行 GET-only、http(s)-only、敏感 header 拒绝、文本响应、响应大小、重定向上限等防护。Python 可传 `url_from_env` 与 `auth_from_env` 让 Flutter 本地读取 env 并注入 URL/Auth，secret 值不得回传给 Python 或模型；客户端必须在初始 URL 和每次重定向后校验 `allowed_hosts`。该命令的结果同其他 desktop 工具一样 POST 回 `/client-tool-result`，不得在客户端自行解释业务含义。
+`desktop__http_request` 对应 `DesktopToolExecutor.executeCommand('http_request', args)`：执行授权后的桌面网络 HTTP 查询，支持 `GET` 与查询型 `POST`（如 Elasticsearch `_search`、Graylog `/search/messages`、GraphQL），用于 Python 已经完成授权判断后的内网/配置中心读取；客户端仍必须执行 GET/POST-only、`http(s)`-only、敏感 header 拒绝、文本/JSON/XML/YAML/Form 响应、响应大小、重定向上限等防护。Python 可传 `url_from_env` 与 `auth_from_env` 让 Flutter 本地读取 env 并注入 URL/Auth，secret 值不得回传给 Python 或模型；客户端必须在初始 URL 和每次重定向后校验 `allowed_hosts`。响应超过 `max_response_bytes` 时必须成功返回已读前缀并设置 `truncated=true`，不得硬拒绝；body 读取一旦开始只能由当前 `HttpClientResponse` 订阅消费，禁止在同一响应上再次调用 `drain()` 或附加第二个监听器。该命令的结果同其他 desktop 工具一样 POST 回 `/client-tool-result`，不得在客户端自行解释业务含义。
+
+`desktop__install_skill_directory` 对应 `DesktopToolExecutor.executeCommand('install_skill_directory', args)`（兼容别名 `package_skill_directory`）：只读取经过 `_resolveAndValidatePath` realpath + workspace/root allow-list 校验的本地目录，要求目录下存在 `SKILL.md`，递归打包 UTF-8 文本文件，跳过 symlink、二进制、依赖/build 目录和超限文件，返回 `{root_path, skill_markdown, files, skipped, total_files, total_chars}` 给 Python；客户端不写 Java、不解释 frontmatter、不保存完整包到本地 conversation cache。
+
+`desktop__run_skill_script` 对应 `DesktopToolExecutor.executeCommand('run_skill_script', args)`，但普通 SSE `tool_call` 会由 Python 抑制：Python 先从 Java/builtin Skill store 解析 `files` bundle，再通过 `silent_tool_call` 或 PC worker request 下发给客户端。Flutter 只 materialize 已解析 bundle 到临时目录，设置 `CLAUDE_SKILL_DIR` / `SKILL_DIR`，用 `Process.run(exe, [scriptPath, ...args])` 无 shell 执行并在 finally 删除目录。移动端本机不执行脚本；只有连接 PC worker 时才经同一 executor 路径执行。
 
 ### Accessibility 状态上报
 
@@ -233,6 +237,17 @@ Flutter 端契约（与服务端约束 #116 对齐）：
 - **持久化**：`conversation_repository.dart` 在 `_messageToJson` / `_messageFromJson` 中序列化 `generatedImages` 数组（与 `relatedImages` / `relatedVideos` 同模式），保证重新加载会话仍能展示。
 - **渲染 + markdown dedup + 图片操作**：`GeneratedImagesGallery`（`widgets/generated_images_gallery.dart`）插入在助手消息文本气泡之后、动作栏之前。渲染前用 `extractGeneratedImageMarkdownUrls(...)`（`!\[[^\]]*\]\(([^)\s]+)`）扫描 `message.content`，过滤掉 `imageUrl` 已出现在 markdown 中的条目——LLM 如实回显 markdown 的 happy path 下不会重复显示，丢失 markdown 时仍会 surface 图片。图库必须是紧凑横向缩略图列表，多图不纵向堆叠；组件自身不渲染标题或额外内边距；点击图片本体进入全屏查看，右上角只保留保存/下载、复制图片链接两个小型悬浮图标按钮。保存/下载使用系统 save dialog 与应用级通知系统，禁止 `SnackBar`。复用 `MarkdownImage` widget 同时支持 `file://` 与 `https://`。l10n 键：`chatGeneratedImage*`。
 - **`progress` / 临时态边界**：`generatedImages` 与 `relatedImages` 同样进入本地持久化（与 `subagent_progress` 仅内存的 `progress` 字段相反）——这是必须的，否则重载会话后用户会再次面对"模型当时没回显图片"的场景。
+
+### `file_edit_applied` 文件编辑回滚
+
+`codebase__edit_file` 在 `dry_run=False` 成功后，Flutter 侧 `DesktopToolExecutor.editFile()` 在写入前自动备份原始内容到内存栈，返回 `backup_id`。Python 侧通过 `file_edit_applied` SSE 事件把 `backup_id` 下发给客户端。
+
+Flutter 端契约：
+- **解析**：`chat_repository.dart::parseChatStreamEvent(...)` 必须识别 `type == "file_edit_applied"` 并发出 `FileEditAppliedEvent(toolCallId, path, backupId, editCount)`，`backupId` 为空时返回 `null` 跳过。
+- **状态合并**：`chat_notifier.dart` 两个 SSE 处理 switch 都必须 `case FileEditAppliedEvent` 调 `_attachFileEditBackupId(messageId, toolCallId, backupId)`，把 `backupId` 关联到对应 `ToolCallItem`。
+- **持久化**：`conversation_repository.dart` 在 `_toolCallToJson` / `_toolCallFromJson` 中序列化 `backupId` 与 `reverted` 字段，保证重新加载会话仍能展示 Revert 按钮或"已撤销"状态。
+- **Revert UI**：`_ToolCallCard` 在 `codebase__edit_file` 工具结果区域，当 `backupId != null && !reverted` 时渲染 `_RevertEditButton`；点击调用 `chatNotifier.revertFileEdit(messageId, toolCallId, backupId)` → `DesktopToolExecutor.executeCommand('revert_edit', {'backup_id': backupId})`；成功后标记 `reverted: true` 展示"已撤销"标签。
+- **备份栈限制**：per-file FIFO 10 条 / 全局 FIFO 50 条（`_maxBackupsPerFile` / `_maxBackupsGlobal`），内存中持有，应用重启后丢失。`backupId` 一次性消费，Revert 成功后从内存栈移除，防止重复撤销。
 
 `MarkdownImage` widget（`lib/features/chat/presentation/widgets/markdown_image.dart`）处理 AI 回复中嵌入的图片 URL。URL 方案三分支：`https://` → `CachedNetworkImage`（加载中 shimmer 占位，点击全屏 `InteractiveViewer`）；`file:///` → `Image.file()`（仅非 Web 平台，用于 `desktop__preview_image` / `generate_image` 本地持久化路径）；其他方案 → `SizedBox.shrink()`。详见约束 #11 / #16。
 

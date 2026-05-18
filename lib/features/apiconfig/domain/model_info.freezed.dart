@@ -50,6 +50,12 @@ mixin _$ModelInfo {
   @JsonKey(name: 'supports_reasoning')
   bool get supportsReasoning => throw _privateConstructorUsedError;
 
+  /// Raw upstream ID from the provider's `/models` response, only set
+  /// when the effective [id] was derived from `display_name` and differs
+  /// from the original listing ID (e.g. gateway routing prefix).
+  @JsonKey(name: 'upstream_id')
+  String? get upstreamId => throw _privateConstructorUsedError;
+
   /// Serializes this ModelInfo to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
 
@@ -75,6 +81,7 @@ abstract class $ModelInfoCopyWith<$Res> {
     @JsonKey(name: 'output_modalities') List<String> outputModalities,
     @JsonKey(name: 'supports_tool_use') bool supportsToolUse,
     @JsonKey(name: 'supports_reasoning') bool supportsReasoning,
+    @JsonKey(name: 'upstream_id') String? upstreamId,
   });
 }
 
@@ -102,6 +109,7 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
     Object? outputModalities = null,
     Object? supportsToolUse = null,
     Object? supportsReasoning = null,
+    Object? upstreamId = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -141,6 +149,10 @@ class _$ModelInfoCopyWithImpl<$Res, $Val extends ModelInfo>
                 ? _value.supportsReasoning
                 : supportsReasoning // ignore: cast_nullable_to_non_nullable
                       as bool,
+            upstreamId: freezed == upstreamId
+                ? _value.upstreamId
+                : upstreamId // ignore: cast_nullable_to_non_nullable
+                      as String?,
           )
           as $Val,
     );
@@ -166,6 +178,7 @@ abstract class _$$ModelInfoImplCopyWith<$Res>
     @JsonKey(name: 'output_modalities') List<String> outputModalities,
     @JsonKey(name: 'supports_tool_use') bool supportsToolUse,
     @JsonKey(name: 'supports_reasoning') bool supportsReasoning,
+    @JsonKey(name: 'upstream_id') String? upstreamId,
   });
 }
 
@@ -192,6 +205,7 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
     Object? outputModalities = null,
     Object? supportsToolUse = null,
     Object? supportsReasoning = null,
+    Object? upstreamId = freezed,
   }) {
     return _then(
       _$ModelInfoImpl(
@@ -231,6 +245,10 @@ class __$$ModelInfoImplCopyWithImpl<$Res>
             ? _value.supportsReasoning
             : supportsReasoning // ignore: cast_nullable_to_non_nullable
                   as bool,
+        upstreamId: freezed == upstreamId
+            ? _value.upstreamId
+            : upstreamId // ignore: cast_nullable_to_non_nullable
+                  as String?,
       ),
     );
   }
@@ -252,6 +270,7 @@ class _$ModelInfoImpl extends _ModelInfo {
     final List<String> outputModalities = const ['text'],
     @JsonKey(name: 'supports_tool_use') this.supportsToolUse = true,
     @JsonKey(name: 'supports_reasoning') this.supportsReasoning = false,
+    @JsonKey(name: 'upstream_id') this.upstreamId,
   }) : _inputModalities = inputModalities,
        _outputModalities = outputModalities,
        super._();
@@ -310,9 +329,16 @@ class _$ModelInfoImpl extends _ModelInfo {
   @JsonKey(name: 'supports_reasoning')
   final bool supportsReasoning;
 
+  /// Raw upstream ID from the provider's `/models` response, only set
+  /// when the effective [id] was derived from `display_name` and differs
+  /// from the original listing ID (e.g. gateway routing prefix).
+  @override
+  @JsonKey(name: 'upstream_id')
+  final String? upstreamId;
+
   @override
   String toString() {
-    return 'ModelInfo(id: $id, displayName: $displayName, supportsVision: $supportsVision, contextWindow: $contextWindow, contextWindowSource: $contextWindowSource, inputModalities: $inputModalities, outputModalities: $outputModalities, supportsToolUse: $supportsToolUse, supportsReasoning: $supportsReasoning)';
+    return 'ModelInfo(id: $id, displayName: $displayName, supportsVision: $supportsVision, contextWindow: $contextWindow, contextWindowSource: $contextWindowSource, inputModalities: $inputModalities, outputModalities: $outputModalities, supportsToolUse: $supportsToolUse, supportsReasoning: $supportsReasoning, upstreamId: $upstreamId)';
   }
 
   @override
@@ -340,7 +366,9 @@ class _$ModelInfoImpl extends _ModelInfo {
             (identical(other.supportsToolUse, supportsToolUse) ||
                 other.supportsToolUse == supportsToolUse) &&
             (identical(other.supportsReasoning, supportsReasoning) ||
-                other.supportsReasoning == supportsReasoning));
+                other.supportsReasoning == supportsReasoning) &&
+            (identical(other.upstreamId, upstreamId) ||
+                other.upstreamId == upstreamId));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -356,6 +384,7 @@ class _$ModelInfoImpl extends _ModelInfo {
     const DeepCollectionEquality().hash(_outputModalities),
     supportsToolUse,
     supportsReasoning,
+    upstreamId,
   );
 
   /// Create a copy of ModelInfo
@@ -383,6 +412,7 @@ abstract class _ModelInfo extends ModelInfo {
     @JsonKey(name: 'output_modalities') final List<String> outputModalities,
     @JsonKey(name: 'supports_tool_use') final bool supportsToolUse,
     @JsonKey(name: 'supports_reasoning') final bool supportsReasoning,
+    @JsonKey(name: 'upstream_id') final String? upstreamId,
   }) = _$ModelInfoImpl;
   const _ModelInfo._() : super._();
 
@@ -426,6 +456,13 @@ abstract class _ModelInfo extends ModelInfo {
   @override
   @JsonKey(name: 'supports_reasoning')
   bool get supportsReasoning;
+
+  /// Raw upstream ID from the provider's `/models` response, only set
+  /// when the effective [id] was derived from `display_name` and differs
+  /// from the original listing ID (e.g. gateway routing prefix).
+  @override
+  @JsonKey(name: 'upstream_id')
+  String? get upstreamId;
 
   /// Create a copy of ModelInfo
   /// with the given fields replaced by the non-null parameter values.

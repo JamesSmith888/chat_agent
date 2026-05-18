@@ -129,6 +129,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get supplementRejectedTextTooLong => '补充内容过长';
 
   @override
+  String get agentLearnedUndo => '撤销';
+
+  @override
+  String get agentLearnedUndoSuccess => '已撤销';
+
+  @override
+  String get agentLearnedUndoFailed => '撤销失败';
+
+  @override
   String get chatWelcomeTitle => '你好，我是你的 AI Agent';
 
   @override
@@ -630,6 +639,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get skillsCompatibilityHint => '如：需要 Python 3.14+、macOS only';
 
   @override
+  String get skillsAllowedTools => '允许的工具';
+
+  @override
+  String get skillsAllowedToolsHint => '逗号分隔的工具名，如：web_search, fetch_url';
+
+  @override
+  String get skillsMetadata => '运行时配置';
+
+  @override
+  String get skillsMetadataEmpty => '无运行时配置';
+
+  @override
+  String get skillsAllowedToolsBadge => '限工具';
+
+  @override
+  String get skillsMetadataBadge => '配置';
+
+  @override
+  String get skillsFileSaving => '正在保存文件…';
+
+  @override
   String get skillsScriptNotSupported => '技能指令可正常使用；scripts/ 脚本执行功能暂未实现';
 
   @override
@@ -856,7 +886,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attachmentPickerAudio => '音频';
 
   @override
-  String get attachmentSizeExceeded => '文件过大，已跳过（最大 20 MB）';
+  String get attachmentSizeExceeded => '文件过大，已跳过（最大 7 MB）';
+
+  @override
+  String get attachmentCountExceeded => '附件数量已达上限（最多 10 个）';
+
+  @override
+  String get clipboardPasteUnsupportedFile =>
+      '剪贴板中的文件暂不支持，请选择 docx、xlsx、xls、txt、md 或 csv 文档。';
+
+  @override
+  String get clipboardPastePartialUnsupported => '部分剪贴板文件因格式或大小限制未添加。';
 
   @override
   String get settingsAiConfig => 'AI 配置';
@@ -1242,6 +1282,16 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String chatTokenConversationTurns(int count) {
     return '$count轮';
+  }
+
+  @override
+  String chatStreamingContext(String percent) {
+    return '上下文 $percent';
+  }
+
+  @override
+  String chatStreamingToolRound(int round) {
+    return '工具轮次 $round';
   }
 
   @override
@@ -1844,6 +1894,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get approvalSettingsSubtitle => '工具调用授权策略';
 
   @override
+  String get outputCompressionTitle => '终端输出压缩';
+
+  @override
+  String get outputCompressionSubtitle => '智能去除命令输出中的噪音，减少 Token 消耗';
+
+  @override
   String get approvalSettingsHelpTitle => '什么是自动审批？';
 
   @override
@@ -2003,4 +2059,302 @@ class AppLocalizationsZh extends AppLocalizations {
   String workspaceBadgeTooltip(String name) {
     return '当前工作空间：$name';
   }
+
+  @override
+  String get chatToolRevertButton => '撤销编辑';
+
+  @override
+  String get chatToolReverted => '已撤销';
+
+  @override
+  String get chatToolRevertSuccess => '已成功撤销编辑';
+
+  @override
+  String get chatToolRevertFailed => '撤销编辑失败';
+
+  @override
+  String get adminSettingsSection => '管理';
+
+  @override
+  String get adminSettingsTitle => '系统设置';
+
+  @override
+  String get adminSettingsSubtitle => '管理 Agent 运行时参数';
+
+  @override
+  String get adminSettingsSaveButton => '保存';
+
+  @override
+  String get adminSettingsSaved => '系统设置已保存';
+
+  @override
+  String get adminSettingsSavedAgentRefreshFailed =>
+      '系统设置已保存，但 Agent 刷新失败；下一次请求会重新拉取配置';
+
+  @override
+  String adminSettingsSaveFailed(String error) {
+    return '保存失败：$error';
+  }
+
+  @override
+  String adminSettingsLoadError(String error) {
+    return '加载系统设置失败：$error';
+  }
+
+  @override
+  String get adminCatAgentLoop => 'Agent 循环';
+
+  @override
+  String get adminCatTools => '工具';
+
+  @override
+  String get adminCatPlan => '计划';
+
+  @override
+  String get adminCatDraft => '草稿';
+
+  @override
+  String get adminCatApproval => '审批';
+
+  @override
+  String get adminCatCheckpoint => '检查点';
+
+  @override
+  String get adminCatSubagent => '子 Agent';
+
+  @override
+  String get adminCatContext => '上下文窗口';
+
+  @override
+  String get adminKeyMaxToolRounds => '最大工具轮次';
+
+  @override
+  String get adminDescMaxToolRounds => '单次 Agent.iter() 最大工具调用轮数（1-100）';
+
+  @override
+  String get adminKeyNonPlanMaxToolRounds => '非计划工具轮次';
+
+  @override
+  String get adminDescNonPlanMaxToolRounds => '非计划路径的工具预算（4-50）';
+
+  @override
+  String get adminKeyWebSearchMaxConcurrent => '搜索并发数';
+
+  @override
+  String get adminDescWebSearchMaxConcurrent => '单轮最大并发网络搜索数（1-10）';
+
+  @override
+  String get adminKeyToolDenyRules => '工具拒绝规则';
+
+  @override
+  String get adminDescToolDenyRules => '逗号分隔的工具名 glob 匹配模式';
+
+  @override
+  String get adminKeySkillContextToolNarrowingEnabled => 'Skill 工具收窄';
+
+  @override
+  String get adminDescSkillContextToolNarrowingEnabled =>
+      '当 Skill 声明 allowedTools 时隐藏无关工具组';
+
+  @override
+  String get adminKeyToolOutputCompressionEnabled => '输出压缩开关';
+
+  @override
+  String get adminDescToolOutputCompressionEnabled => '终端工具输出压缩总开关';
+
+  @override
+  String get adminKeyToolOutputCompressionLevel => '输出压缩级别';
+
+  @override
+  String get adminDescToolOutputCompressionLevel => 'off | basic | aggressive';
+
+  @override
+  String get adminKeyPlanStepFailedAction => '步骤失败处理';
+
+  @override
+  String get adminDescPlanStepFailedAction => 'abort | skip | retry_once';
+
+  @override
+  String get adminKeyPlanStepToolBudgetSimple => '简单步骤预算';
+
+  @override
+  String get adminDescPlanStepToolBudgetSimple => '简单步骤工具调用预算（2-50）';
+
+  @override
+  String get adminKeyPlanStepToolBudgetMedium => '中等步骤预算';
+
+  @override
+  String get adminDescPlanStepToolBudgetMedium => '中等步骤工具调用预算（4-50）';
+
+  @override
+  String get adminKeyPlanStepToolBudgetComplex => '复杂步骤预算';
+
+  @override
+  String get adminDescPlanStepToolBudgetComplex => '复杂步骤工具调用预算（8-50）';
+
+  @override
+  String get adminKeyPlanEndStateEvalEnabled => '终态评估开关';
+
+  @override
+  String get adminDescPlanEndStateEvalEnabled => '计划完成后 LLM 终态评估开关';
+
+  @override
+  String get adminKeyDraftMaxContinuations => '草稿最大续写轮次';
+
+  @override
+  String get adminDescDraftMaxContinuations => '非计划路径最大 continuation 轮次（1-50）';
+
+  @override
+  String get adminKeyDefaultApprovalMode => '默认审批模式';
+
+  @override
+  String get adminDescDefaultApprovalMode =>
+      'manual | conservative | permissive';
+
+  @override
+  String get adminKeyHitlPendingTtlSeconds => 'HITL 超时时间';
+
+  @override
+  String get adminDescHitlPendingTtlSeconds => '未响应中断服务端 TTL 秒数（60-86400）';
+
+  @override
+  String get adminKeyCheckpointTtlHours => '检查点保留时长';
+
+  @override
+  String get adminDescCheckpointTtlHours => '检查点数据保留小时数（1-8760）';
+
+  @override
+  String get adminKeySubagentEnabled => '子 Agent 开关';
+
+  @override
+  String get adminDescSubagentEnabled => '研究子 Agent 总开关';
+
+  @override
+  String get adminKeySubagentMaxIterations => '子 Agent 最大迭代';
+
+  @override
+  String get adminDescSubagentMaxIterations => '子 Agent 工具轮次预算（2-40）';
+
+  @override
+  String get adminKeySubagentTimeoutSeconds => '子 Agent 超时';
+
+  @override
+  String get adminDescSubagentTimeoutSeconds => '子 Agent 硬超时秒数（30-600）';
+
+  @override
+  String get adminKeyContextWindowSlideThreshold => '滑窗压缩阈值';
+
+  @override
+  String get adminDescContextWindowSlideThreshold => '滑窗压缩触发比例（0.3-0.9）';
+
+  @override
+  String get adminKeyContextWindowCriticalThreshold => '临界熔断阈值';
+
+  @override
+  String get adminDescContextWindowCriticalThreshold => '中途硬熔断触发阈值（0.6-0.95）';
+
+  @override
+  String get adminHelpClose => '关闭';
+
+  @override
+  String get adminHelpMaxToolRounds =>
+      'Agent 单次运行中可调用工具的最大轮次。\n\n例如：设为 25 表示 Agent 最多调用 25 次工具（搜索、读文件、生成图片等）后必须停止。如果任务很简单（如问天气），可能只用 1-2 轮；如果写长文章则可能用满 25 轮。\n\n设得太低会导致复杂任务被中途截断，设得太高则可能浪费 Token。';
+
+  @override
+  String get adminHelpNonPlanMaxToolRounds =>
+      '非计划模式下的工具轮次上限。\n\n例如：用户随口问一个问题（不触发计划），Agent 最多用 8 轮工具就必须回答。这避免了简单问题消耗太多资源。\n\n如果用户问「帮我查下明天天气」，8 轮绰绰有余；但如果经常有复杂的非计划任务被截断，可以适当调高。';
+
+  @override
+  String get adminHelpWebSearchMaxConcurrent =>
+      '单轮对话中同时进行的网络搜索数量上限。\n\n例如：设为 3 表示 Agent 同时最多发起 3 个搜索请求。就像你同时打开 3 个浏览器标签页搜索不同关键词。\n\n设得太高可能导致搜索 API 限流，设得太低则影响多主题调研效率。';
+
+  @override
+  String get adminHelpToolDenyRules =>
+      '禁止 Agent 使用的工具名称模式，用逗号分隔。\n\n例如：填写 \"desktop__*\" 会禁用所有桌面工具；填写 \"generate_image,run_code\" 会禁用图片生成和代码执行。留空表示不禁止任何工具。\n\n适用于想临时限制 Agent 能力的场景。';
+
+  @override
+  String get adminHelpSkillContextToolNarrowingEnabled =>
+      '当 Skill 声明了允许使用的工具列表时，自动隐藏无关工具。\n\n例如：激活了「HTTP 配置查询」Skill 后，Agent 就看不到「生成图片」「编辑草稿」等无关工具了，只保留 HTTP 请求、网络搜索等相关工具。\n\n关闭后 Agent 能看到所有工具，但可能调用不相关的工具浪费轮次。';
+
+  @override
+  String get adminHelpToolOutputCompressionEnabled =>
+      '是否压缩终端工具返回的长输出。\n\n例如：Agent 执行了一条命令返回了 5000 行日志，开启压缩后只保留关键信息（如错误行和摘要），大幅减少 Token 消耗。\n\n关闭后所有原始输出都会完整传给模型，适合需要精确调试的场景。';
+
+  @override
+  String get adminHelpToolOutputCompressionLevel =>
+      '输出压缩的强度级别。\n\n• off：不压缩，保留全部原文\n• basic：移除空行和重复内容\n• aggressive：只保留关键摘要和错误信息\n\n例如：一段 1000 行的编译日志，basic 可能缩减到 300 行，aggressive 可能只保留 50 行关键错误。';
+
+  @override
+  String get adminHelpPlanStepFailedAction =>
+      '计划中某一步执行失败时的处理方式。\n\n• abort：整个计划立即终止\n• skip：跳过失败步骤，继续下一步\n• retry_once：重试一次，仍失败则跳过\n\n例如：5 步写文章计划的第 3 步「生成配图」失败了——abort 会放弃整篇文章，skip 会跳过配图继续写后面内容。';
+
+  @override
+  String get adminHelpPlanStepToolBudgetSimple =>
+      '简单步骤的工具调用预算。\n\n例如：「写一段引言」这种简单步骤最多用 8 次工具调用。通常搜索 1-2 次资料 + 保存 1 次草稿就够了。\n\n设得太低可能导致简单步骤也完成不了。';
+
+  @override
+  String get adminHelpPlanStepToolBudgetMedium =>
+      '中等复杂度步骤的工具调用预算。\n\n例如：「调研并撰写产品对比分析」这种步骤需要搜索多个产品、对比参数、写入草稿，可能需要 18 次工具调用。\n\n这是大多数常规步骤的预算档位。';
+
+  @override
+  String get adminHelpPlanStepToolBudgetComplex =>
+      '复杂步骤的工具调用预算。\n\n例如：「调研 10 个品牌并逐一撰写评测」这种步骤需要大量搜索、多次写入，可能需要 35 次工具调用。\n\n只有步骤被标记为「复杂」时才会使用此预算。';
+
+  @override
+  String get adminHelpPlanEndStateEvalEnabled =>
+      '计划全部步骤完成后，是否让 LLM 做一次整体质量评估。\n\n例如：写完一篇 5 步的长文章后，评估器会检查「所有章节是否完整、是否遗漏了用户要求的内容」。\n\n关闭后计划完成即结束，不做额外质检。对于简短计划（1-2 步）会自动跳过评估以节省成本。';
+
+  @override
+  String get adminHelpDraftMaxContinuations =>
+      '非计划路径下草稿续写的最大轮次。\n\n例如：用户说「帮我写一篇文章」但没有触发计划模式，Agent 最多续写 10 轮。每轮可以追加、修改或完善草稿内容。\n\n设得太低可能导致长文写到一半被截断。';
+
+  @override
+  String get adminHelpDefaultApprovalMode =>
+      '工具调用的默认审批策略。\n\n• manual：所有敏感操作都需用户手动确认（最安全）\n• conservative：低风险操作自动通过，高风险仍需确认\n• permissive：大部分操作自动通过，仅极高风险需确认\n\n例如：manual 模式下 Agent 每次要执行命令都会弹窗问你；permissive 模式下只有删除文件等危险操作才会问。';
+
+  @override
+  String get adminHelpHitlPendingTtlSeconds =>
+      'Agent 等待用户确认操作的超时时间（秒）。\n\n例如：Agent 请求执行一个命令并等待你确认，如果你 1800 秒（30 分钟）内没有回应，这个请求就会过期失效。\n\n设得太短可能导致你还没看到就已超时，设得太长则可能让过时的操作被意外执行。';
+
+  @override
+  String get adminHelpCheckpointTtlHours =>
+      '对话状态快照（检查点）在服务器上保留的时间（小时）。\n\n例如：设为 48 表示你 2 天前的对话状态仍然可用，可以从中断处继续。超过 48 小时的旧状态会被自动清理。\n\n设得太短可能导致隔天打开对话发现无法恢复上下文。';
+
+  @override
+  String get adminHelpSubagentEnabled =>
+      '是否允许 Agent 派遣子 Agent 做研究。\n\n例如：主 Agent 在写文章时需要调研某个话题，可以派一个子 Agent 专门去搜索和整理资料，完成后把精炼结果交回主 Agent。这样主 Agent 的上下文不会被大量中间搜索结果污染。\n\n关闭后所有调研都在主 Agent 内完成。';
+
+  @override
+  String get adminHelpSubagentMaxIterations =>
+      '子 Agent 可使用的最大工具轮次。\n\n例如：子 Agent 被派去调研「最新 AI 框架对比」，最多用 25 轮工具（搜索 + 抓取网页等）来收集信息。\n\n设得太低可能导致调研不充分，设得太高则拖慢整体响应。';
+
+  @override
+  String get adminHelpSubagentTimeoutSeconds =>
+      '子 Agent 的最大执行时间（秒）。\n\n例如：设为 120 表示子 Agent 最多运行 2 分钟。即使还没用完工具预算，超时后也必须返回已有结果。\n\n这是为了防止子 Agent 卡住导致用户长时间等待。';
+
+  @override
+  String get adminHelpContextWindowSlideThreshold =>
+      '触发上下文窗口滑动压缩的使用比例。\n\n例如：模型上下文窗口有 128K Token，设为 0.6 表示当已用 Token 超过 60%（约 77K）时，自动压缩历史消息以腾出空间。\n\n设得太低会频繁压缩（可能丢失有用上下文），设得太高则可能来不及压缩就撞满。';
+
+  @override
+  String get adminHelpContextWindowCriticalThreshold =>
+      '触发上下文窗口硬熔断的使用比例。\n\n例如：设为 0.85 表示当 Token 使用超过 85% 时，Agent 会立即停止当前工具循环并返回已有结果，防止撞上模型的硬限制导致请求失败。\n\n这是最后一道安全线，应始终高于滑动压缩阈值。';
+
+  @override
+  String get agentLearnedTitle => 'Agent 自我学习';
+
+  @override
+  String get agentLearnedMemory => '记忆更新';
+
+  @override
+  String get agentLearnedSkillPatch => '技能优化';
+
+  @override
+  String get agentLearnedSkillSuggestion => '技能建议';
+
+  @override
+  String get agentLearnedExperienceLesson => '经验学习';
+
+  @override
+  String get agentLearnedFailureLesson => '纠错学习';
 }

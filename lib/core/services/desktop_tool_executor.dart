@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import 'document/document_exporter.dart' as doc_export;
 import 'shell_environment.dart';
@@ -34,8 +35,20 @@ abstract final class DesktopToolExecutor {
   /// Maximum combined stdout + stderr from terminal commands (100 KB).
   static const int _maxOutputBytes = 100 * 1024;
 
-  /// Maximum response body returned by the desktop HTTP executor (200 KB).
+  /// Default response-body cap for the desktop HTTP executor (200 KB).
+  /// Python may request a higher cap via the `max_response_bytes` arg.
   static const int _maxHttpResponseBytes = 200 * 1024;
+
+  /// Absolute upper bound for `max_response_bytes` (2 MB).  Even when
+  /// the Python service requests a larger cap, this is the ceiling.
+  static const int _maxHttpResponseBytesHardCap = 2 * 1024 * 1024;
+
+  /// Client-side guardrails for packaging Agent Skill directories.  The
+  /// Python service sends matching per-request caps; these constants are only
+  /// local fallbacks for old servers/tests.
+  static const int _defaultSkillPackageMaxFiles = 64;
+  static const int _defaultSkillPackageMaxFileChars = 100000;
+  static const int _defaultSkillPackageMaxTotalChars = 500000;
 
   /// Maximum redirects followed by the desktop HTTP executor.
   static const int _maxHttpRedirects = 3;
@@ -50,6 +63,64 @@ abstract final class DesktopToolExecutor {
   };
 
   static final RegExp _envNameRegex = RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,127}$');
+  static final RegExp _skillFileNameRegex = RegExp(
+    r'^(?!.*\.\.)(?!.*//)[a-zA-Z0-9][a-zA-Z0-9._/\-]*$',
+  );
+  static const Set<String> _skillPackageIgnoredDirs = {
+    '.git',
+    '.hg',
+    '.svn',
+    '.dart_tool',
+    '.idea',
+    '.vscode',
+    'node_modules',
+    'build',
+    'dist',
+    'target',
+    '__pycache__',
+  };
+
+  /// Directories skipped by default during recursive file search.
+  ///
+  /// This is a superset of [_skillPackageIgnoredDirs], covering additional
+  /// development tool caches and dependency directories that are typically
+  /// irrelevant to code search and can contain hundreds of thousands of
+  /// entries (e.g. `.git/objects`, `node_modules/`).
+  ///
+  /// **Production incident 2026-05**: `desktop__search_files` with
+  /// `content_pattern` on `/Users/.../IdeaProjects` timed out at 60 s
+  /// because the traversal entered `.git/`, `node_modules/`, `build/`,
+  /// `target/`, `__pycache__/` trees containing ~500 K+ entries; the
+  /// event-loop saturation then cascaded to block all subsequent tool
+  /// calls for the rest of the turn.
+  static const Set<String> _defaultSearchExcludedDirs = {
+    // Version control
+    '.git', '.svn', '.hg',
+    // JavaScript / Node.js
+    'node_modules', '.npm', '.yarn', '.pnpm-store',
+    // Build outputs
+    'build', 'target', 'dist', 'out', '.next',
+    // Python
+    '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache',
+    '.tox', '.venv', 'venv',
+    // Java / Gradle / Maven
+    '.gradle', '.m2',
+    // Dart / Flutter
+    '.dart_tool', '.pub-cache',
+    // iOS
+    'Pods',
+    // IDE
+    '.idea', '.vscode',
+    // Misc caches
+    '.cache', 'coverage', '.terraform',
+  };
+
+  /// Maximum file size for content search (1 MB).
+  ///
+  /// Files larger than this are skipped during content-pattern matching to
+  /// avoid reading multi-megabyte binaries or minified bundles into memory.
+  /// Name-pattern-only searches still report large files.
+  static const int _maxContentSearchBytes = 1 * 1024 * 1024;
 
   /// Directories the executor is allowed to operate in.  Built lazily on
   /// first access from the user's standard folders, then *augmented* at
@@ -112,6 +183,63 @@ abstract final class DesktopToolExecutor {
   @visibleForTesting
   static List<String> debugCurrentAllowedRoots() =>
       List.unmodifiable(_allowedRoots);
+
+  // ── File edit backup stack ───────────────────────────────────────────────
+  //
+  // Every successful (non-dry-run) ``edit_file`` call stashes the original
+  // file contents here keyed by a UUID-v4 ``backup_id``.  The user can
+  // later invoke ``revert_edit`` with that ID to restore the file.
+  //
+  // Caps: per-file path max [_maxBackupsPerFile] (10), global max
+  // [_maxBackupsGlobal] (50); oldest entries evicted FIFO.
+
+  static const int _maxBackupsPerFile = 10;
+  static const int _maxBackupsGlobal = 50;
+  static const _uuid = Uuid();
+
+  /// In-memory backup stack.  Key = backup_id (UUID v4).
+  static final Map<String, _FileBackupEntry> _fileEditBackups =
+      <String, _FileBackupEntry>{};
+
+  /// Registers a backup and returns the assigned ``backup_id``.
+  static String _stashFileBackup(String canonicalPath, String content) {
+    final id = _uuid.v4();
+    _fileEditBackups[id] = _FileBackupEntry(
+      backupId: id,
+      canonicalPath: canonicalPath,
+      originalContent: content,
+      createdAt: DateTime.now(),
+    );
+
+    // ── Per-file cap: keep only the most recent N for this path ──────────
+    final forPath =
+        _fileEditBackups.entries
+            .where((e) => e.value.canonicalPath == canonicalPath)
+            .toList()
+          ..sort((a, b) => a.value.createdAt.compareTo(b.value.createdAt));
+    while (forPath.length > _maxBackupsPerFile) {
+      _fileEditBackups.remove(forPath.removeAt(0).key);
+    }
+
+    // ── Global cap: evict oldest overall ─────────────────────────────────
+    if (_fileEditBackups.length > _maxBackupsGlobal) {
+      final sorted = _fileEditBackups.entries.toList()
+        ..sort((a, b) => a.value.createdAt.compareTo(b.value.createdAt));
+      while (_fileEditBackups.length > _maxBackupsGlobal) {
+        _fileEditBackups.remove(sorted.removeAt(0).key);
+      }
+    }
+
+    return id;
+  }
+
+  /// Visible for tests: number of backup entries currently held.
+  @visibleForTesting
+  static int get debugBackupCount => _fileEditBackups.length;
+
+  /// Visible for tests: clears all in-memory backups.
+  @visibleForTesting
+  static void debugClearBackups() => _fileEditBackups.clear();
 
   static List<String> _buildAllowedRoots() {
     final home =
@@ -257,11 +385,20 @@ abstract final class DesktopToolExecutor {
     }
   }
 
-  static Map<String, dynamic> _error(String message) => {
-    'ok': false,
-    'data': null,
-    'error': message,
-  };
+  static Map<String, dynamic> _error(
+    String message, {
+    String? errorCode,
+    bool? retryable,
+  }) {
+    final result = <String, dynamic>{
+      'ok': false,
+      'data': null,
+      'error': message,
+    };
+    if (errorCode != null) result['error_code'] = errorCode;
+    if (retryable != null) result['retryable'] = retryable;
+    return result;
+  }
 
   static Map<String, dynamic> _success([dynamic data]) => {
     'ok': true,
@@ -447,7 +584,9 @@ abstract final class DesktopToolExecutor {
     var rawUrl = (args['url'] ?? '').toString().trim();
     final urlFromEnv = (args['url_from_env'] ?? '').toString().trim();
     if (rawUrl.isNotEmpty && urlFromEnv.isNotEmpty) {
-      return _error('http_request: provide either url or url_from_env, not both');
+      return _error(
+        'http_request: provide either url or url_from_env, not both',
+      );
     }
     if (rawUrl.isEmpty && urlFromEnv.isNotEmpty) {
       try {
@@ -493,16 +632,14 @@ abstract final class DesktopToolExecutor {
       'max_response_bytes',
       _maxHttpResponseBytes,
       1024,
-      _maxHttpResponseBytes,
+      _maxHttpResponseBytesHardCap,
     );
     final timeout = Duration(seconds: timeoutSec);
     final client = HttpClient()..connectionTimeout = timeout;
     Uri current = startUri;
     final redirects = <Map<String, Object?>>[];
     var currentMethod = method;
-    final requestBody = method == 'POST'
-        ? (args['body'] ?? '').toString()
-        : '';
+    final requestBody = method == 'POST' ? (args['body'] ?? '').toString() : '';
 
     try {
       for (
@@ -510,8 +647,9 @@ abstract final class DesktopToolExecutor {
         redirectCount <= _maxHttpRedirects;
         redirectCount++
       ) {
-        final request =
-            await client.openUrl(currentMethod, current).timeout(timeout);
+        final request = await client
+            .openUrl(currentMethod, current)
+            .timeout(timeout);
         request.followRedirects = false;
         request.headers.set(
           HttpHeaders.acceptHeader,
@@ -524,9 +662,7 @@ abstract final class DesktopToolExecutor {
 
         // Write body for POST requests.
         if (currentMethod == 'POST' && requestBody.isNotEmpty) {
-          if (!headers.keys.any(
-            (h) => h.toLowerCase() == 'content-type',
-          )) {
+          if (!headers.keys.any((h) => h.toLowerCase() == 'content-type')) {
             request.headers.set(
               HttpHeaders.contentTypeHeader,
               'application/json; charset=utf-8',
@@ -573,12 +709,8 @@ abstract final class DesktopToolExecutor {
         }
 
         final contentLength = response.contentLength;
-        if (contentLength > maxBytes) {
-          await response.drain<void>();
-          return _error(
-            'http_request: response_too_large ($contentLength bytes > $maxBytes bytes)',
-          );
-        }
+        // Content-Length pre-check: if the server advertises a larger body we
+        // still stream-read up to maxBytes and truncate — do NOT hard-reject.
         if (!_isHttpTextContent(response.headers.contentType)) {
           await response.drain<void>();
           final mime = response.headers.contentType?.mimeType ?? 'unknown';
@@ -587,12 +719,20 @@ abstract final class DesktopToolExecutor {
 
         final bytes = BytesBuilder(copy: false);
         var total = 0;
+        var truncated = false;
         await for (final chunk in response.timeout(timeout)) {
           total += chunk.length;
           if (total > maxBytes) {
-            return _error(
-              'http_request: response_too_large ($total bytes > $maxBytes bytes)',
-            );
+            // Keep bytes collected so far and stop reading.  Do not call
+            // response.drain() here: HttpClientResponse is a single-
+            // subscription stream and this await-for loop is already the
+            // active listener.  Breaking cancels the current subscription;
+            // the HttpClient is closed in finally below.
+            final overshoot = total - maxBytes;
+            final usable = chunk.length - overshoot;
+            if (usable > 0) bytes.add(chunk.sublist(0, usable));
+            truncated = true;
+            break;
           }
           bytes.add(chunk);
         }
@@ -612,7 +752,7 @@ abstract final class DesktopToolExecutor {
           final value = response.headers.value(name);
           if (value != null) responseHeaders[name] = value;
         }
-        return _success({
+        final result = <String, Object?>{
           'status': status,
           'reason': response.reasonPhrase,
           'url': current.toString(),
@@ -620,7 +760,17 @@ abstract final class DesktopToolExecutor {
           'headers': responseHeaders,
           'bytes': bodyBytes.length,
           'body': body,
-        });
+        };
+        if (truncated) {
+          result['truncated'] = true;
+          result['truncated_at_bytes'] = maxBytes;
+          if (contentLength > 0) {
+            result['original_content_length'] = contentLength;
+          }
+          result['truncation_warning'] =
+              'Response was truncated; body may be incomplete JSON/text';
+        }
+        return _success(result);
       }
       return _error('http_request: too many redirects');
     } on TimeoutException {
@@ -630,7 +780,11 @@ abstract final class DesktopToolExecutor {
     } on HandshakeException catch (e) {
       return _error('http_request: TLS handshake failed: $e');
     } on Object catch (e) {
-      return _error('http_request: failed: $e');
+      return _error(
+        'http_request: failed: $e',
+        errorCode: 'client_executor_exception',
+        retryable: false,
+      );
     } finally {
       client.close(force: true);
     }
@@ -658,16 +812,9 @@ abstract final class DesktopToolExecutor {
         return _error('check_environment: invalid env var name: $name');
       }
       final present = await ShellEnvironment.isPresent(name);
-      items.add({
-        'name': name,
-        'present': present,
-        'source': source,
-      });
+      items.add({'name': name, 'present': present, 'source': source});
     }
-    return _success({
-      'source': source,
-      'items': items,
-    });
+    return _success({'source': source, 'items': items});
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -931,6 +1078,7 @@ abstract final class DesktopToolExecutor {
     final namePattern = args['name_pattern'] as String?;
     final contentPattern = args['content_pattern'] as String?;
     final maxResults = args['max_results'] as int? ?? 50;
+    final extraExcludeDirs = args['exclude_dirs'];
 
     final (resolved, pathError) = _resolveAndValidatePath(rawPath);
     if (resolved == null) return _error(pathError!);
@@ -952,13 +1100,23 @@ abstract final class DesktopToolExecutor {
         nameRegex = RegExp('^$regexStr\$', caseSensitive: false);
       }
 
+      // Merge default exclusions with any additional ones from Python.
+      final exclusions = Set<String>.of(_defaultSearchExcludedDirs);
+      if (extraExcludeDirs is List) {
+        for (final d in extraExcludeDirs) {
+          if (d is String && d.isNotEmpty) {
+            exclusions.add(d.toLowerCase());
+          }
+        }
+      }
+
       final contentLower = contentPattern?.toLowerCase();
       final matches = <String>[];
       var count = 0;
 
-      await for (final entity in dir.list(
-        recursive: true,
-        followLinks: false,
+      await for (final entity in _walkWithExclusions(
+        dir,
+        excludedDirs: exclusions,
       )) {
         if (count >= maxResults) break;
         if (entity is! File) continue;
@@ -973,7 +1131,7 @@ abstract final class DesktopToolExecutor {
           try {
             final stat = await entity.stat();
             // Skip large files for content search.
-            if (stat.size > 2 * 1024 * 1024) continue;
+            if (stat.size > _maxContentSearchBytes) continue;
             final content = await entity.readAsString();
             if (!content.toLowerCase().contains(contentLower)) continue;
           } catch (_) {
@@ -1117,6 +1275,134 @@ abstract final class DesktopToolExecutor {
     } catch (e) {
       return _error('Failed to get file info: $e');
     }
+  }
+
+  /// Package a standard Agent Skill directory for server-side import.
+  static Future<Map<String, dynamic>> packageSkillDirectory(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    if (rawPath.trim().isEmpty) return _error('path is required');
+    final maxFiles = _positiveIntArg(
+      args['max_files'],
+      _defaultSkillPackageMaxFiles,
+    );
+    final maxFileChars = _positiveIntArg(
+      args['max_file_chars'],
+      _defaultSkillPackageMaxFileChars,
+    );
+    final maxTotalChars = _positiveIntArg(
+      args['max_total_chars'],
+      _defaultSkillPackageMaxTotalChars,
+    );
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final root = Directory(resolved);
+    if (!await root.exists()) return _error('not_directory');
+    final skillFile = File(p.join(resolved, 'SKILL.md'));
+    if (!await skillFile.exists()) return _error('skill_md_not_found');
+
+    late final String skillMarkdown;
+    try {
+      skillMarkdown = await _readUtf8TextFile(
+        skillFile,
+        maxFileChars: maxFileChars,
+      );
+    } on FormatException {
+      return _error('skill_md_not_utf8');
+    } on FileSystemException catch (e) {
+      return _error('skill_md_read_failed: ${e.message}');
+    } on StateError catch (e) {
+      return _error(e.message);
+    }
+
+    final files = <Map<String, String>>[];
+    final skipped = <Map<String, String>>[];
+    var totalChars = 0;
+    final pending = <Directory>[root];
+
+    while (pending.isNotEmpty) {
+      final dir = pending.removeLast();
+      List<FileSystemEntity> children;
+      try {
+        children = await dir.list(followLinks: false).toList();
+      } on FileSystemException catch (e) {
+        skipped.add({
+          'filename': _relativeSkillPath(resolved, dir.path),
+          'reason': 'list_failed:${e.osError?.errorCode ?? e.message}',
+        });
+        continue;
+      }
+      children.sort((a, b) => a.path.compareTo(b.path));
+      for (final entity in children) {
+        final type = FileSystemEntity.typeSync(entity.path, followLinks: false);
+        final relativePath = _relativeSkillPath(resolved, entity.path);
+        if (relativePath.isEmpty || relativePath == 'SKILL.md') continue;
+        if (type == FileSystemEntityType.link) {
+          skipped.add({'filename': relativePath, 'reason': 'symlink'});
+          continue;
+        }
+        if (type == FileSystemEntityType.directory) {
+          if (_shouldSkipSkillPackageDir(relativePath)) {
+            skipped.add({
+              'filename': relativePath,
+              'reason': 'ignored_directory',
+            });
+          } else {
+            pending.add(Directory(entity.path));
+          }
+          continue;
+        }
+        if (type != FileSystemEntityType.file) continue;
+        if (!_isSafeSkillRelativePath(relativePath)) {
+          skipped.add({'filename': relativePath, 'reason': 'unsafe_filename'});
+          continue;
+        }
+        if (files.length >= maxFiles) {
+          skipped.add({'filename': relativePath, 'reason': 'too_many_files'});
+          continue;
+        }
+        String content;
+        try {
+          content = await _readUtf8TextFile(
+            File(entity.path),
+            maxFileChars: maxFileChars,
+          );
+        } on FormatException {
+          skipped.add({
+            'filename': relativePath,
+            'reason': 'non_utf8_or_binary',
+          });
+          continue;
+        } on StateError catch (e) {
+          skipped.add({'filename': relativePath, 'reason': e.message});
+          continue;
+        } on FileSystemException catch (e) {
+          skipped.add({
+            'filename': relativePath,
+            'reason': 'read_failed:${e.osError?.errorCode ?? e.message}',
+          });
+          continue;
+        }
+        if (totalChars + content.length > maxTotalChars) {
+          skipped.add({'filename': relativePath, 'reason': 'total_size_limit'});
+          continue;
+        }
+        totalChars += content.length;
+        files.add({'filename': relativePath, 'content': content});
+      }
+    }
+    files.sort((a, b) => a['filename']!.compareTo(b['filename']!));
+    return _success({
+      'root_path': resolved,
+      'skill_markdown': skillMarkdown,
+      'files': files,
+      'skipped': skipped,
+      'total_files': files.length,
+      'total_chars': totalChars,
+    });
   }
 
   /// Inspect a local image file and return metadata + Markdown embed snippet.
@@ -1596,7 +1882,161 @@ abstract final class DesktopToolExecutor {
     }
   }
 
+  /// Execute a script bundled in a server-resolved Agent Skill package.
+  static Future<Map<String, dynamic>> runSkillScript(
+    Map<String, dynamic> args,
+  ) async {
+    final skillName = args['skill_name'] as String? ?? '';
+    final scriptPath = _normaliseSkillRelativePath(args['script_path']);
+    final interpreter = (args['interpreter'] as String? ?? 'auto')
+        .toLowerCase();
+    final timeoutSec = args['timeout_seconds'] as int? ?? 120;
+    final rawFiles = args['files'];
+    final rawArgs = args['args'];
+
+    if (skillName.trim().isEmpty) return _error('skill_name is required');
+    if (scriptPath == null || !_isSafeSkillRelativePath(scriptPath)) {
+      return _error('invalid_script_path');
+    }
+    if (rawFiles is! List || rawFiles.isEmpty) {
+      return _error('files are required');
+    }
+    final scriptArgs = <String>[];
+    if (rawArgs is List) {
+      for (final item in rawArgs) {
+        scriptArgs.add(item.toString());
+      }
+    }
+
+    final tmpDir = await Directory.systemTemp.createTemp('agent_skill_');
+    try {
+      for (final item in rawFiles) {
+        if (item is! Map) continue;
+        final filename = _normaliseSkillRelativePath(item['filename']);
+        final content = item['content'];
+        if (filename == null || !_isSafeSkillRelativePath(filename)) {
+          return _error('invalid_bundle_filename');
+        }
+        if (content is! String) return _error('invalid_bundle_content');
+        final targetPath = _joinInsideTemp(tmpDir.path, filename);
+        if (targetPath == null) return _error('invalid_bundle_filename');
+        final targetFile = File(targetPath);
+        await targetFile.parent.create(recursive: true);
+        await targetFile.writeAsString(content, flush: true);
+      }
+
+      final scriptFilePath = _joinInsideTemp(tmpDir.path, scriptPath);
+      if (scriptFilePath == null) return _error('invalid_script_path');
+      final scriptFile = File(scriptFilePath);
+      if (!await scriptFile.exists()) return _error('script_not_found');
+      if (!Platform.isWindows) {
+        await Process.run('chmod', ['+x', scriptFile.path]);
+      }
+
+      final resolved = _skillScriptInterpreter(interpreter, scriptPath);
+      if (resolved == null) return _error('unsupported_interpreter');
+      final (exe, prefixArgs) = resolved;
+      final env = Map<String, String>.from(_cleanEnvironment)
+        ..['CLAUDE_SKILL_DIR'] = tmpDir.path
+        ..['SKILL_DIR'] = tmpDir.path;
+
+      final result = await Process.run(
+        exe,
+        [...prefixArgs, scriptFile.path, ...scriptArgs],
+        workingDirectory: tmpDir.path,
+        environment: env,
+        includeParentEnvironment: false,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      ).timeout(Duration(seconds: timeoutSec));
+
+      final stdout = _truncateOutput(result.stdout as String);
+      final stderr = _truncateOutput(result.stderr as String);
+      final output = StringBuffer();
+      if (stdout.isNotEmpty) output.writeln(stdout);
+      if (stderr.isNotEmpty) {
+        output.writeln('[stderr]');
+        output.writeln(stderr);
+      }
+      output.writeln('[exit_code: ${result.exitCode}]');
+      final outputStr = output.toString().trimRight();
+      if (result.exitCode != 0) {
+        return {
+          'ok': false,
+          'data': outputStr,
+          'error': 'exit_code_${result.exitCode}',
+        };
+      }
+      return _success(outputStr);
+    } on TimeoutException {
+      return _error('Skill script timed out after ${timeoutSec}s');
+    } catch (e) {
+      return _error('Failed to execute skill script: $e');
+    } finally {
+      try {
+        await tmpDir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
   // ── Helpers ──────────────────────────────────────────────────────────────
+
+  static String? _normaliseSkillRelativePath(Object? raw) {
+    if (raw is! String) return null;
+    var value = raw.trim().replaceAll('\\', '/');
+    const prefixes = [
+      r'${CLAUDE_SKILL_DIR}/',
+      r'$CLAUDE_SKILL_DIR/',
+      '{skill_base_dir}/',
+      'skill_base_dir/',
+    ];
+    for (final prefix in prefixes) {
+      if (value.startsWith(prefix)) {
+        value = value.substring(prefix.length);
+        break;
+      }
+    }
+    while (value.startsWith('./')) {
+      value = value.substring(2);
+    }
+    value = value.replaceAll(RegExp(r'^/+|/+$'), '');
+    return value.isEmpty ? null : value;
+  }
+
+  static String? _joinInsideTemp(String root, String relativePath) {
+    final target = p.canonicalize(p.join(root, relativePath));
+    final canonicalRoot = p.canonicalize(root);
+    if (target != canonicalRoot &&
+        !target.startsWith('$canonicalRoot${p.separator}')) {
+      return null;
+    }
+    return target;
+  }
+
+  static (String, List<String>)? _skillScriptInterpreter(
+    String interpreter,
+    String scriptPath,
+  ) {
+    final ext = p.extension(scriptPath).toLowerCase();
+    final selected = interpreter == 'auto'
+        ? switch (ext) {
+            '.py' => 'python',
+            '.js' || '.mjs' || '.cjs' => 'node',
+            '.sh' || '.bash' => 'bash',
+            _ => 'sh',
+          }
+        : interpreter;
+    return switch (selected) {
+      'python' => ('python3', const <String>[]),
+      'node' => ('node', const <String>[]),
+      'bash' => (
+        Platform.isWindows ? 'bash.exe' : '/bin/bash',
+        const <String>[],
+      ),
+      'sh' => (Platform.isWindows ? 'sh.exe' : '/bin/sh', const <String>[]),
+      _ => null,
+    };
+  }
 
   /// The default shell executable for the current platform.
   static String get _shellExecutable {
@@ -1639,6 +2079,41 @@ abstract final class DesktopToolExecutor {
     return '${output.substring(0, _maxOutputBytes)}\n... (truncated at ${_maxOutputBytes ~/ 1024} KB)';
   }
 
+  /// Recursively walk a directory tree, pruning directories whose base name
+  /// (case-insensitive) appears in [excludedDirs].
+  ///
+  /// Unlike [Directory.list] with `recursive: true`, this implementation
+  /// avoids **descending** into excluded directories at all, saving hundreds
+  /// of thousands of `stat` calls on directories like `.git/objects/` or
+  /// `node_modules/.package-lock/`.
+  ///
+  /// [yieldDirectories] controls whether directory entries themselves are
+  /// emitted in the stream (needed by [listFiles] but not by [searchFiles]).
+  static Stream<FileSystemEntity> _walkWithExclusions(
+    Directory root, {
+    required Set<String> excludedDirs,
+    bool yieldDirectories = false,
+  }) async* {
+    try {
+      await for (final entity in root.list(followLinks: false)) {
+        if (entity is Directory) {
+          final dirName = p.basename(entity.path).toLowerCase();
+          if (excludedDirs.contains(dirName)) continue;
+          if (yieldDirectories) yield entity;
+          yield* _walkWithExclusions(
+            entity,
+            excludedDirs: excludedDirs,
+            yieldDirectories: yieldDirectories,
+          );
+        } else {
+          yield entity;
+        }
+      }
+    } on FileSystemException {
+      // Permission denied or inaccessible directory — skip silently.
+    }
+  }
+
   static String _formatSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
@@ -1646,6 +2121,670 @@ abstract final class DesktopToolExecutor {
       return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
     }
     return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(1)} GB';
+  }
+
+  static int _positiveIntArg(Object? value, int fallback) {
+    if (value is int && value > 0) return value;
+    if (value is num && value > 0) return value.toInt();
+    if (value is String) {
+      final parsed = int.tryParse(value.trim());
+      if (parsed != null && parsed > 0) return parsed;
+    }
+    return fallback;
+  }
+
+  static String _relativeSkillPath(String root, String pathValue) {
+    final relative = p.relative(pathValue, from: root).replaceAll('\\', '/');
+    if (relative == '.') return '';
+    return relative;
+  }
+
+  static bool _isSafeSkillRelativePath(String relativePath) {
+    if (relativePath.isEmpty || relativePath.length > 255) return false;
+    if (relativePath.startsWith('/') || relativePath.contains('\u0000')) {
+      return false;
+    }
+    return _skillFileNameRegex.hasMatch(relativePath);
+  }
+
+  static bool _shouldSkipSkillPackageDir(String relativePath) {
+    final parts = p
+        .split(relativePath.replaceAll('\\', '/'))
+        .where((part) => part.isNotEmpty)
+        .map((part) => part.toLowerCase())
+        .toList(growable: false);
+    return parts.any(_skillPackageIgnoredDirs.contains);
+  }
+
+  static Future<String> _readUtf8TextFile(
+    File file, {
+    required int maxFileChars,
+  }) async {
+    final bytes = await file.readAsBytes();
+    if (bytes.length > maxFileChars * 4) {
+      throw StateError('file_too_large');
+    }
+    final content = utf8.decode(bytes, allowMalformed: false);
+    if (content.length > maxFileChars) {
+      throw StateError('file_too_large');
+    }
+    if (content.contains('\u0000')) {
+      throw const FormatException('binary content');
+    }
+    return content;
+  }
+
+  // ── Codebase tools (Developer Agent Phase 2) ────────────────────────────
+
+  /// Maximum wall-clock time for a single [searchText] or [findFiles] call.
+  ///
+  /// Must be **strictly below** the Python-side
+  /// ``desktop_fs_result_timeout_seconds`` (default 60 s) to guarantee the
+  /// Flutter task finishes and POSTs its result before the server cancels
+  /// the pending future.  Without this cap a broad path like
+  /// ``/Users/xin.y/IdeaProjects`` (all projects) would run >> 60 s, the
+  /// Python future would time out, but the Flutter task would continue
+  /// occupying the serial ``_desktopToolQueue`` slot — cascading timeout to
+  /// **every** subsequent tool call for the rest of the turn.
+  ///
+  /// Production incident 2026-05-14 trace `4f66f182`: 5 consecutive tool
+  /// calls across 3 rounds all timed out because a single broad
+  /// ``searchText`` blocked the queue for > 3 minutes.
+  static const Duration _codebaseToolMaxDuration = Duration(seconds: 50);
+
+  /// Maximum number of file-system entities walked during a single
+  /// [searchText] or [findFiles] call.
+  ///
+  /// Acts as a secondary safeguard complementing [_codebaseToolMaxDuration]:
+  /// on SSDs the walker can enumerate > 100 k files before hitting the 50 s
+  /// cap, so this limit prevents unbounded memory allocation for the result
+  /// buffer even on fast storage.
+  static const int _codebaseToolMaxFilesWalked = 20000;
+
+  /// Maximum output size (chars) for a single [searchText] result.
+  ///
+  /// When the accumulated match output exceeds this limit the search stops
+  /// and a warning is appended.  This prevents the Python-side
+  /// ``tool_result_store`` from holding >100K payloads that the model then
+  /// pulls inline via ``get_tool_result`` — the #1 cause of context-window
+  /// blow-up in production trace ``6ecb0047`` (200K chars × 2 searches =
+  /// ~700K tokens in 26 rounds).
+  static const int _codebaseToolMaxResultChars = 80000;
+
+  /// Grep-style text search across files in a directory tree.
+  ///
+  /// Supports literal and regex matching with configurable context lines.
+  /// Skips [_defaultSearchExcludedDirs] and binary files automatically.
+  ///
+  /// Execution is bounded by [_codebaseToolMaxDuration],
+  /// [_codebaseToolMaxFilesWalked], and [_codebaseToolMaxResultChars] for
+  /// [_codebaseToolMaxFilesWalked] to prevent runaway scans from blocking
+  /// the serial tool queue.  When either limit is hit the method returns
+  /// partial results with a warning asking the model to narrow the path.
+  static Future<Map<String, dynamic>> searchText(
+    Map<String, dynamic> args,
+  ) async {
+    final query = args['query'] as String? ?? '';
+    final rawPath = args['path'] as String? ?? '';
+    final includePattern = args['include_pattern'] as String?;
+    final excludePattern = args['exclude_pattern'] as String?;
+    final isRegex = args['regex'] as bool? ?? false;
+    final contextLines = (args['context_lines'] as int?) ?? 2;
+    final limit = (args['limit'] as int?) ?? 100;
+
+    if (query.isEmpty) return _error('Empty search query');
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final dir = Directory(resolved);
+    if (!await dir.exists()) {
+      return _error('Directory not found: $rawPath');
+    }
+
+    try {
+      final RegExp searchRegex;
+      if (isRegex) {
+        searchRegex = RegExp(query, multiLine: true);
+      } else {
+        searchRegex = RegExp(RegExp.escape(query), caseSensitive: false);
+      }
+
+      // Build include/exclude glob filters.
+      RegExp? includeRegex;
+      if (includePattern != null && includePattern.isNotEmpty) {
+        includeRegex = _globToRegex(includePattern);
+      }
+      RegExp? excludeRegex;
+      if (excludePattern != null && excludePattern.isNotEmpty) {
+        excludeRegex = _globToRegex(excludePattern);
+      }
+
+      final exclusions = Set<String>.of(_defaultSearchExcludedDirs);
+      final results = StringBuffer();
+      var matchCount = 0;
+
+      // Execution safeguards — prevent runaway scans from blocking the
+      // serial tool queue and cascading-timeout all subsequent tool calls.
+      final stopwatch = Stopwatch()..start();
+      var filesWalked = 0;
+      var timedOut = false;
+      var fileLimitReached = false;
+      var resultSizeLimitReached = false;
+
+      await for (final entity in _walkWithExclusions(
+        dir,
+        excludedDirs: exclusions,
+      )) {
+        if (matchCount >= limit) break;
+        // ── Output size guard ──
+        if (results.length > _codebaseToolMaxResultChars) {
+          resultSizeLimitReached = true;
+          break;
+        }
+
+        // ── Safeguard checks (before any I/O on this entity) ──
+        if (stopwatch.elapsed > _codebaseToolMaxDuration) {
+          timedOut = true;
+          break;
+        }
+        filesWalked++;
+        if (filesWalked > _codebaseToolMaxFilesWalked) {
+          fileLimitReached = true;
+          break;
+        }
+
+        if (entity is! File) continue;
+
+        final relPath = p.relative(entity.path, from: resolved);
+
+        // Apply include/exclude filters on relative path.
+        if (includeRegex != null && !includeRegex.hasMatch(relPath)) continue;
+        if (excludeRegex != null && excludeRegex.hasMatch(relPath)) continue;
+
+        // Skip large or binary files.
+        try {
+          final stat = await entity.stat();
+          if (stat.size > _maxContentSearchBytes) continue;
+        } on FileSystemException {
+          continue;
+        }
+
+        String content;
+        try {
+          content = await entity.readAsString();
+        } catch (_) {
+          continue; // Binary or unreadable.
+        }
+
+        final lines = content.split('\n');
+        final matchedLineIndices = <int>[];
+        for (var i = 0; i < lines.length; i++) {
+          if (searchRegex.hasMatch(lines[i])) {
+            matchedLineIndices.add(i);
+          }
+        }
+        if (matchedLineIndices.isEmpty) continue;
+
+        // Group nearby matches and emit with context.
+        for (final lineIdx in matchedLineIndices) {
+          if (matchCount >= limit) break;
+          final start = (lineIdx - contextLines).clamp(0, lines.length);
+          final end = (lineIdx + contextLines + 1).clamp(0, lines.length);
+
+          results.writeln('$relPath:${lineIdx + 1}');
+          for (var j = start; j < end; j++) {
+            final prefix = j == lineIdx ? '>' : ' ';
+            results.writeln('$prefix ${j + 1} | ${lines[j]}');
+          }
+          results.writeln();
+          matchCount++;
+        }
+      }
+
+      // Build response with safeguard warnings when limits were hit.
+      final warnings = <String>[];
+      if (resultSizeLimitReached) {
+        warnings.add(
+          'Output size exceeded $_codebaseToolMaxResultChars chars — results '
+          'are truncated. Use a more specific query, include_pattern '
+          '(e.g. "*.java"), or narrow the path to a subdirectory.',
+        );
+      }
+      if (timedOut) {
+        warnings.add(
+          'Search timed out after ${stopwatch.elapsed.inSeconds}s — results '
+          'are partial. Narrow the path to a specific project directory.',
+        );
+      }
+      if (fileLimitReached) {
+        warnings.add(
+          'Scanned $_codebaseToolMaxFilesWalked files — results are partial. '
+          'Narrow the path to a specific project directory.',
+        );
+      }
+
+      if (matchCount == 0 && warnings.isEmpty) {
+        return _success('No matches found for: $query');
+      }
+
+      final header = StringBuffer();
+      header.writeln(
+        '$matchCount match(es) found (scanned $filesWalked files'
+        '${stopwatch.elapsed.inSeconds > 1 ? ", ${stopwatch.elapsed.inSeconds}s" : ""})',
+      );
+      for (final w in warnings) {
+        header.writeln('⚠️ $w');
+      }
+      header.writeln();
+      return _success(header.toString() + results.toString().trimRight());
+    } catch (e) {
+      return _error('Search failed: $e');
+    }
+  }
+
+  /// Find files by glob pattern in a directory tree.
+  ///
+  /// Execution is bounded by [_codebaseToolMaxDuration] and
+  /// [_codebaseToolMaxFilesWalked] (same safeguards as [searchText]).
+  static Future<Map<String, dynamic>> findFiles(
+    Map<String, dynamic> args,
+  ) async {
+    final pattern = args['pattern'] as String? ?? '';
+    final rawPath = args['path'] as String? ?? '';
+    final limit = (args['limit'] as int?) ?? 200;
+
+    if (pattern.isEmpty) return _error('Empty file pattern');
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final dir = Directory(resolved);
+    if (!await dir.exists()) {
+      return _error('Directory not found: $rawPath');
+    }
+
+    try {
+      final globRegex = _globToRegex(pattern);
+      final exclusions = Set<String>.of(_defaultSearchExcludedDirs);
+      final matches = <String>[];
+
+      // Execution safeguards — same rationale as searchText.
+      final stopwatch = Stopwatch()..start();
+      var entitiesWalked = 0;
+      var timedOut = false;
+      var limitReached = false;
+
+      await for (final entity in _walkWithExclusions(
+        dir,
+        excludedDirs: exclusions,
+        yieldDirectories: true,
+      )) {
+        if (matches.length >= limit) break;
+
+        // ── Safeguard checks ──
+        if (stopwatch.elapsed > _codebaseToolMaxDuration) {
+          timedOut = true;
+          break;
+        }
+        entitiesWalked++;
+        if (entitiesWalked > _codebaseToolMaxFilesWalked) {
+          limitReached = true;
+          break;
+        }
+
+        final relPath = p.relative(entity.path, from: resolved);
+        final baseName = p.basename(entity.path);
+        // Match against both basename and relative path.
+        if (globRegex.hasMatch(baseName) || globRegex.hasMatch(relPath)) {
+          final suffix = entity is Directory ? '/' : '';
+          matches.add('$relPath$suffix');
+        }
+      }
+
+      // Build response with safeguard warnings.
+      final warnings = <String>[];
+      if (timedOut) {
+        warnings.add(
+          'Search timed out after ${stopwatch.elapsed.inSeconds}s — results '
+          'are partial. Narrow the path to a specific project directory.',
+        );
+      }
+      if (limitReached) {
+        warnings.add(
+          'Scanned $_codebaseToolMaxFilesWalked entries — results are partial. '
+          'Narrow the path to a specific project directory.',
+        );
+      }
+
+      if (matches.isEmpty && warnings.isEmpty) {
+        return _success('No files found matching: $pattern');
+      }
+
+      final buf = StringBuffer();
+      buf.writeln(
+        '${matches.length} file(s) found (scanned $entitiesWalked entries'
+        '${stopwatch.elapsed.inSeconds > 1 ? ", ${stopwatch.elapsed.inSeconds}s" : ""})',
+      );
+      for (final w in warnings) {
+        buf.writeln('⚠️ $w');
+      }
+      if (matches.isNotEmpty) buf.writeln(matches.join('\n'));
+      return _success(buf.toString().trimRight());
+    } catch (e) {
+      return _error('Find failed: $e');
+    }
+  }
+
+  /// Read a file with line numbers, supporting an optional line range.
+  ///
+  /// Returns numbered lines in the format ``  42 | line content`` to give
+  /// the LLM precise positional context for targeted edits.
+  static Future<Map<String, dynamic>> readContext(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final startLine = args['start_line'] as int? ?? 1;
+    final endLine = args['end_line'] as int?;
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final file = File(resolved);
+    if (!await file.exists()) {
+      return _error('File not found: $rawPath');
+    }
+
+    final stat = await file.stat();
+    if (stat.size > _maxReadBytes) {
+      return _error(
+        'File too large: ${stat.size} bytes '
+        '(max ${_maxReadBytes ~/ 1024 ~/ 1024} MB)',
+      );
+    }
+
+    try {
+      final content = await file.readAsString();
+      final lines = content.split('\n');
+      final totalLines = lines.length;
+
+      // Clamp requested range.
+      final start = startLine.clamp(1, totalLines);
+      final end = (endLine ?? totalLines).clamp(start, totalLines);
+
+      // Enforce max 500 lines per request.
+      final effectiveEnd = (end - start + 1 > 500) ? start + 499 : end;
+
+      final lineNumWidth = effectiveEnd.toString().length;
+      final buf = StringBuffer();
+      buf.writeln(
+        '$rawPath  ($totalLines lines total, showing $start-$effectiveEnd)',
+      );
+      buf.writeln();
+      for (var i = start; i <= effectiveEnd; i++) {
+        final num = i.toString().padLeft(lineNumWidth);
+        buf.writeln('$num | ${lines[i - 1]}');
+      }
+
+      return _success(buf.toString().trimRight());
+    } catch (e) {
+      return _error('Failed to read file: $e');
+    }
+  }
+
+  /// Apply search-and-replace edits to a file.
+  ///
+  /// Supports a ``dry_run`` mode that returns a unified diff preview
+  /// without writing to disk.  Each edit specifies ``old_string`` and
+  /// ``new_string``; all edits are applied sequentially on the in-memory
+  /// content and only flushed once (atomic write).
+  static Future<Map<String, dynamic>> editFile(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final edits = args['edits'] as List<dynamic>? ?? [];
+    final dryRun = args['dry_run'] as bool? ?? false;
+
+    if (edits.isEmpty) return _error('No edits provided');
+    if (edits.length > 20) {
+      return _error('Too many edits: ${edits.length} (max 20)');
+    }
+
+    final (resolved, pathError) = _resolveAndValidatePath(
+      rawPath,
+      checkSystemDirs: true,
+    );
+    if (resolved == null) return _error(pathError!);
+
+    final file = File(resolved);
+    if (!await file.exists()) {
+      return _error('File not found: $rawPath');
+    }
+
+    try {
+      final original = await file.readAsString();
+      var content = original;
+      final applied = <String>[];
+      final failed = <String>[];
+
+      for (var i = 0; i < edits.length; i++) {
+        final edit = edits[i];
+        if (edit is! Map) {
+          failed.add('Edit $i: not a map');
+          continue;
+        }
+        final oldStr = (edit['old_string'] ?? edit['search']) as String?;
+        final newStr = (edit['new_string'] ?? edit['replace']) as String?;
+        if (oldStr == null || newStr == null) {
+          failed.add(
+            'Edit $i: missing old_string/new_string or search/replace',
+          );
+          continue;
+        }
+        if (oldStr.isEmpty) {
+          failed.add('Edit $i: empty old_string');
+          continue;
+        }
+
+        final idx = content.indexOf(oldStr);
+        if (idx == -1) {
+          failed.add('Edit $i: old_string not found');
+          continue;
+        }
+        // Check for ambiguous match (multiple occurrences).
+        if (content.indexOf(oldStr, idx + 1) != -1) {
+          failed.add(
+            'Edit $i: old_string matches multiple locations — add more context',
+          );
+          continue;
+        }
+        content =
+            content.substring(0, idx) +
+            newStr +
+            content.substring(idx + oldStr.length);
+        applied.add('Edit $i: OK');
+      }
+
+      if (applied.isEmpty) {
+        return _error('All edits failed:\n${failed.join('\n')}');
+      }
+
+      // Build unified diff preview.
+      final diff = _buildSimpleDiff(original, content, rawPath);
+
+      String? backupId;
+      if (!dryRun) {
+        // Stash the original content *before* writing so the user can revert.
+        backupId = _stashFileBackup(resolved, original);
+        await file.writeAsString(content, flush: true);
+      }
+
+      final buf = StringBuffer();
+      buf.writeln(
+        dryRun
+            ? '[DRY RUN — no changes written]'
+            : '[${applied.length} edit(s) applied]',
+      );
+      if (failed.isNotEmpty) {
+        buf.writeln('[${failed.length} edit(s) failed: ${failed.join('; ')}]');
+      }
+      buf.writeln();
+      buf.write(diff);
+
+      final result = _success(buf.toString().trimRight());
+      if (backupId != null) {
+        result['backup_id'] = backupId;
+      }
+      return result;
+    } catch (e) {
+      return _error('Failed to edit file: $e');
+    }
+  }
+
+  /// Revert a file to its pre-edit state using a ``backup_id`` previously
+  /// returned by [editFile].
+  ///
+  /// The backup entry is consumed (removed from the in-memory stack) on
+  /// success to prevent double-revert.
+  static Future<Map<String, dynamic>> revertEdit(
+    Map<String, dynamic> args,
+  ) async {
+    final backupId = args['backup_id'] as String? ?? '';
+    if (backupId.isEmpty) return _error('Missing backup_id');
+
+    final entry = _fileEditBackups[backupId];
+    if (entry == null) {
+      return _error(
+        'Backup not found (may have been evicted or already reverted)',
+      );
+    }
+
+    try {
+      final file = File(entry.canonicalPath);
+      // Read current content for the diff preview.
+      final currentContent = await file.exists()
+          ? await file.readAsString()
+          : '';
+
+      await file.writeAsString(entry.originalContent, flush: true);
+
+      // Consume the backup to prevent double-revert.
+      _fileEditBackups.remove(backupId);
+
+      final diff = _buildSimpleDiff(
+        currentContent,
+        entry.originalContent,
+        entry.canonicalPath,
+      );
+
+      return _success('[Reverted to pre-edit state]\n\n$diff'.trimRight());
+    } catch (e) {
+      return _error('Failed to revert file: $e');
+    }
+  }
+
+  /// Build a simple unified-diff-style output from two strings.
+  static String _buildSimpleDiff(
+    String original,
+    String modified,
+    String filePath,
+  ) {
+    final origLines = original.split('\n');
+    final modLines = modified.split('\n');
+    final buf = StringBuffer();
+    buf.writeln('--- a/$filePath');
+    buf.writeln('+++ b/$filePath');
+
+    // Simple hunk-based diff: find changed regions.
+    var i = 0;
+    var j = 0;
+    while (i < origLines.length || j < modLines.length) {
+      // Skip identical lines.
+      if (i < origLines.length &&
+          j < modLines.length &&
+          origLines[i] == modLines[j]) {
+        i++;
+        j++;
+        continue;
+      }
+      // Found a difference — emit a hunk.
+      final hunkStartOrig = i;
+      final hunkStartMod = j;
+
+      // Collect contiguous changed original lines.
+      final removedLines = <String>[];
+      final addedLines = <String>[];
+
+      // Simple approach: advance until we find a matching line again.
+      final syncLimit = 6; // Context resync window.
+      var synced = false;
+      while (i < origLines.length || j < modLines.length) {
+        // Try to resync.
+        if (i < origLines.length && j < modLines.length) {
+          if (origLines[i] == modLines[j]) {
+            synced = true;
+            break;
+          }
+        }
+
+        // Look ahead in modified for the current original line.
+        if (i < origLines.length) {
+          var foundInMod = false;
+          for (
+            var look = j;
+            look < (j + syncLimit).clamp(0, modLines.length);
+            look++
+          ) {
+            if (origLines[i] == modLines[look]) {
+              // Emit added lines before this sync point.
+              for (var k = j; k < look; k++) {
+                addedLines.add(modLines[k]);
+              }
+              j = look;
+              synced = true;
+              foundInMod = true;
+              break;
+            }
+          }
+          if (synced) break;
+          if (!foundInMod) {
+            removedLines.add(origLines[i]);
+            i++;
+          }
+        } else if (j < modLines.length) {
+          addedLines.add(modLines[j]);
+          j++;
+        }
+      }
+
+      if (removedLines.isNotEmpty || addedLines.isNotEmpty) {
+        buf.writeln(
+          '@@ -${hunkStartOrig + 1},${removedLines.length} '
+          '+${hunkStartMod + 1},${addedLines.length} @@',
+        );
+        for (final l in removedLines) {
+          buf.writeln('-$l');
+        }
+        for (final l in addedLines) {
+          buf.writeln('+$l');
+        }
+      }
+
+      if (!synced) break;
+    }
+
+    return buf.toString();
+  }
+
+  /// Convert a simple glob pattern to a [RegExp].
+  ///
+  /// Handles ``*`` (any chars), ``?`` (single char), and literal ``.``.
+  static RegExp _globToRegex(String glob) {
+    final regexStr = glob
+        .replaceAll('.', r'\.')
+        .replaceAll('*', '.*')
+        .replaceAll('?', '.');
+    return RegExp('^$regexStr\$', caseSensitive: false);
   }
 
   /// Route a desktop__ command to the appropriate handler.
@@ -1666,6 +2805,8 @@ abstract final class DesktopToolExecutor {
         'move_file' => await moveFile(args),
         'delete_file' => await deleteFile(args),
         'file_info' => await fileInfo(args),
+        'install_skill_directory' => await packageSkillDirectory(args),
+        'package_skill_directory' => await packageSkillDirectory(args),
         'preview_image' => await previewImage(args),
         'find_images_matching' => await scanImagesForMatching(args),
         'index_images' => await scanImagesForMatching(args),
@@ -1675,7 +2816,14 @@ abstract final class DesktopToolExecutor {
         'http_request' => await httpRequest(args),
         'run_command' => await runCommand(args),
         'run_script' => await runScript(args),
+        'run_skill_script' => await runSkillScript(args),
         'save_generated_image' => await saveGeneratedImage(args),
+        // Developer Agent codebase tools (Phase 2)
+        'search_text' => await searchText(args),
+        'find_files' => await findFiles(args),
+        'read_context' => await readContext(args),
+        'edit_file' => await editFile(args),
+        'revert_edit' => await revertEdit(args),
         _ => _error('Unknown desktop command: $command'),
       };
     } catch (e) {
@@ -1721,4 +2869,26 @@ Uint8List? _resizeImageIsolate(List<dynamic> params) {
   } catch (_) {
     return null;
   }
+}
+
+// ── File edit backup entry ──────────────────────────────────────────────
+
+/// Holds the original content of a file before an ``edit_file`` operation.
+///
+/// Created by [DesktopToolExecutor._stashFileBackup] and consumed by
+/// [DesktopToolExecutor.revertEdit].  Lives in-memory only — lost on
+/// app restart, which is acceptable because the undo surface is
+/// ephemeral by design (chat session scope).
+class _FileBackupEntry {
+  const _FileBackupEntry({
+    required this.backupId,
+    required this.canonicalPath,
+    required this.originalContent,
+    required this.createdAt,
+  });
+
+  final String backupId;
+  final String canonicalPath;
+  final String originalContent;
+  final DateTime createdAt;
 }

@@ -30,7 +30,7 @@ mixin _$UserSkill {
       throw _privateConstructorUsedError; // Optional Agent Skills frontmatter fields
   String? get license => throw _privateConstructorUsedError;
   String? get compatibility => throw _privateConstructorUsedError;
-  Map<String, String>? get metadata => throw _privateConstructorUsedError;
+  Map<String, dynamic>? get metadata => throw _privateConstructorUsedError;
   String? get allowedTools =>
       throw _privateConstructorUsedError; // Bundled files (Tier-3 resources)
   List<SkillFileInfo> get files => throw _privateConstructorUsedError;
@@ -59,7 +59,7 @@ abstract class $UserSkillCopyWith<$Res> {
     DateTime createdAt,
     String? license,
     String? compatibility,
-    Map<String, String>? metadata,
+    Map<String, dynamic>? metadata,
     String? allowedTools,
     List<SkillFileInfo> files,
   });
@@ -129,7 +129,7 @@ class _$UserSkillCopyWithImpl<$Res, $Val extends UserSkill>
             metadata: freezed == metadata
                 ? _value.metadata
                 : metadata // ignore: cast_nullable_to_non_nullable
-                      as Map<String, String>?,
+                      as Map<String, dynamic>?,
             allowedTools: freezed == allowedTools
                 ? _value.allowedTools
                 : allowedTools // ignore: cast_nullable_to_non_nullable
@@ -162,7 +162,7 @@ abstract class _$$UserSkillImplCopyWith<$Res>
     DateTime createdAt,
     String? license,
     String? compatibility,
-    Map<String, String>? metadata,
+    Map<String, dynamic>? metadata,
     String? allowedTools,
     List<SkillFileInfo> files,
   });
@@ -231,7 +231,7 @@ class __$$UserSkillImplCopyWithImpl<$Res>
         metadata: freezed == metadata
             ? _value._metadata
             : metadata // ignore: cast_nullable_to_non_nullable
-                  as Map<String, String>?,
+                  as Map<String, dynamic>?,
         allowedTools: freezed == allowedTools
             ? _value.allowedTools
             : allowedTools // ignore: cast_nullable_to_non_nullable
@@ -257,7 +257,7 @@ class _$UserSkillImpl implements _UserSkill {
     required this.createdAt,
     this.license,
     this.compatibility,
-    final Map<String, String>? metadata,
+    final Map<String, dynamic>? metadata,
     this.allowedTools,
     final List<SkillFileInfo> files = const [],
   }) : _metadata = metadata,
@@ -283,9 +283,9 @@ class _$UserSkillImpl implements _UserSkill {
   final String? license;
   @override
   final String? compatibility;
-  final Map<String, String>? _metadata;
+  final Map<String, dynamic>? _metadata;
   @override
-  Map<String, String>? get metadata {
+  Map<String, dynamic>? get metadata {
     final value = _metadata;
     if (value == null) return null;
     if (_metadata is EqualUnmodifiableMapView) return _metadata;
@@ -374,7 +374,7 @@ abstract class _UserSkill implements UserSkill {
     required final DateTime createdAt,
     final String? license,
     final String? compatibility,
-    final Map<String, String>? metadata,
+    final Map<String, dynamic>? metadata,
     final String? allowedTools,
     final List<SkillFileInfo> files,
   }) = _$UserSkillImpl;
@@ -399,7 +399,7 @@ abstract class _UserSkill implements UserSkill {
   @override
   String? get compatibility;
   @override
-  Map<String, String>? get metadata;
+  Map<String, dynamic>? get metadata;
   @override
   String? get allowedTools; // Bundled files (Tier-3 resources)
   @override

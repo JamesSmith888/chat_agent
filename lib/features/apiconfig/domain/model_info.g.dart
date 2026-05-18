@@ -26,6 +26,7 @@ _$ModelInfoImpl _$$ModelInfoImplFromJson(Map<String, dynamic> json) =>
           const ['text'],
       supportsToolUse: json['supports_tool_use'] as bool? ?? true,
       supportsReasoning: json['supports_reasoning'] as bool? ?? false,
+      upstreamId: json['upstream_id'] as String?,
     );
 
 Map<String, dynamic> _$$ModelInfoImplToJson(_$ModelInfoImpl instance) =>
@@ -39,4 +40,5 @@ Map<String, dynamic> _$$ModelInfoImplToJson(_$ModelInfoImpl instance) =>
       'output_modalities': instance.outputModalities,
       'supports_tool_use': instance.supportsToolUse,
       'supports_reasoning': instance.supportsReasoning,
+      'upstream_id': instance.upstreamId,
     };

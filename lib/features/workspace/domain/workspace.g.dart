@@ -19,6 +19,9 @@ _$WorkspaceImpl _$$WorkspaceImplFromJson(Map<String, dynamic> json) =>
       imageSourcePath: json['imageSourcePath'] as String? ?? '',
       outputPath: json['outputPath'] as String? ?? '',
       notes: json['notes'] as String? ?? '',
+      projectContext:
+          json['projectContext'] as Map<String, dynamic>? ??
+          const <String, dynamic>{},
       preferredSkills:
           (json['preferredSkills'] as List<dynamic>?)
               ?.map((e) => e as String)
@@ -42,6 +45,7 @@ Map<String, dynamic> _$$WorkspaceImplToJson(_$WorkspaceImpl instance) =>
       'imageSourcePath': instance.imageSourcePath,
       'outputPath': instance.outputPath,
       'notes': instance.notes,
+      'projectContext': instance.projectContext,
       'preferredSkills': instance.preferredSkills,
       'preferredModelProvider': instance.preferredModelProvider,
       'preferredModel': instance.preferredModel,

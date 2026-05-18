@@ -13,10 +13,17 @@ typedef AppMarkdownLinkHandler =
 /// Shared rich Markdown renderer for AI-generated or user-authored dynamic
 /// content surfaces.
 ///
-/// Chat bubbles and Skill instruction previews both use this widget so code
-/// blocks, Mermaid diagrams, tables, links, and image scheme allow-lists stay
-/// consistent. Static policy/marketplace pages can continue using
-/// `MarkdownBody` with `buildAppMarkdownStyleSheet`.
+/// Chat bubbles, Skill instruction previews, legal/policy pages, marketplace
+/// detail, and notification content all use this widget so code blocks,
+/// Mermaid diagrams, tables, links, and image scheme allow-lists stay
+/// consistent across the app.
+///
+/// When [isStreaming] is true an inline block cursor `▍` is appended to the
+/// actively-updating tail section, providing a natural typewriter-style caret
+/// that moves forward with each incoming token.  The frozen section (content
+/// before the last paragraph break) is wrapped in a [RepaintBoundary] to
+/// prevent redundant layout and paint passes during high-frequency streaming
+/// updates.
 class AppMarkdown extends StatelessWidget {
   const AppMarkdown({
     super.key,
@@ -37,6 +44,11 @@ class AppMarkdown extends StatelessWidget {
   /// Optional link handler. When omitted and [enableLinkNavigation] is true,
   /// links open with [LaunchMode.externalApplication].
   final AppMarkdownLinkHandler? onLinkTap;
+
+  /// Inline streaming caret — the Unicode LEFT FIVE EIGHTHS BLOCK character.
+  /// Appended to the actively-updating tail so the cursor appears inline with
+  /// text and naturally advances as new tokens arrive.
+  static const _kStreamingCaret = '▍';
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +81,7 @@ class AppMarkdown extends StatelessWidget {
 
     final splitIdx = data.lastIndexOf('\n\n');
     if (splitIdx <= 0) {
-      return buildGpt(data);
+      return buildGpt('$data$_kStreamingCaret');
     }
 
     final frozen = data.substring(0, splitIdx);
@@ -78,11 +90,17 @@ class AppMarkdown extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        KeyedSubtree(
-          key: ValueKey('md_frozen_${frozen.length}'),
-          child: buildGpt(frozen),
+        // Frozen section — content before the last paragraph break does not
+        // change until a new ¶ arrives, so wrapping in RepaintBoundary
+        // prevents redundant layout/paint during high-frequency tail updates.
+        RepaintBoundary(
+          child: KeyedSubtree(
+            key: ValueKey('md_frozen_${frozen.length}'),
+            child: buildGpt(frozen),
+          ),
         ),
-        if (tail.isNotEmpty) buildGpt(tail),
+        // Tail + inline caret — this section rebuilds on every text delta.
+        buildGpt('$tail$_kStreamingCaret'),
       ],
     );
   }

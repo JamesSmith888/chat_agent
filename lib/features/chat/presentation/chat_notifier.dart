@@ -11,6 +11,9 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
+import '../../../core/locale/locale_provider.dart';
+import '../../../core/notifications/app_notifier.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../../core/services/android_accessibility_service.dart';
 import '../../../core/services/desktop_tool_executor.dart';
 import '../../workspace/domain/workspace.dart';
@@ -26,7 +29,6 @@ import '../data/conversation_sync_repository.dart';
 import '../data/quota_repository.dart';
 import '../data/supplement_repository.dart';
 import '../domain/chat_message.dart';
-import '../../../core/notifications/app_notifier.dart';
 import '../../settings/presentation/pages/system_prompt_page.dart';
 
 /// URL schemes permitted by [ChatNotifier._handleLaunchUrl].
@@ -78,6 +80,53 @@ class InterruptData {
   bool get isClarification => interruptType == 'clarification';
 }
 
+/// A single item representing something the agent learned during this
+/// conversation (memory saved, skill patch, experience lesson, etc.).
+class AgentLearnedItem {
+  const AgentLearnedItem({
+    required this.id,
+    required this.category,
+    required this.summary,
+    this.skillName,
+    this.memKey,
+    this.memoryType,
+    this.undone = false,
+  });
+
+  /// Unique ID for list key / dedup (auto-generated UUID).
+  final String id;
+
+  /// Category from the SSE event: ``memory``, ``skill_patch``,
+  /// ``skill_suggestion``, ``experience_lesson``, ``failure_lesson``.
+  final String category;
+
+  /// Human-readable one-line summary.
+  final String summary;
+
+  /// Skill name if applicable (for skill_patch / skill_suggestion).
+  final String? skillName;
+
+  /// Memory key for undo (null if undo is not supported for this item).
+  final String? memKey;
+
+  /// Memory type qualifier for undo (e.g. ``procedural``, ``note``).
+  final String? memoryType;
+
+  /// True after a successful undo — item is kept in list but visually struck.
+  final bool undone;
+
+  AgentLearnedItem copyWith({bool? undone}) =>
+      AgentLearnedItem(
+        id: id,
+        category: category,
+        summary: summary,
+        skillName: skillName,
+        memKey: memKey,
+        memoryType: memoryType,
+        undone: undone ?? this.undone,
+      );
+}
+
 class ChatState {
   const ChatState({
     this.conversations = const [],
@@ -92,6 +141,9 @@ class ChatState {
     this.lastUsageTotalTokens,
     this.contextWindow,
     this.lastRequestTokens,
+    this.lastResponseTokens,
+    this.contextPercentage,
+    this.currentToolRound,
     this.pendingInterrupt,
     this.isResuming = false,
     this.selectedConfigId,
@@ -101,6 +153,7 @@ class ChatState {
     this.isInPipMode = false,
     this.targetDeviceId,
     this.activeWorkspaceId,
+    this.agentLearnedItems = const [],
   });
 
   /// All persisted conversations (sorted newest first).
@@ -142,6 +195,19 @@ class ChatState {
   /// This equals the total context currently held by the LLM for this thread
   /// (history + system prompt + current turn). Used for the progress indicator.
   final int? lastRequestTokens;
+
+  /// Output (response) tokens consumed by the latest completed response.
+  /// Used as fallback when building UsageInfo before persistence completes.
+  final int? lastResponseTokens;
+
+  /// Server-computed context utilisation ratio (0.0–1.0+) from intermediate
+  /// usage events.  Uses the dual-source `max(local, provider_observed)` for
+  /// accuracy.  Reset to null when a turn completes.
+  final double? contextPercentage;
+
+  /// 1-based tool-call round index within the current streaming turn.
+  /// Reset to null when a turn completes.
+  final int? currentToolRound;
 
   /// Set when the agent pauses and waits for user input.
   /// Cleared when the user responds (via [respondToInterrupt]) or cancels.
@@ -186,6 +252,10 @@ class ChatState {
   /// underlying workspace is deleted.
   final String? activeWorkspaceId;
 
+  /// Accumulated agent self-learning events for the current conversation turn.
+  /// Populated during SSE streaming; cleared on new conversation / load.
+  final List<AgentLearnedItem> agentLearnedItems;
+
   /// True when the input bar should be blocked (generating or awaiting interrupt).
   bool get isInputBlocked =>
       isSending || isResuming || pendingInterrupt != null;
@@ -217,6 +287,11 @@ class ChatState {
     int? contextWindow,
     bool clearContextWindow = false,
     int? lastRequestTokens,
+    int? lastResponseTokens,
+    double? contextPercentage,
+    bool clearContextPercentage = false,
+    int? currentToolRound,
+    bool clearCurrentToolRound = false,
     InterruptData? pendingInterrupt,
     bool clearInterrupt = false,
     bool? isResuming,
@@ -231,6 +306,7 @@ class ChatState {
     bool clearTargetDeviceId = false,
     String? activeWorkspaceId,
     bool clearActiveWorkspace = false,
+    List<AgentLearnedItem>? agentLearnedItems,
   }) {
     return ChatState(
       conversations: conversations ?? this.conversations,
@@ -257,6 +333,15 @@ class ChatState {
       lastRequestTokens: clearLastUsage
           ? null
           : lastRequestTokens ?? this.lastRequestTokens,
+      lastResponseTokens: clearLastUsage
+          ? null
+          : lastResponseTokens ?? this.lastResponseTokens,
+      contextPercentage: clearContextPercentage || clearLastUsage
+          ? null
+          : contextPercentage ?? this.contextPercentage,
+      currentToolRound: clearCurrentToolRound || clearLastUsage
+          ? null
+          : currentToolRound ?? this.currentToolRound,
       pendingInterrupt: clearInterrupt
           ? null
           : pendingInterrupt ?? this.pendingInterrupt,
@@ -276,6 +361,7 @@ class ChatState {
       activeWorkspaceId: clearActiveWorkspace
           ? null
           : activeWorkspaceId ?? this.activeWorkspaceId,
+      agentLearnedItems: agentLearnedItems ?? this.agentLearnedItems,
     );
   }
 }
@@ -1068,6 +1154,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       clearContextWindow: true,
       clearLastUsage: true,
       error: null,
+      agentLearnedItems: const [],
     );
   }
 
@@ -1104,6 +1191,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       error: null,
       activeWorkspaceId: conversation.workspaceId,
       clearActiveWorkspace: conversation.workspaceId == null,
+      agentLearnedItems: const [],
     );
     // Push the conversation's workspace rootPaths into DesktopToolExecutor
     // so any desktop__ tool calls in this thread can reach user-granted dirs.
@@ -1409,6 +1497,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case GeneratedImageEvent():
             _appendGeneratedImage(messageId, event);
 
+          case FileEditAppliedEvent(
+            :final toolCallId,
+            :final backupId,
+          ):
+            _attachFileEditBackupId(messageId, toolCallId, backupId);
+
           case SupplementAcknowledgedEvent(:final supplementId):
             _markSupplementAcknowledged(supplementId);
 
@@ -1417,6 +1511,14 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
           case SupplementRejectedEvent(:final reason, :final message):
             _surfaceSupplementRejected(reason, message);
+
+          case AgentLearnedEvent(
+            :final category,
+            :final summary,
+            :final memKey,
+            :final memoryType,
+          ):
+            _surfaceAgentLearned(category, summary, memKey, memoryType);
 
           case SkillActivatedEvent(:final skillName):
             _addActivatedSkill(messageId, skillName);
@@ -1472,20 +1574,40 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final requestTokens,
             :final responseTokens,
             :final contextWindow,
+            :final isIntermediate,
+            :final contextPercentage,
+            :final toolRound,
+            :final lastRequestInputTokens,
           ):
-            pendingUsage = UsageInfo(
-              totalTokens: totalTokens,
-              requestTokens: requestTokens,
-              responseTokens: responseTokens,
-              contextWindow: contextWindow,
-            );
-            state = state.copyWith(
-              lastUsageTotalTokens: totalTokens,
-              lastRequestTokens: requestTokens,
-              // Persist contextWindow for the lifetime of the conversation;
-              // only update if server sends a non-null value.
-              contextWindow: contextWindow ?? state.contextWindow,
-            );
+            if (isIntermediate) {
+              // Mid-turn progress — update real-time indicators without
+              // overwriting lastUsageTotalTokens (which is 0 here).
+              state = state.copyWith(
+                lastRequestTokens: requestTokens,
+                contextWindow: contextWindow ?? state.contextWindow,
+                contextPercentage: contextPercentage,
+                currentToolRound: toolRound,
+              );
+            } else {
+              pendingUsage = UsageInfo(
+                totalTokens: totalTokens,
+                requestTokens: requestTokens,
+                responseTokens: responseTokens,
+                contextWindow: contextWindow,
+                lastRequestInputTokens: lastRequestInputTokens,
+              );
+              state = state.copyWith(
+                lastUsageTotalTokens: totalTokens,
+                lastRequestTokens: requestTokens,
+                lastResponseTokens: responseTokens,
+                // Persist contextWindow for the lifetime of the conversation;
+                // only update if server sends a non-null value.
+                contextWindow: contextWindow ?? state.contextWindow,
+                // Clear intermediate indicators on final usage.
+                clearContextPercentage: true,
+                clearCurrentToolRound: true,
+              );
+            }
 
           case WarnEvent(:final message):
             debugPrint('[ChatNotifier] SSE warning event: $message');
@@ -1500,6 +1622,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
               messageId,
               accumulated,
               isStreaming: false,
+              usage: pendingUsage,
               totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
             );
             state = state.copyWith(error: message);
@@ -1523,9 +1646,13 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             // exact same prompt would trip the same filter — auto-resume
             // would just loop forever.  Surface the message and let the
             // user revise the prompt instead.
-            if (code == 'content_filter') {
+            //
+            // model_not_found means the configured model name is wrong
+            // (e.g. corporate gateway returns 502 for unknown model) —
+            // retrying is equally pointless; user must fix settings.
+            if (code == 'content_filter' || code == 'model_not_found') {
               debugPrint(
-                '[ChatNotifier] content_filter — suppressing auto-resume',
+                '[ChatNotifier] $code — suppressing auto-resume',
               );
             } else {
               _scheduleAutoResume();
@@ -1842,6 +1969,12 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case GeneratedImageEvent():
             _appendGeneratedImage(assistantId, event);
 
+          case FileEditAppliedEvent(
+            :final toolCallId,
+            :final backupId,
+          ):
+            _attachFileEditBackupId(assistantId, toolCallId, backupId);
+
           case SupplementAcknowledgedEvent(:final supplementId):
             _markSupplementAcknowledged(supplementId);
 
@@ -1850,6 +1983,14 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
           case SupplementRejectedEvent(:final reason, :final message):
             _surfaceSupplementRejected(reason, message);
+
+          case AgentLearnedEvent(
+            :final category,
+            :final summary,
+            :final memKey,
+            :final memoryType,
+          ):
+            _surfaceAgentLearned(category, summary, memKey, memoryType);
 
           case SkillActivatedEvent(:final skillName):
             _addActivatedSkill(assistantId, skillName);
@@ -1902,18 +2043,35 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final requestTokens,
             :final responseTokens,
             :final contextWindow,
+            :final isIntermediate,
+            :final contextPercentage,
+            :final toolRound,
+            :final lastRequestInputTokens,
           ):
-            pendingUsage = UsageInfo(
-              totalTokens: totalTokens,
-              requestTokens: requestTokens,
-              responseTokens: responseTokens,
-              contextWindow: contextWindow,
-            );
-            state = state.copyWith(
-              lastUsageTotalTokens: totalTokens,
-              lastRequestTokens: requestTokens,
-              contextWindow: contextWindow ?? state.contextWindow,
-            );
+            if (isIntermediate) {
+              state = state.copyWith(
+                lastRequestTokens: requestTokens,
+                contextWindow: contextWindow ?? state.contextWindow,
+                contextPercentage: contextPercentage,
+                currentToolRound: toolRound,
+              );
+            } else {
+              pendingUsage = UsageInfo(
+                totalTokens: totalTokens,
+                requestTokens: requestTokens,
+                responseTokens: responseTokens,
+                contextWindow: contextWindow,
+                lastRequestInputTokens: lastRequestInputTokens,
+              );
+              state = state.copyWith(
+                lastUsageTotalTokens: totalTokens,
+                lastRequestTokens: requestTokens,
+                lastResponseTokens: responseTokens,
+                contextWindow: contextWindow ?? state.contextWindow,
+                clearContextPercentage: true,
+                clearCurrentToolRound: true,
+              );
+            }
 
           case WarnEvent(:final message):
             state = state.copyWith(warning: message);
@@ -1924,6 +2082,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
               assistantId,
               accumulated,
               isStreaming: false,
+              usage: pendingUsage,
               totalDurationMs: _turnElapsedWatch?.elapsedMilliseconds,
             );
             state = state.copyWith(error: message);
@@ -1932,10 +2091,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             if (!cancelToken.isCancelled) {
               cancelToken.cancel('sse_error');
             }
-            // content_filter must NOT auto-resume — see _streamResponse.
-            if (code == 'content_filter') {
+            // content_filter / model_not_found must NOT auto-resume —
+            // see _streamResponse.
+            if (code == 'content_filter' || code == 'model_not_found') {
               debugPrint(
-                '[ChatNotifier] content_filter on resume — suppressing auto-resume',
+                '[ChatNotifier] $code on resume — suppressing auto-resume',
               );
             } else {
               _scheduleAutoResume();
@@ -2514,6 +2674,63 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     ref.notify.warning(text);
   }
 
+  /// Accumulates an agent self-learning event into the in-memory panel list.
+  /// Called for each [AgentLearnedEvent] received during streaming or resume.
+  void _surfaceAgentLearned(
+    String category,
+    String summary,
+    String? memKey,
+    String? memoryType,
+  ) {
+    // Extract skill name from summary for skill_patch / skill_suggestion.
+    String? skillName;
+    if (category == 'skill_patch' || category == 'skill_suggestion') {
+      // Summary often starts with "Skill '<name>': ..." or similar.
+      final match = RegExp(r"""['"]([^'"]+)['"]""").firstMatch(summary);
+      skillName = match?.group(1);
+    }
+
+    final item = AgentLearnedItem(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      category: category,
+      summary: summary,
+      skillName: skillName,
+      memKey: memKey,
+      memoryType: memoryType,
+    );
+    state = state.copyWith(
+      agentLearnedItems: [...state.agentLearnedItems, item],
+    );
+  }
+
+  /// Calls the memory undo endpoint to revert a recently-learned memory,
+  /// then marks the item as undone in the panel.
+  Future<void> undoAgentLearnedItem(String itemId) async {
+    final item = state.agentLearnedItems.where((e) => e.id == itemId).firstOrNull;
+    if (item == null || item.memKey == null) return;
+
+    final locale = ref.read(localeProvider);
+    final l10n = lookupAppLocalizations(locale);
+    try {
+      final ok = await ref.read(chatRepositoryProvider).undoMemory(
+            memKey: item.memKey!,
+            memoryType: item.memoryType,
+          );
+      if (ok) {
+        state = state.copyWith(
+          agentLearnedItems: state.agentLearnedItems
+              .map((e) => e.id == itemId ? e.copyWith(undone: true) : e)
+              .toList(),
+        );
+        ref.notify.success(l10n.agentLearnedUndoSuccess);
+      } else {
+        ref.notify.error(l10n.agentLearnedUndoFailed);
+      }
+    } catch (_) {
+      ref.notify.error(l10n.agentLearnedUndoFailed);
+    }
+  }
+
   /// Set by [_handleSupplementFollowup] right before it dispatches a
   /// freshly-enqueued supplement as a fresh user turn.  Consumed by
   /// [sendMessage]'s user-bubble creation path so the new bubble can
@@ -2549,6 +2766,70 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final updated = List<ChatMessage>.of(messages);
     updated[index] = msg.copyWith(generatedImages: merged);
     state = state.copyWith(messages: updated);
+  }
+
+  // ── File edit backup / revert ────────────────────────────────────────
+
+  /// Attach a [backupId] from a ``file_edit_applied`` SSE event to the
+  /// matching [ToolCallItem] so the UI can render a Revert button.
+  void _attachFileEditBackupId(
+    String messageId,
+    String toolCallId,
+    String backupId,
+  ) {
+    final messages = state.messages;
+    final msgIdx = messages.lastIndexWhere((m) => m.id == messageId);
+    if (msgIdx == -1) return;
+    final msg = messages[msgIdx];
+    final tcIdx = msg.toolCalls.indexWhere(
+      (tc) => tc.toolCallId == toolCallId,
+    );
+    if (tcIdx == -1) return;
+    final tc = msg.toolCalls[tcIdx];
+    if (tc.backupId != null) return; // already attached
+    final updatedCalls = List<ToolCallItem>.of(msg.toolCalls);
+    updatedCalls[tcIdx] = tc.withBackupId(backupId);
+    final updated = List<ChatMessage>.of(messages);
+    updated[msgIdx] = msg.copyWith(toolCalls: updatedCalls);
+    state = state.copyWith(messages: updated);
+    _persistCurrentConversation();
+  }
+
+  /// Called from the UI "Revert" button on a ``codebase__edit_file`` tool
+  /// card.  Dispatches ``revert_edit`` to [DesktopToolExecutor] and marks
+  /// the tool call as reverted.
+  Future<bool> revertFileEdit(
+    String messageId,
+    String toolCallId,
+    String backupId,
+  ) async {
+    try {
+      final result = await DesktopToolExecutor.executeCommand(
+        'revert_edit',
+        {'backup_id': backupId},
+      );
+      final ok = result['ok'] == true;
+      if (!ok) return false;
+    } catch (_) {
+      return false;
+    }
+
+    // Mark the tool call as reverted.
+    final messages = state.messages;
+    final msgIdx = messages.lastIndexWhere((m) => m.id == messageId);
+    if (msgIdx == -1) return true;
+    final msg = messages[msgIdx];
+    final tcIdx = msg.toolCalls.indexWhere(
+      (tc) => tc.toolCallId == toolCallId,
+    );
+    if (tcIdx == -1) return true;
+    final updatedCalls = List<ToolCallItem>.of(msg.toolCalls);
+    updatedCalls[tcIdx] = msg.toolCalls[tcIdx].asReverted();
+    final updated = List<ChatMessage>.of(messages);
+    updated[msgIdx] = msg.copyWith(toolCalls: updatedCalls);
+    state = state.copyWith(messages: updated);
+    _persistCurrentConversation();
+    return true;
   }
 
   /// Replaces the plan steps on an assistant message with the latest snapshot
@@ -2979,6 +3260,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       toolName.startsWith('client__') ||
       toolName.startsWith('android__') ||
       toolName.startsWith('desktop__') ||
+      toolName.startsWith('codebase__') || // Developer Agent code tools
       toolName.startsWith('lm_'); // local MCP tools (routed to PC worker)
 
   /// Routes a client-executed tool to its native handler.
@@ -3023,6 +3305,17 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             await prev;
           } catch (_) {}
           await _handleDesktopTool(toolName, decoded);
+        });
+      } else if (toolName.startsWith('codebase__')) {
+        // Codebase tools (Developer Agent Phase 2) follow the same dispatch
+        // pattern as desktop tools — they are executed by the desktop executor
+        // and the result is POSTed back to the Python agent.
+        final prev = _desktopToolQueue;
+        _desktopToolQueue = Future(() async {
+          try {
+            await prev;
+          } catch (_) {}
+          await _handleCodebaseTool(toolName, decoded);
         });
       } else if (toolName.startsWith('lm_')) {
         // Local MCP tools are handled by the PC desktop worker service via
@@ -3186,6 +3479,43 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       debugPrint('[DesktopTool] $command → ok=${result['ok']} posted to agent');
     } catch (e) {
       debugPrint('[DesktopTool] Failed to post result for $command: $e');
+    }
+  }
+
+  /// Handles a codebase__ tool call by stripping the prefix and dispatching
+  /// to [DesktopToolExecutor].
+  ///
+  /// Codebase tools (Developer Agent Phase 2) are code search & editing
+  /// primitives executed on the connected desktop.  They share the same
+  /// result-posting pattern as desktop__ tools.
+  Future<void> _handleCodebaseTool(
+    String toolName,
+    Map<String, dynamic> args,
+  ) async {
+    final threadId = state.activeConversationId;
+    if (threadId == null) {
+      debugPrint('[CodebaseTool] No active thread_id — cannot post result');
+      return;
+    }
+
+    final command = toolName.replaceFirst('codebase__', '');
+    debugPrint('[CodebaseTool] Dispatching: $command');
+
+    Map<String, dynamic> result;
+    try {
+      result = await DesktopToolExecutor.executeCommand(command, args);
+    } catch (e) {
+      result = {'ok': false, 'data': null, 'error': e.toString()};
+      debugPrint('[CodebaseTool] executeCommand($command) threw: $e');
+    }
+
+    // POST the result back to the Python agent.
+    try {
+      final repo = ref.read(clientResultRepositoryProvider);
+      await repo.submitClientToolResult(threadId: threadId, result: result);
+      debugPrint('[CodebaseTool] $command → ok=${result['ok']} posted to agent');
+    } catch (e) {
+      debugPrint('[CodebaseTool] Failed to post result for $command: $e');
     }
   }
 

@@ -50,6 +50,13 @@ mixin _$Workspace {
   /// (constraints, terminology, target audience, etc.).
   String get notes => throw _privateConstructorUsedError;
 
+  /// Compact developer context collected by the desktop client / PC worker:
+  /// git branch/status, build-system hints, rules-file previews, and a
+  /// dependency summary.  Full files, diffs, stdout, and lockfiles do not
+  /// belong here; Python applies a second allow-list and size cap before
+  /// rendering this into the dynamic prompt tail.
+  Map<String, dynamic> get projectContext => throw _privateConstructorUsedError;
+
   /// Optional skill names the user prefers in this workspace.  Surfaced
   /// to the model in the workspace block; not enforced.
   List<String> get preferredSkills => throw _privateConstructorUsedError;
@@ -85,6 +92,7 @@ abstract class $WorkspaceCopyWith<$Res> {
     String imageSourcePath,
     String outputPath,
     String notes,
+    Map<String, dynamic> projectContext,
     List<String> preferredSkills,
     String preferredModelProvider,
     String preferredModel,
@@ -116,6 +124,7 @@ class _$WorkspaceCopyWithImpl<$Res, $Val extends Workspace>
     Object? imageSourcePath = null,
     Object? outputPath = null,
     Object? notes = null,
+    Object? projectContext = null,
     Object? preferredSkills = null,
     Object? preferredModelProvider = null,
     Object? preferredModel = null,
@@ -153,6 +162,10 @@ class _$WorkspaceCopyWithImpl<$Res, $Val extends Workspace>
                 ? _value.notes
                 : notes // ignore: cast_nullable_to_non_nullable
                       as String,
+            projectContext: null == projectContext
+                ? _value.projectContext
+                : projectContext // ignore: cast_nullable_to_non_nullable
+                      as Map<String, dynamic>,
             preferredSkills: null == preferredSkills
                 ? _value.preferredSkills
                 : preferredSkills // ignore: cast_nullable_to_non_nullable
@@ -200,6 +213,7 @@ abstract class _$$WorkspaceImplCopyWith<$Res>
     String imageSourcePath,
     String outputPath,
     String notes,
+    Map<String, dynamic> projectContext,
     List<String> preferredSkills,
     String preferredModelProvider,
     String preferredModel,
@@ -230,6 +244,7 @@ class __$$WorkspaceImplCopyWithImpl<$Res>
     Object? imageSourcePath = null,
     Object? outputPath = null,
     Object? notes = null,
+    Object? projectContext = null,
     Object? preferredSkills = null,
     Object? preferredModelProvider = null,
     Object? preferredModel = null,
@@ -267,6 +282,10 @@ class __$$WorkspaceImplCopyWithImpl<$Res>
             ? _value.notes
             : notes // ignore: cast_nullable_to_non_nullable
                   as String,
+        projectContext: null == projectContext
+            ? _value._projectContext
+            : projectContext // ignore: cast_nullable_to_non_nullable
+                  as Map<String, dynamic>,
         preferredSkills: null == preferredSkills
             ? _value._preferredSkills
             : preferredSkills // ignore: cast_nullable_to_non_nullable
@@ -307,6 +326,7 @@ class _$WorkspaceImpl implements _Workspace {
     this.imageSourcePath = '',
     this.outputPath = '',
     this.notes = '',
+    final Map<String, dynamic> projectContext = const <String, dynamic>{},
     final List<String> preferredSkills = const <String>[],
     this.preferredModelProvider = '',
     this.preferredModel = '',
@@ -314,6 +334,7 @@ class _$WorkspaceImpl implements _Workspace {
     required this.updatedAt,
     this.lastUsedAt,
   }) : _rootPaths = rootPaths,
+       _projectContext = projectContext,
        _preferredSkills = preferredSkills;
 
   factory _$WorkspaceImpl.fromJson(Map<String, dynamic> json) =>
@@ -373,6 +394,26 @@ class _$WorkspaceImpl implements _Workspace {
   @JsonKey()
   final String notes;
 
+  /// Compact developer context collected by the desktop client / PC worker:
+  /// git branch/status, build-system hints, rules-file previews, and a
+  /// dependency summary.  Full files, diffs, stdout, and lockfiles do not
+  /// belong here; Python applies a second allow-list and size cap before
+  /// rendering this into the dynamic prompt tail.
+  final Map<String, dynamic> _projectContext;
+
+  /// Compact developer context collected by the desktop client / PC worker:
+  /// git branch/status, build-system hints, rules-file previews, and a
+  /// dependency summary.  Full files, diffs, stdout, and lockfiles do not
+  /// belong here; Python applies a second allow-list and size cap before
+  /// rendering this into the dynamic prompt tail.
+  @override
+  @JsonKey()
+  Map<String, dynamic> get projectContext {
+    if (_projectContext is EqualUnmodifiableMapView) return _projectContext;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableMapView(_projectContext);
+  }
+
   /// Optional skill names the user prefers in this workspace.  Surfaced
   /// to the model in the workspace block; not enforced.
   final List<String> _preferredSkills;
@@ -404,7 +445,7 @@ class _$WorkspaceImpl implements _Workspace {
 
   @override
   String toString() {
-    return 'Workspace(id: $id, name: $name, description: $description, rootPaths: $rootPaths, imageSourcePath: $imageSourcePath, outputPath: $outputPath, notes: $notes, preferredSkills: $preferredSkills, preferredModelProvider: $preferredModelProvider, preferredModel: $preferredModel, createdAt: $createdAt, updatedAt: $updatedAt, lastUsedAt: $lastUsedAt)';
+    return 'Workspace(id: $id, name: $name, description: $description, rootPaths: $rootPaths, imageSourcePath: $imageSourcePath, outputPath: $outputPath, notes: $notes, projectContext: $projectContext, preferredSkills: $preferredSkills, preferredModelProvider: $preferredModelProvider, preferredModel: $preferredModel, createdAt: $createdAt, updatedAt: $updatedAt, lastUsedAt: $lastUsedAt)';
   }
 
   @override
@@ -425,6 +466,10 @@ class _$WorkspaceImpl implements _Workspace {
             (identical(other.outputPath, outputPath) ||
                 other.outputPath == outputPath) &&
             (identical(other.notes, notes) || other.notes == notes) &&
+            const DeepCollectionEquality().equals(
+              other._projectContext,
+              _projectContext,
+            ) &&
             const DeepCollectionEquality().equals(
               other._preferredSkills,
               _preferredSkills,
@@ -452,6 +497,7 @@ class _$WorkspaceImpl implements _Workspace {
     imageSourcePath,
     outputPath,
     notes,
+    const DeepCollectionEquality().hash(_projectContext),
     const DeepCollectionEquality().hash(_preferredSkills),
     preferredModelProvider,
     preferredModel,
@@ -483,6 +529,7 @@ abstract class _Workspace implements Workspace {
     final String imageSourcePath,
     final String outputPath,
     final String notes,
+    final Map<String, dynamic> projectContext,
     final List<String> preferredSkills,
     final String preferredModelProvider,
     final String preferredModel,
@@ -529,6 +576,14 @@ abstract class _Workspace implements Workspace {
   /// (constraints, terminology, target audience, etc.).
   @override
   String get notes;
+
+  /// Compact developer context collected by the desktop client / PC worker:
+  /// git branch/status, build-system hints, rules-file previews, and a
+  /// dependency summary.  Full files, diffs, stdout, and lockfiles do not
+  /// belong here; Python applies a second allow-list and size cap before
+  /// rendering this into the dynamic prompt tail.
+  @override
+  Map<String, dynamic> get projectContext;
 
   /// Optional skill names the user prefers in this workspace.  Surfaced
   /// to the model in the workspace block; not enforced.

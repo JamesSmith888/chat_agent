@@ -45,7 +45,7 @@ class SkillNotifier extends StateNotifier<SkillState> {
     required String body,
     String? license,
     String? compatibility,
-    Map<String, String>? metadata,
+    Map<String, dynamic>? metadata,
     String? allowedTools,
     List<Map<String, String>>? files,
   }) async {
@@ -76,7 +76,7 @@ class SkillNotifier extends StateNotifier<SkillState> {
     required String body,
     String? license,
     String? compatibility,
-    Map<String, String>? metadata,
+    Map<String, dynamic>? metadata,
     String? allowedTools,
     List<Map<String, String>>? files,
   }) async {

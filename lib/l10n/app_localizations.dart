@@ -338,6 +338,24 @@ abstract class AppLocalizations {
   /// **'补充内容过长'**
   String get supplementRejectedTextTooLong;
 
+  /// No description provided for @agentLearnedUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销'**
+  String get agentLearnedUndo;
+
+  /// No description provided for @agentLearnedUndoSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已撤销'**
+  String get agentLearnedUndoSuccess;
+
+  /// No description provided for @agentLearnedUndoFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销失败'**
+  String get agentLearnedUndoFailed;
+
   /// No description provided for @chatWelcomeTitle.
   ///
   /// In zh, this message translates to:
@@ -1268,6 +1286,48 @@ abstract class AppLocalizations {
   /// **'如：需要 Python 3.14+、macOS only'**
   String get skillsCompatibilityHint;
 
+  /// No description provided for @skillsAllowedTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许的工具'**
+  String get skillsAllowedTools;
+
+  /// No description provided for @skillsAllowedToolsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'逗号分隔的工具名，如：web_search, fetch_url'**
+  String get skillsAllowedToolsHint;
+
+  /// No description provided for @skillsMetadata.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行时配置'**
+  String get skillsMetadata;
+
+  /// No description provided for @skillsMetadataEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'无运行时配置'**
+  String get skillsMetadataEmpty;
+
+  /// No description provided for @skillsAllowedToolsBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'限工具'**
+  String get skillsAllowedToolsBadge;
+
+  /// No description provided for @skillsMetadataBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'配置'**
+  String get skillsMetadataBadge;
+
+  /// No description provided for @skillsFileSaving.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在保存文件…'**
+  String get skillsFileSaving;
+
   /// No description provided for @skillsScriptNotSupported.
   ///
   /// In zh, this message translates to:
@@ -1703,8 +1763,26 @@ abstract class AppLocalizations {
   /// No description provided for @attachmentSizeExceeded.
   ///
   /// In zh, this message translates to:
-  /// **'文件过大，已跳过（最大 20 MB）'**
+  /// **'文件过大，已跳过（最大 7 MB）'**
   String get attachmentSizeExceeded;
+
+  /// No description provided for @attachmentCountExceeded.
+  ///
+  /// In zh, this message translates to:
+  /// **'附件数量已达上限（最多 10 个）'**
+  String get attachmentCountExceeded;
+
+  /// No description provided for @clipboardPasteUnsupportedFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪贴板中的文件暂不支持，请选择 docx、xlsx、xls、txt、md 或 csv 文档。'**
+  String get clipboardPasteUnsupportedFile;
+
+  /// No description provided for @clipboardPastePartialUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分剪贴板文件因格式或大小限制未添加。'**
+  String get clipboardPastePartialUnsupported;
 
   /// No description provided for @settingsAiConfig.
   ///
@@ -2437,6 +2515,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{count}轮'**
   String chatTokenConversationTurns(int count);
+
+  /// No description provided for @chatStreamingContext.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下文 {percent}'**
+  String chatStreamingContext(String percent);
+
+  /// No description provided for @chatStreamingToolRound.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具轮次 {round}'**
+  String chatStreamingToolRound(int round);
 
   /// No description provided for @settingsChangePassword.
   ///
@@ -3578,6 +3668,18 @@ abstract class AppLocalizations {
   /// **'工具调用授权策略'**
   String get approvalSettingsSubtitle;
 
+  /// No description provided for @outputCompressionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'终端输出压缩'**
+  String get outputCompressionTitle;
+
+  /// No description provided for @outputCompressionSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'智能去除命令输出中的噪音，减少 Token 消耗'**
+  String get outputCompressionSubtitle;
+
   /// No description provided for @approvalSettingsHelpTitle.
   ///
   /// In zh, this message translates to:
@@ -3877,6 +3979,546 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'当前工作空间：{name}'**
   String workspaceBadgeTooltip(String name);
+
+  /// No description provided for @chatToolRevertButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销编辑'**
+  String get chatToolRevertButton;
+
+  /// No description provided for @chatToolReverted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已撤销'**
+  String get chatToolReverted;
+
+  /// No description provided for @chatToolRevertSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已成功撤销编辑'**
+  String get chatToolRevertSuccess;
+
+  /// No description provided for @chatToolRevertFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销编辑失败'**
+  String get chatToolRevertFailed;
+
+  /// No description provided for @adminSettingsSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理'**
+  String get adminSettingsSection;
+
+  /// No description provided for @adminSettingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统设置'**
+  String get adminSettingsTitle;
+
+  /// No description provided for @adminSettingsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理 Agent 运行时参数'**
+  String get adminSettingsSubtitle;
+
+  /// No description provided for @adminSettingsSaveButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get adminSettingsSaveButton;
+
+  /// No description provided for @adminSettingsSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统设置已保存'**
+  String get adminSettingsSaved;
+
+  /// No description provided for @adminSettingsSavedAgentRefreshFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统设置已保存，但 Agent 刷新失败；下一次请求会重新拉取配置'**
+  String get adminSettingsSavedAgentRefreshFailed;
+
+  /// No description provided for @adminSettingsSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存失败：{error}'**
+  String adminSettingsSaveFailed(String error);
+
+  /// No description provided for @adminSettingsLoadError.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载系统设置失败：{error}'**
+  String adminSettingsLoadError(String error);
+
+  /// No description provided for @adminCatAgentLoop.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 循环'**
+  String get adminCatAgentLoop;
+
+  /// No description provided for @adminCatTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具'**
+  String get adminCatTools;
+
+  /// No description provided for @adminCatPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'计划'**
+  String get adminCatPlan;
+
+  /// No description provided for @adminCatDraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'草稿'**
+  String get adminCatDraft;
+
+  /// No description provided for @adminCatApproval.
+  ///
+  /// In zh, this message translates to:
+  /// **'审批'**
+  String get adminCatApproval;
+
+  /// No description provided for @adminCatCheckpoint.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查点'**
+  String get adminCatCheckpoint;
+
+  /// No description provided for @adminCatSubagent.
+  ///
+  /// In zh, this message translates to:
+  /// **'子 Agent'**
+  String get adminCatSubagent;
+
+  /// No description provided for @adminCatContext.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下文窗口'**
+  String get adminCatContext;
+
+  /// No description provided for @adminKeyMaxToolRounds.
+  ///
+  /// In zh, this message translates to:
+  /// **'最大工具轮次'**
+  String get adminKeyMaxToolRounds;
+
+  /// No description provided for @adminDescMaxToolRounds.
+  ///
+  /// In zh, this message translates to:
+  /// **'单次 Agent.iter() 最大工具调用轮数（1-100）'**
+  String get adminDescMaxToolRounds;
+
+  /// No description provided for @adminKeyNonPlanMaxToolRounds.
+  ///
+  /// In zh, this message translates to:
+  /// **'非计划工具轮次'**
+  String get adminKeyNonPlanMaxToolRounds;
+
+  /// No description provided for @adminDescNonPlanMaxToolRounds.
+  ///
+  /// In zh, this message translates to:
+  /// **'非计划路径的工具预算（4-50）'**
+  String get adminDescNonPlanMaxToolRounds;
+
+  /// No description provided for @adminKeyWebSearchMaxConcurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索并发数'**
+  String get adminKeyWebSearchMaxConcurrent;
+
+  /// No description provided for @adminDescWebSearchMaxConcurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'单轮最大并发网络搜索数（1-10）'**
+  String get adminDescWebSearchMaxConcurrent;
+
+  /// No description provided for @adminKeyToolDenyRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具拒绝规则'**
+  String get adminKeyToolDenyRules;
+
+  /// No description provided for @adminDescToolDenyRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'逗号分隔的工具名 glob 匹配模式'**
+  String get adminDescToolDenyRules;
+
+  /// No description provided for @adminKeySkillContextToolNarrowingEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'Skill 工具收窄'**
+  String get adminKeySkillContextToolNarrowingEnabled;
+
+  /// No description provided for @adminDescSkillContextToolNarrowingEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'当 Skill 声明 allowedTools 时隐藏无关工具组'**
+  String get adminDescSkillContextToolNarrowingEnabled;
+
+  /// No description provided for @adminKeyToolOutputCompressionEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出压缩开关'**
+  String get adminKeyToolOutputCompressionEnabled;
+
+  /// No description provided for @adminDescToolOutputCompressionEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'终端工具输出压缩总开关'**
+  String get adminDescToolOutputCompressionEnabled;
+
+  /// No description provided for @adminKeyToolOutputCompressionLevel.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出压缩级别'**
+  String get adminKeyToolOutputCompressionLevel;
+
+  /// No description provided for @adminDescToolOutputCompressionLevel.
+  ///
+  /// In zh, this message translates to:
+  /// **'off | basic | aggressive'**
+  String get adminDescToolOutputCompressionLevel;
+
+  /// No description provided for @adminKeyPlanStepFailedAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'步骤失败处理'**
+  String get adminKeyPlanStepFailedAction;
+
+  /// No description provided for @adminDescPlanStepFailedAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'abort | skip | retry_once'**
+  String get adminDescPlanStepFailedAction;
+
+  /// No description provided for @adminKeyPlanStepToolBudgetSimple.
+  ///
+  /// In zh, this message translates to:
+  /// **'简单步骤预算'**
+  String get adminKeyPlanStepToolBudgetSimple;
+
+  /// No description provided for @adminDescPlanStepToolBudgetSimple.
+  ///
+  /// In zh, this message translates to:
+  /// **'简单步骤工具调用预算（2-50）'**
+  String get adminDescPlanStepToolBudgetSimple;
+
+  /// No description provided for @adminKeyPlanStepToolBudgetMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'中等步骤预算'**
+  String get adminKeyPlanStepToolBudgetMedium;
+
+  /// No description provided for @adminDescPlanStepToolBudgetMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'中等步骤工具调用预算（4-50）'**
+  String get adminDescPlanStepToolBudgetMedium;
+
+  /// No description provided for @adminKeyPlanStepToolBudgetComplex.
+  ///
+  /// In zh, this message translates to:
+  /// **'复杂步骤预算'**
+  String get adminKeyPlanStepToolBudgetComplex;
+
+  /// No description provided for @adminDescPlanStepToolBudgetComplex.
+  ///
+  /// In zh, this message translates to:
+  /// **'复杂步骤工具调用预算（8-50）'**
+  String get adminDescPlanStepToolBudgetComplex;
+
+  /// No description provided for @adminKeyPlanEndStateEvalEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'终态评估开关'**
+  String get adminKeyPlanEndStateEvalEnabled;
+
+  /// No description provided for @adminDescPlanEndStateEvalEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'计划完成后 LLM 终态评估开关'**
+  String get adminDescPlanEndStateEvalEnabled;
+
+  /// No description provided for @adminKeyDraftMaxContinuations.
+  ///
+  /// In zh, this message translates to:
+  /// **'草稿最大续写轮次'**
+  String get adminKeyDraftMaxContinuations;
+
+  /// No description provided for @adminDescDraftMaxContinuations.
+  ///
+  /// In zh, this message translates to:
+  /// **'非计划路径最大 continuation 轮次（1-50）'**
+  String get adminDescDraftMaxContinuations;
+
+  /// No description provided for @adminKeyDefaultApprovalMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认审批模式'**
+  String get adminKeyDefaultApprovalMode;
+
+  /// No description provided for @adminDescDefaultApprovalMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'manual | conservative | permissive'**
+  String get adminDescDefaultApprovalMode;
+
+  /// No description provided for @adminKeyHitlPendingTtlSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'HITL 超时时间'**
+  String get adminKeyHitlPendingTtlSeconds;
+
+  /// No description provided for @adminDescHitlPendingTtlSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'未响应中断服务端 TTL 秒数（60-86400）'**
+  String get adminDescHitlPendingTtlSeconds;
+
+  /// No description provided for @adminKeyCheckpointTtlHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查点保留时长'**
+  String get adminKeyCheckpointTtlHours;
+
+  /// No description provided for @adminDescCheckpointTtlHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查点数据保留小时数（1-8760）'**
+  String get adminDescCheckpointTtlHours;
+
+  /// No description provided for @adminKeySubagentEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'子 Agent 开关'**
+  String get adminKeySubagentEnabled;
+
+  /// No description provided for @adminDescSubagentEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'研究子 Agent 总开关'**
+  String get adminDescSubagentEnabled;
+
+  /// No description provided for @adminKeySubagentMaxIterations.
+  ///
+  /// In zh, this message translates to:
+  /// **'子 Agent 最大迭代'**
+  String get adminKeySubagentMaxIterations;
+
+  /// No description provided for @adminDescSubagentMaxIterations.
+  ///
+  /// In zh, this message translates to:
+  /// **'子 Agent 工具轮次预算（2-40）'**
+  String get adminDescSubagentMaxIterations;
+
+  /// No description provided for @adminKeySubagentTimeoutSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'子 Agent 超时'**
+  String get adminKeySubagentTimeoutSeconds;
+
+  /// No description provided for @adminDescSubagentTimeoutSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'子 Agent 硬超时秒数（30-600）'**
+  String get adminDescSubagentTimeoutSeconds;
+
+  /// No description provided for @adminKeyContextWindowSlideThreshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'滑窗压缩阈值'**
+  String get adminKeyContextWindowSlideThreshold;
+
+  /// No description provided for @adminDescContextWindowSlideThreshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'滑窗压缩触发比例（0.3-0.9）'**
+  String get adminDescContextWindowSlideThreshold;
+
+  /// No description provided for @adminKeyContextWindowCriticalThreshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'临界熔断阈值'**
+  String get adminKeyContextWindowCriticalThreshold;
+
+  /// No description provided for @adminDescContextWindowCriticalThreshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'中途硬熔断触发阈值（0.6-0.95）'**
+  String get adminDescContextWindowCriticalThreshold;
+
+  /// No description provided for @adminHelpClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get adminHelpClose;
+
+  /// No description provided for @adminHelpMaxToolRounds.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 单次运行中可调用工具的最大轮次。\n\n例如：设为 25 表示 Agent 最多调用 25 次工具（搜索、读文件、生成图片等）后必须停止。如果任务很简单（如问天气），可能只用 1-2 轮；如果写长文章则可能用满 25 轮。\n\n设得太低会导致复杂任务被中途截断，设得太高则可能浪费 Token。'**
+  String get adminHelpMaxToolRounds;
+
+  /// No description provided for @adminHelpNonPlanMaxToolRounds.
+  ///
+  /// In zh, this message translates to:
+  /// **'非计划模式下的工具轮次上限。\n\n例如：用户随口问一个问题（不触发计划），Agent 最多用 8 轮工具就必须回答。这避免了简单问题消耗太多资源。\n\n如果用户问「帮我查下明天天气」，8 轮绰绰有余；但如果经常有复杂的非计划任务被截断，可以适当调高。'**
+  String get adminHelpNonPlanMaxToolRounds;
+
+  /// No description provided for @adminHelpWebSearchMaxConcurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'单轮对话中同时进行的网络搜索数量上限。\n\n例如：设为 3 表示 Agent 同时最多发起 3 个搜索请求。就像你同时打开 3 个浏览器标签页搜索不同关键词。\n\n设得太高可能导致搜索 API 限流，设得太低则影响多主题调研效率。'**
+  String get adminHelpWebSearchMaxConcurrent;
+
+  /// No description provided for @adminHelpToolDenyRules.
+  ///
+  /// In zh, this message translates to:
+  /// **'禁止 Agent 使用的工具名称模式，用逗号分隔。\n\n例如：填写 \"desktop__*\" 会禁用所有桌面工具；填写 \"generate_image,run_code\" 会禁用图片生成和代码执行。留空表示不禁止任何工具。\n\n适用于想临时限制 Agent 能力的场景。'**
+  String get adminHelpToolDenyRules;
+
+  /// No description provided for @adminHelpSkillContextToolNarrowingEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'当 Skill 声明了允许使用的工具列表时，自动隐藏无关工具。\n\n例如：激活了「HTTP 配置查询」Skill 后，Agent 就看不到「生成图片」「编辑草稿」等无关工具了，只保留 HTTP 请求、网络搜索等相关工具。\n\n关闭后 Agent 能看到所有工具，但可能调用不相关的工具浪费轮次。'**
+  String get adminHelpSkillContextToolNarrowingEnabled;
+
+  /// No description provided for @adminHelpToolOutputCompressionEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'是否压缩终端工具返回的长输出。\n\n例如：Agent 执行了一条命令返回了 5000 行日志，开启压缩后只保留关键信息（如错误行和摘要），大幅减少 Token 消耗。\n\n关闭后所有原始输出都会完整传给模型，适合需要精确调试的场景。'**
+  String get adminHelpToolOutputCompressionEnabled;
+
+  /// No description provided for @adminHelpToolOutputCompressionLevel.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出压缩的强度级别。\n\n• off：不压缩，保留全部原文\n• basic：移除空行和重复内容\n• aggressive：只保留关键摘要和错误信息\n\n例如：一段 1000 行的编译日志，basic 可能缩减到 300 行，aggressive 可能只保留 50 行关键错误。'**
+  String get adminHelpToolOutputCompressionLevel;
+
+  /// No description provided for @adminHelpPlanStepFailedAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'计划中某一步执行失败时的处理方式。\n\n• abort：整个计划立即终止\n• skip：跳过失败步骤，继续下一步\n• retry_once：重试一次，仍失败则跳过\n\n例如：5 步写文章计划的第 3 步「生成配图」失败了——abort 会放弃整篇文章，skip 会跳过配图继续写后面内容。'**
+  String get adminHelpPlanStepFailedAction;
+
+  /// No description provided for @adminHelpPlanStepToolBudgetSimple.
+  ///
+  /// In zh, this message translates to:
+  /// **'简单步骤的工具调用预算。\n\n例如：「写一段引言」这种简单步骤最多用 8 次工具调用。通常搜索 1-2 次资料 + 保存 1 次草稿就够了。\n\n设得太低可能导致简单步骤也完成不了。'**
+  String get adminHelpPlanStepToolBudgetSimple;
+
+  /// No description provided for @adminHelpPlanStepToolBudgetMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'中等复杂度步骤的工具调用预算。\n\n例如：「调研并撰写产品对比分析」这种步骤需要搜索多个产品、对比参数、写入草稿，可能需要 18 次工具调用。\n\n这是大多数常规步骤的预算档位。'**
+  String get adminHelpPlanStepToolBudgetMedium;
+
+  /// No description provided for @adminHelpPlanStepToolBudgetComplex.
+  ///
+  /// In zh, this message translates to:
+  /// **'复杂步骤的工具调用预算。\n\n例如：「调研 10 个品牌并逐一撰写评测」这种步骤需要大量搜索、多次写入，可能需要 35 次工具调用。\n\n只有步骤被标记为「复杂」时才会使用此预算。'**
+  String get adminHelpPlanStepToolBudgetComplex;
+
+  /// No description provided for @adminHelpPlanEndStateEvalEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'计划全部步骤完成后，是否让 LLM 做一次整体质量评估。\n\n例如：写完一篇 5 步的长文章后，评估器会检查「所有章节是否完整、是否遗漏了用户要求的内容」。\n\n关闭后计划完成即结束，不做额外质检。对于简短计划（1-2 步）会自动跳过评估以节省成本。'**
+  String get adminHelpPlanEndStateEvalEnabled;
+
+  /// No description provided for @adminHelpDraftMaxContinuations.
+  ///
+  /// In zh, this message translates to:
+  /// **'非计划路径下草稿续写的最大轮次。\n\n例如：用户说「帮我写一篇文章」但没有触发计划模式，Agent 最多续写 10 轮。每轮可以追加、修改或完善草稿内容。\n\n设得太低可能导致长文写到一半被截断。'**
+  String get adminHelpDraftMaxContinuations;
+
+  /// No description provided for @adminHelpDefaultApprovalMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'工具调用的默认审批策略。\n\n• manual：所有敏感操作都需用户手动确认（最安全）\n• conservative：低风险操作自动通过，高风险仍需确认\n• permissive：大部分操作自动通过，仅极高风险需确认\n\n例如：manual 模式下 Agent 每次要执行命令都会弹窗问你；permissive 模式下只有删除文件等危险操作才会问。'**
+  String get adminHelpDefaultApprovalMode;
+
+  /// No description provided for @adminHelpHitlPendingTtlSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 等待用户确认操作的超时时间（秒）。\n\n例如：Agent 请求执行一个命令并等待你确认，如果你 1800 秒（30 分钟）内没有回应，这个请求就会过期失效。\n\n设得太短可能导致你还没看到就已超时，设得太长则可能让过时的操作被意外执行。'**
+  String get adminHelpHitlPendingTtlSeconds;
+
+  /// No description provided for @adminHelpCheckpointTtlHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话状态快照（检查点）在服务器上保留的时间（小时）。\n\n例如：设为 48 表示你 2 天前的对话状态仍然可用，可以从中断处继续。超过 48 小时的旧状态会被自动清理。\n\n设得太短可能导致隔天打开对话发现无法恢复上下文。'**
+  String get adminHelpCheckpointTtlHours;
+
+  /// No description provided for @adminHelpSubagentEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'是否允许 Agent 派遣子 Agent 做研究。\n\n例如：主 Agent 在写文章时需要调研某个话题，可以派一个子 Agent 专门去搜索和整理资料，完成后把精炼结果交回主 Agent。这样主 Agent 的上下文不会被大量中间搜索结果污染。\n\n关闭后所有调研都在主 Agent 内完成。'**
+  String get adminHelpSubagentEnabled;
+
+  /// No description provided for @adminHelpSubagentMaxIterations.
+  ///
+  /// In zh, this message translates to:
+  /// **'子 Agent 可使用的最大工具轮次。\n\n例如：子 Agent 被派去调研「最新 AI 框架对比」，最多用 25 轮工具（搜索 + 抓取网页等）来收集信息。\n\n设得太低可能导致调研不充分，设得太高则拖慢整体响应。'**
+  String get adminHelpSubagentMaxIterations;
+
+  /// No description provided for @adminHelpSubagentTimeoutSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'子 Agent 的最大执行时间（秒）。\n\n例如：设为 120 表示子 Agent 最多运行 2 分钟。即使还没用完工具预算，超时后也必须返回已有结果。\n\n这是为了防止子 Agent 卡住导致用户长时间等待。'**
+  String get adminHelpSubagentTimeoutSeconds;
+
+  /// No description provided for @adminHelpContextWindowSlideThreshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'触发上下文窗口滑动压缩的使用比例。\n\n例如：模型上下文窗口有 128K Token，设为 0.6 表示当已用 Token 超过 60%（约 77K）时，自动压缩历史消息以腾出空间。\n\n设得太低会频繁压缩（可能丢失有用上下文），设得太高则可能来不及压缩就撞满。'**
+  String get adminHelpContextWindowSlideThreshold;
+
+  /// No description provided for @adminHelpContextWindowCriticalThreshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'触发上下文窗口硬熔断的使用比例。\n\n例如：设为 0.85 表示当 Token 使用超过 85% 时，Agent 会立即停止当前工具循环并返回已有结果，防止撞上模型的硬限制导致请求失败。\n\n这是最后一道安全线，应始终高于滑动压缩阈值。'**
+  String get adminHelpContextWindowCriticalThreshold;
+
+  /// No description provided for @agentLearnedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Agent 自我学习'**
+  String get agentLearnedTitle;
+
+  /// No description provided for @agentLearnedMemory.
+  ///
+  /// In zh, this message translates to:
+  /// **'记忆更新'**
+  String get agentLearnedMemory;
+
+  /// No description provided for @agentLearnedSkillPatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'技能优化'**
+  String get agentLearnedSkillPatch;
+
+  /// No description provided for @agentLearnedSkillSuggestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'技能建议'**
+  String get agentLearnedSkillSuggestion;
+
+  /// No description provided for @agentLearnedExperienceLesson.
+  ///
+  /// In zh, this message translates to:
+  /// **'经验学习'**
+  String get agentLearnedExperienceLesson;
+
+  /// No description provided for @agentLearnedFailureLesson.
+  ///
+  /// In zh, this message translates to:
+  /// **'纠错学习'**
+  String get agentLearnedFailureLesson;
 }
 
 class _AppLocalizationsDelegate

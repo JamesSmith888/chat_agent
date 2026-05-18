@@ -21,6 +21,7 @@ import '../../../features/settings/presentation/pages/settings_legal_page.dart';
 import '../../../features/settings/presentation/pages/settings_android_agent_page.dart';
 import '../../../features/settings/presentation/pages/system_prompt_page.dart';
 import '../../../features/settings/presentation/pages/approval_settings_page.dart';
+import '../../../features/settings/presentation/pages/admin_settings_page.dart';
 import '../../../features/marketplace/domain/marketplace_item.dart';
 import '../../../features/marketplace/presentation/pages/marketplace_page.dart';
 import '../../../features/marketplace/presentation/pages/marketplace_detail_page.dart';
@@ -174,6 +175,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppConstants.approvalSettingsPath,
         builder: (context, state) => const ApprovalSettingsPage(),
+      ),
+      GoRoute(
+        path: AppConstants.adminSettingsPath,
+        builder: (context, state) => const AdminSettingsPage(),
       ),
     ],
   );

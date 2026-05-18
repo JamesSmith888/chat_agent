@@ -24,11 +24,29 @@ void main() {
     FlutterSecureStorage.setMockInitialValues(store);
   });
 
-  WorkspaceRepository newRepo() => WorkspaceRepository(
-        const FlutterSecureStorage(),
-      );
+  WorkspaceRepository newRepo() =>
+      WorkspaceRepository(const FlutterSecureStorage());
 
   group('WorkspaceRepository', () {
+    test('Workspace request payload includes compact project context', () {
+      final now = DateTime.utc(2026, 5, 14);
+      final workspace = Workspace(
+        id: 'ws-1',
+        name: 'developer workspace',
+        projectContext: const {
+          'git': {'branch': 'main'},
+          'build_system': {'type': 'flutter'},
+        },
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final payload = workspace.toRequestPayload();
+
+      expect(payload['project_context'], workspace.projectContext);
+      expect(payload.containsKey('projectContext'), isFalse);
+    });
+
     test('create + listAll round-trips a workspace', () async {
       final repo = newRepo();
       final created = await repo.create(

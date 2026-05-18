@@ -364,12 +364,6 @@ class _ConversationSidebarTile extends StatelessWidget {
     final backgroundColor = isActive
         ? colorScheme.primaryContainer.withValues(alpha: 0.72)
         : Colors.transparent;
-    final iconBackground = isActive
-        ? colorScheme.primary.withValues(alpha: 0.12)
-        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.72);
-    final iconColor = isActive
-        ? colorScheme.primary
-        : colorScheme.onSurfaceVariant;
 
     return Material(
       color: Colors.transparent,
@@ -395,53 +389,38 @@ class _ConversationSidebarTile extends StatelessWidget {
                   : Colors.transparent,
             ),
           ),
-          child: Row(
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: iconBackground,
-                  borderRadius: AppRadius.circularSm,
-                ),
-                child: SizedBox.square(
-                  dimension: AppSpacing.xxl,
-                  child: Icon(
-                    Icons.chat_bubble_outline_rounded,
-                    size: 18,
-                    color: iconColor,
+          child: SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  conversation.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: textColor,
+                    fontWeight: isActive
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    letterSpacing: 0,
                   ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      conversation.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: textColor,
-                        fontWeight: isActive
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      _formatDate(conversation.updatedAt, l10n),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: supportingColor,
-                        letterSpacing: 0,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  _formatDate(conversation.updatedAt, l10n),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: supportingColor,
+                    letterSpacing: 0,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+          ),
           ),
         ),
       ),

@@ -125,6 +125,26 @@ class SubagentProgressEvent extends ChatStreamEvent {
   final int? hits;
 }
 
+/// Emitted when a ``codebase__edit_file`` call writes to disk (non-dry-run).
+///
+/// Carries the opaque [backupId] so the Flutter client can attach it to
+/// the corresponding [ToolCallItem] and render a "Revert" button.
+/// Follows the same dual-channel pattern as [GeneratedImageEvent]
+/// (constraint #116): emit a dedicated event alongside the tool result
+/// so the client does not depend on parsing the LLM's tool-result echo.
+class FileEditAppliedEvent extends ChatStreamEvent {
+  FileEditAppliedEvent({
+    required this.toolCallId,
+    required this.path,
+    required this.backupId,
+    required this.editCount,
+  });
+  final String toolCallId;
+  final String path;
+  final String backupId;
+  final int editCount;
+}
+
 /// User-supplement steer mode acknowledgement (constraint #49).
 ///
 /// Emitted exactly once per `mode='steer'` supplement after the active
@@ -179,6 +199,26 @@ class SupplementRejectedEvent extends ChatStreamEvent {
   final String? message;
 }
 
+/// Agent self-learning notification (flushed at start of next turn).
+///
+/// Categories: memory, skill_patch, skill_suggestion, experience_lesson,
+/// failure_lesson.  Rendered as a persistent notification with optional
+/// undo action via [AppNotifier] — never blocks the stream.
+class AgentLearnedEvent extends ChatStreamEvent {
+  AgentLearnedEvent({
+    required this.category,
+    required this.summary,
+    this.skillName,
+    this.memKey,
+    this.memoryType,
+  });
+  final String category;
+  final String summary;
+  final String? skillName;
+  final String? memKey;
+  final String? memoryType;
+}
+
 /// The model has started generating arguments for a tool call.
 /// Emitted when the model begins streaming tool arguments, before the
 /// tool actually executes.  The client should show a tool-call card with
@@ -227,12 +267,22 @@ class WarnEvent extends ChatStreamEvent {
 }
 
 /// Token usage statistics reported at the end of each response.
+///
+/// The server emits **intermediate** usage events (with [isIntermediate]
+/// `true`) during tool-call loops so the client can show a real-time
+/// context-window progress indicator.  These events carry [requestTokens],
+/// [contextWindow], [contextPercentage] and [toolRound] but have
+/// [totalTokens] / [responseTokens] set to 0.
 class UsageEvent extends ChatStreamEvent {
   UsageEvent({
     required this.totalTokens,
     required this.requestTokens,
     required this.responseTokens,
     this.contextWindow,
+    this.isIntermediate = false,
+    this.contextPercentage,
+    this.toolRound,
+    this.lastRequestInputTokens,
   });
   final int totalTokens;
   final int requestTokens;
@@ -240,6 +290,22 @@ class UsageEvent extends ChatStreamEvent {
 
   /// The model's context window size in tokens. Null for unknown models.
   final int? contextWindow;
+
+  /// `true` when this event is emitted mid-turn during the tool-call loop.
+  /// Intermediate events should **not** overwrite [lastUsageTotalTokens].
+  final bool isIntermediate;
+
+  /// Server-computed context utilisation ratio (0.0–1.0+).  Uses the
+  /// dual-source `max(local_estimate, provider_observed)` for accuracy.
+  final double? contextPercentage;
+
+  /// 1-based index of the current tool-call round within this turn.
+  final int? toolRound;
+
+  /// Input tokens for the **last** individual LLM call in this turn.
+  /// Retained as a diagnostic metric; ring-chart now uses cumulative
+  /// [requestTokens] for consistency with displayed token counts.
+  final int? lastRequestInputTokens;
 }
 
 /// The agent has paused and requires user input before continuing.
@@ -554,6 +620,15 @@ ChatStreamEvent? parseChatStreamEvent(
         ok: json['ok'] as bool?,
         hits: (json['hits'] as num?)?.toInt(),
       );
+    case 'file_edit_applied':
+      final backupId = json['backup_id'] as String?;
+      if (backupId == null || backupId.isEmpty) return null;
+      return FileEditAppliedEvent(
+        toolCallId: json['tool_call_id'] as String? ?? '',
+        path: json['path'] as String? ?? '',
+        backupId: backupId,
+        editCount: (json['edit_count'] as num?)?.toInt() ?? 1,
+      );
     case 'supplement_acknowledged':
       return SupplementAcknowledgedEvent(
         supplementId: json['supplement_id'] as String? ?? '',
@@ -572,6 +647,17 @@ ChatStreamEvent? parseChatStreamEvent(
         reason: json['reason'] as String? ?? 'unknown',
         message: json['message'] as String?,
       );
+    case 'agent_learned':
+      final summary = json['summary'] as String? ?? '';
+      return summary.isEmpty
+          ? null
+          : AgentLearnedEvent(
+              category: json['category'] as String? ?? 'memory',
+              summary: summary,
+              skillName: json['skill_name'] as String?,
+              memKey: json['mem_key'] as String?,
+              memoryType: json['memory_type'] as String?,
+            );
     case 'tool_result':
       return ToolResultEvent(
         toolCallId: json['tool_call_id'] as String? ?? '',
@@ -623,6 +709,11 @@ ChatStreamEvent? parseChatStreamEvent(
         requestTokens: (json['request_tokens'] as num?)?.toInt() ?? 0,
         responseTokens: (json['response_tokens'] as num?)?.toInt() ?? 0,
         contextWindow: (json['context_window'] as num?)?.toInt(),
+        isIntermediate: json['is_intermediate'] as bool? ?? false,
+        contextPercentage: (json['context_percentage'] as num?)?.toDouble(),
+        toolRound: (json['tool_round'] as num?)?.toInt(),
+        lastRequestInputTokens:
+            (json['last_request_input_tokens'] as num?)?.toInt(),
       );
     case 'warning':
       return WarnEvent(json['message'] as String? ?? '');
@@ -1153,6 +1244,42 @@ class ChatRepository {
       if (shouldCloseOnFinally && !controller.isClosed) {
         await controller.close();
       }
+    }
+  }
+
+  /// Requests the Python agent to delete/undo a recently-learned memory entry.
+  ///
+  /// Returns `true` on success, `false` otherwise.
+  Future<bool> undoMemory({
+    required String memKey,
+    String? memoryType,
+  }) async {
+    final dio = Dio(BaseOptions(
+      baseUrl: AppConstants.effectiveAgentBaseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 10),
+    ));
+    try {
+      final token = await _manager.getAccessToken();
+      if (token == null) return false;
+      final resp = await dio.post(
+        '/api/v1/memory/undo',
+        data: {
+          'mem_key': memKey,
+          if (memoryType != null) 'memory_type': memoryType,
+          'namespace': 'main',
+        },
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+      final body = resp.data;
+      if (body is Map<String, dynamic>) {
+        return body['ok'] == true;
+      }
+      return resp.statusCode == 200;
+    } catch (_) {
+      return false;
+    } finally {
+      dio.close(force: true);
     }
   }
 }

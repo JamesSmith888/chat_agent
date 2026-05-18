@@ -11,7 +11,8 @@ import '../../domain/mcp_server_config.dart';
 import '../../domain/local_mcp_server_config.dart';
 import '../mcp_notifier.dart';
 import '../local_mcp_notifier.dart';
-import '../../../../core/services/local_mcp_manager.dart' show LocalMcpServerStatus;
+import '../../../../core/services/local_mcp_manager.dart'
+    show LocalMcpServerStatus;
 import 'mcp_server_detail_page.dart';
 import '../../../../core/responsive/responsive_center.dart';
 
@@ -97,9 +98,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
     if (!_isDesktop) {
       return Scaffold(
         appBar: appBar,
-        body: ResponsiveCenter(
-          child: _buildRemoteContent(context, state),
-        ),
+        body: ResponsiveCenter(child: _buildRemoteContent(context, state)),
       );
     }
 
@@ -166,7 +165,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
               headers: headers.isEmpty ? null : headers,
             );
         if (error != null && context.mounted) {
-          _showSnackBar(error, isError: true);
+          _showNotification(error, isError: true);
         }
       }
     } finally {
@@ -258,7 +257,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
         if (!context.mounted) return;
 
         if (result == null) {
-          _showSnackBar(l10n.mcpImportInvalidJson, isError: true);
+          _showNotification(l10n.mcpImportInvalidJson, isError: true);
           return;
         }
 
@@ -291,7 +290,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
             ? ' + $stdioImported ${l10n.mcpLocalServersTab}'
             : '';
 
-        _showSnackBar(
+        _showNotification(
           l10n.mcpImportSuccess(imported, skipped) + commandNote + stdioNote,
         );
       }
@@ -334,9 +333,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
               .toList(),
           createdAt: DateTime.now(),
         );
-        await ref
-            .read(localMcpNotifierProvider.notifier)
-            .add(config);
+        await ref.read(localMcpNotifierProvider.notifier).add(config);
       }
     } finally {
       nameCtrl.dispose();
@@ -345,10 +342,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage>
     }
   }
 
-  void _showSnackBar(
-    String message, {
-    bool isError = false,
-  }) {
+  void _showNotification(String message, {bool isError = false}) {
     if (isError) {
       ref.notify.error(message);
     } else {
@@ -955,9 +949,9 @@ class _ServerCard extends ConsumerWidget {
               headers: headers.isNotEmpty ? headers : null,
             );
         if (error != null && context.mounted) {
-          ProviderScope.containerOf(context)
-              .read(appNotifierProvider.notifier)
-              .error(error);
+          ProviderScope.containerOf(
+            context,
+          ).read(appNotifierProvider.notifier).error(error);
         }
       }
     } finally {
@@ -1082,9 +1076,7 @@ class _LocalServerList extends ConsumerWidget {
     final state = ref.watch(localMcpNotifierProvider);
 
     if (state.servers.isEmpty) {
-      return _LocalEmptyView(
-        onAdd: () => _showAddDialog(context, ref),
-      );
+      return _LocalEmptyView(onAdd: () => _showAddDialog(context, ref));
     }
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1200,10 +1192,22 @@ class _LocalServerCard extends ConsumerWidget {
     final theme = Theme.of(context);
 
     final (statusLabel, statusColor) = switch (status) {
-      LocalMcpServerStatus.running => (l10n.mcpLocalServerRunning, Colors.green),
-      LocalMcpServerStatus.starting => (l10n.mcpLocalServerStarting, colorScheme.primary),
-      LocalMcpServerStatus.error => (l10n.mcpLocalServerError, colorScheme.error),
-      LocalMcpServerStatus.stopped => (l10n.mcpLocalServerStopped, colorScheme.onSurfaceVariant),
+      LocalMcpServerStatus.running => (
+        l10n.mcpLocalServerRunning,
+        Colors.green,
+      ),
+      LocalMcpServerStatus.starting => (
+        l10n.mcpLocalServerStarting,
+        colorScheme.primary,
+      ),
+      LocalMcpServerStatus.error => (
+        l10n.mcpLocalServerError,
+        colorScheme.error,
+      ),
+      LocalMcpServerStatus.stopped => (
+        l10n.mcpLocalServerStopped,
+        colorScheme.onSurfaceVariant,
+      ),
     };
 
     return Card(
@@ -1274,17 +1278,21 @@ class _LocalServerCard extends ConsumerWidget {
               ),
             ),
             // Start / Stop button
-            if (status == LocalMcpServerStatus.stopped || status == LocalMcpServerStatus.error)
+            if (status == LocalMcpServerStatus.stopped ||
+                status == LocalMcpServerStatus.error)
               IconButton(
                 icon: const Icon(Icons.play_arrow_rounded, size: 20),
                 tooltip: l10n.mcpLocalServerStart,
-                onPressed: () => ref.read(localMcpNotifierProvider.notifier).start(config.id),
+                onPressed: () => ref
+                    .read(localMcpNotifierProvider.notifier)
+                    .start(config.id),
               ),
             if (status == LocalMcpServerStatus.running)
               IconButton(
                 icon: const Icon(Icons.stop_rounded, size: 20),
                 tooltip: l10n.mcpLocalServerStop,
-                onPressed: () => ref.read(localMcpNotifierProvider.notifier).stop(config.id),
+                onPressed: () =>
+                    ref.read(localMcpNotifierProvider.notifier).stop(config.id),
               ),
             Switch(
               value: config.enabled,

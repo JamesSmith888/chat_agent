@@ -97,6 +97,8 @@ class ToolCallItem {
     this.result,
     this.textOffset = 0,
     this.progress = const [],
+    this.backupId,
+    this.reverted = false,
   });
 
   final String toolCallId;
@@ -119,6 +121,17 @@ class ToolCallItem {
   /// is in flight.
   final List<SubagentProgressItem> progress;
 
+  /// Opaque UUID returned by Flutter's ``editFile()`` backup stack.
+  /// Non-null only for ``codebase__edit_file`` calls that successfully
+  /// wrote to disk (not dry-run).  The user can invoke ``revertEdit()``
+  /// with this ID to restore the file.  Persisted to local conversation
+  /// cache so the Revert button survives page rebuilds.
+  final String? backupId;
+
+  /// Whether the edit has been reverted by the user.  Once true the
+  /// Revert button is disabled / shows "Reverted".
+  final bool reverted;
+
   bool get hasResult => result != null;
 
   ToolCallItem withResult(String result) {
@@ -129,6 +142,8 @@ class ToolCallItem {
       result: result,
       textOffset: textOffset,
       progress: progress,
+      backupId: backupId,
+      reverted: reverted,
     );
   }
 
@@ -140,6 +155,8 @@ class ToolCallItem {
       result: result,
       textOffset: textOffset,
       progress: progress,
+      backupId: backupId,
+      reverted: reverted,
     );
   }
 
@@ -154,6 +171,37 @@ class ToolCallItem {
       result: result,
       textOffset: textOffset,
       progress: [...progress, item],
+      backupId: backupId,
+      reverted: reverted,
+    );
+  }
+
+  /// Return a copy with [backupId] set.  Used when the ``file_edit_applied``
+  /// SSE event arrives after the tool call was already created.
+  ToolCallItem withBackupId(String id) {
+    return ToolCallItem(
+      toolCallId: toolCallId,
+      toolName: toolName,
+      args: args,
+      result: result,
+      textOffset: textOffset,
+      progress: progress,
+      backupId: id,
+      reverted: reverted,
+    );
+  }
+
+  /// Return a copy marked as reverted.
+  ToolCallItem asReverted() {
+    return ToolCallItem(
+      toolCallId: toolCallId,
+      toolName: toolName,
+      args: args,
+      result: result,
+      textOffset: textOffset,
+      progress: progress,
+      backupId: backupId,
+      reverted: true,
     );
   }
 }
@@ -291,15 +339,24 @@ class UsageInfo {
     required this.requestTokens,
     required this.responseTokens,
     this.contextWindow,
+    this.lastRequestInputTokens,
   });
 
   final int totalTokens;
+
+  /// Cumulative input tokens across all LLM calls in this turn.
   final int requestTokens;
   final int responseTokens;
 
   /// Maximum input tokens for the model that produced this response.
   /// Null when the model is not in the known context-window table (e.g. custom/local).
   final int? contextWindow;
+
+  /// Input tokens for the **last** individual LLM call in this turn.
+  /// Retained as a diagnostic metric; the ring-chart now uses cumulative
+  /// [requestTokens] for consistency with the displayed token counts.
+  /// Null when the server does not provide it (older backend).
+  final int? lastRequestInputTokens;
 }
 
 /// A single step in the server-side preparation workflow (memory retrieval,
