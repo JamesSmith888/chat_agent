@@ -57,6 +57,14 @@ class TokenRefreshManager {
   /// `null` means "not yet loaded from storage". Empty string means "no token".
   String? _cachedAccessToken;
 
+  /// In-memory refresh-token cache.
+  ///
+  /// Windows DPAPI occasionally returns from `write()` without error yet
+  /// fails to persist the data.  When [refreshToken] reads `null` from
+  /// storage it falls back to this cached value before clearing the session,
+  /// preventing spurious logouts within the same app run.
+  String? _cachedRefreshToken;
+
   /// Guards against concurrent refresh attempts.
   /// If non-null, a refresh is already in-flight; new callers await this.
   Completer<String?>? _refreshCompleter;
@@ -150,6 +158,17 @@ class TokenRefreshManager {
     }
 
     _cachedAccessToken = token;
+
+    // Also cache the refresh token so that the in-memory fallback is
+    // available if DPAPI fails to persist it on the next write.
+    try {
+      _cachedRefreshToken = await _storage.read(
+        key: AppConstants.refreshTokenKey,
+      );
+    } on Object {
+      // Non-fatal — the cache simply stays null until the next _persistTokens.
+    }
+
     _emitTokenPresent(true);
     return AuthBootState.signedIn;
   }
@@ -203,17 +222,30 @@ class TokenRefreshManager {
     _refreshCompleter = completer;
 
     try {
-      final storedRefreshToken = await _storage.read(
+      var storedRefreshToken = await _storage.read(
         key: AppConstants.refreshTokenKey,
       );
 
+      // Fallback: if DPAPI silently failed to persist the refresh token,
+      // use the in-memory cache before giving up.  This prevents spurious
+      // session clears when AuthLifecycleObserver triggers a refresh after
+      // a window focus change on Windows.
       if (storedRefreshToken == null || storedRefreshToken.isEmpty) {
-        debugPrint('[TokenRefreshManager] No refresh token — clearing session');
-        // Clear without recursing: do the work inline, then call the callback.
-        await _clearStorageOnly();
-        onTokensCleared?.call();
-        completer.complete(null);
-        return null;
+        if (_cachedRefreshToken != null && _cachedRefreshToken!.isNotEmpty) {
+          _bumpStorageHealth('refresh_used_cached_token');
+          debugPrint(
+            '[TokenRefreshManager] Storage returned null for refresh token '
+            '— using in-memory cache',
+          );
+          storedRefreshToken = _cachedRefreshToken;
+        } else {
+          debugPrint('[TokenRefreshManager] No refresh token — clearing session');
+          // Clear without recursing: do the work inline, then call the callback.
+          await _clearStorageOnly();
+          onTokensCleared?.call();
+          completer.complete(null);
+          return null;
+        }
       }
 
       debugPrint('[TokenRefreshManager] Refreshing access token...');
@@ -295,10 +327,15 @@ class TokenRefreshManager {
 
   Future<void> _persistTokens(String accessToken, String refreshToken) async {
     _cachedAccessToken = accessToken;
+    _cachedRefreshToken = refreshToken;
     await Future.wait([
       _storage.write(key: AppConstants.accessTokenKey, value: accessToken),
       _storage.write(key: AppConstants.refreshTokenKey, value: refreshToken),
     ]);
+    // Verify that DPAPI actually persisted the tokens.  On Windows the write
+    // can return without error yet leave the credential store unchanged.
+    await _verifyAndRetryWrite(AppConstants.accessTokenKey, accessToken);
+    await _verifyAndRetryWrite(AppConstants.refreshTokenKey, refreshToken);
     _emitTokenPresent(true);
   }
 
@@ -319,6 +356,7 @@ class TokenRefreshManager {
   ///      check and finish the cleanup.
   Future<void> _clearStorageOnly() async {
     _cachedAccessToken = null;
+    _cachedRefreshToken = null;
     await _safeDelete(AppConstants.accessTokenKey);
     await _safeDelete(AppConstants.refreshTokenKey);
     await _safeDelete(AppConstants.usernameKey);
@@ -368,6 +406,47 @@ class TokenRefreshManager {
       } on Object {
         // Read failed — already covered by the counter, swallow.
       }
+    }
+  }
+
+  /// Reads back a just-written key and retries the write once on mismatch.
+  ///
+  /// Mirrors the existing [_verifyStorageCleared] / [_safeDelete] pattern but
+  /// for writes.  **Never throws** — the in-memory cache is the safety net.
+  Future<void> _verifyAndRetryWrite(String key, String expectedValue) async {
+    try {
+      final readBack = await _storage.read(key: key);
+      if (readBack == expectedValue) return;
+
+      // Mismatch or null — retry write once.
+      _bumpStorageHealth('persist_verify_mismatch_$key');
+      developer.log(
+        'persistTokens: read-back mismatch for $key after write — retrying',
+        name: 'auth.token_refresh',
+        level: 900, // WARNING
+      );
+      await _storage.write(key: key, value: expectedValue);
+
+      // Best-effort second verification (no further retry).
+      final secondRead = await _storage.read(key: key);
+      if (secondRead != expectedValue) {
+        _bumpStorageHealth('persist_verify_failed_$key');
+        developer.log(
+          'persistTokens: retry still failed for $key '
+          '— in-memory cache is the safety net',
+          name: 'auth.token_refresh',
+          level: 900,
+        );
+      }
+    } on Object catch (e, st) {
+      _bumpStorageHealth('persist_verify_exception_$key');
+      developer.log(
+        'persistTokens: verify/retry threw for $key',
+        name: 'auth.token_refresh',
+        level: 900,
+        error: e,
+        stackTrace: st,
+      );
     }
   }
 
