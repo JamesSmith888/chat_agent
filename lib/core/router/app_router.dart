@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../constants/app_constants.dart';
+import '../di/dio_client.dart';
 import '../../../features/auth/data/auth_repository.dart';
 import '../../../features/auth/presentation/pages/login_page.dart';
 import '../../../features/auth/presentation/pages/register_page.dart';
@@ -30,10 +31,28 @@ import '../../../features/subscriptions/presentation/pages/subscription_page.dar
 import '../../../features/subscriptions/presentation/pages/notification_inbox_page.dart';
 import '../../../features/remote_devices/presentation/pages/remote_devices_page.dart';
 
+/// Adapts [TokenRefreshManager.tokenChangeStream] into a [Listenable] for
+/// `GoRouter.refreshListenable`.  When the in-memory auth state flips
+/// (cold bootstrap, login, register, logout, refresh-rejected), the router
+/// re-runs `redirect` synchronously and any `/login`-bound `context.push`
+/// completes instead of being silently bounced back to `/home`.
+///
+/// This is the root-cause fix for the Windows release-build bug where a
+/// stale DPAPI-orphaned token in secure storage made the router believe the
+/// user was still signed in, even though the in-memory cache had been
+/// cleared by `TokenRefreshManager.clearTokens()`.
+final tokenRefreshListenableProvider = Provider<Listenable>((ref) {
+  final manager = ref.watch(tokenRefreshManagerProvider);
+  final listenable = GoRouterRefreshStream(manager.tokenChangeStream);
+  ref.onDispose(listenable.dispose);
+  return listenable;
+});
+
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: AppConstants.homePath,
-    redirect: (context, state) async {
+    refreshListenable: ref.watch(tokenRefreshListenableProvider),
+    redirect: (context, state) {
       // Step 1: Require onboarding acceptance before any other screen.
       final prefs = ref.read(sharedPreferencesProvider);
       final onboardingDone =
@@ -47,8 +66,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       // Step 2: Auth pages are only accessible when NOT logged in.
-      final repo = ref.read(authRepositoryProvider);
-      final hasToken = await repo.hasValidToken();
+      //
+      // Sync read of `authHasTokenProvider`: the provider is itself sync
+      // (backed by `TokenRefreshManager.hasToken` in-memory cache, which
+      // `main()` populates via `bootstrap()` **before** `runApp`).  Routing
+      // therefore never observes a transient "loading" auth state.
+      final hasToken = ref.read(authHasTokenProvider);
 
       final isAuthRoute =
           state.matchedLocation == AppConstants.loginPath ||

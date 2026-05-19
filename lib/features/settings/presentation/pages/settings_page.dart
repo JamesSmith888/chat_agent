@@ -56,7 +56,7 @@ class SettingsPage extends ConsumerWidget {
     final colorScheme = theme.colorScheme;
 
     final hasToken = ref.watch(authHasTokenProvider);
-    final isLoggedIn = hasToken.valueOrNull ?? false;
+    final isLoggedIn = hasToken;
     final userInfo = ref.watch(_userInfoProvider);
 
     // Show update dialog when a new version is detected.

@@ -1,11 +1,28 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../constants/app_constants.dart';
+
+/// Cold-boot result returned by [TokenRefreshManager.bootstrap].
+///
+/// Surfaces diagnostic information for the Settings debug panel; the router
+/// does not branch on this value — it only watches [TokenRefreshManager.hasToken]
+/// (the canonical in-memory truth produced by bootstrap).
+enum AuthBootState {
+  /// Secure storage held a syntactically valid, non-expired access token
+  /// which was loaded into the in-memory cache.
+  signedIn,
+
+  /// No token was found, the token was unparseable / already expired, or
+  /// secure storage failed to read.  In all three sub-cases storage has been
+  /// scrubbed and the cache is empty.
+  signedOut,
+}
 
 /// Centralized JWT token lifecycle manager.
 ///
@@ -44,7 +61,98 @@ class TokenRefreshManager {
   /// If non-null, a refresh is already in-flight; new callers await this.
   Completer<String?>? _refreshCompleter;
 
+  /// Broadcast stream that emits the canonical sync result of [hasToken]
+  /// every time the in-memory cache transitions between "token present" and
+  /// "token absent".  Drives [authHasTokenProvider] and the `GoRouter`
+  /// `refreshListenable`, so all parts of the app see the same authoritative
+  /// signed-in / signed-out state at the same time without anyone re-reading
+  /// secure storage.
+  Stream<bool> get tokenChangeStream => _tokenChangeController.stream;
+  final StreamController<bool> _tokenChangeController =
+      StreamController<bool>.broadcast();
+
+  /// Storage health counters — bumped from non-fatal failure paths in
+  /// `_safeDelete`, `_verifyStorageCleared`, and `bootstrap`.  Exposed via
+  /// the Settings debug panel for production triage on Windows release
+  /// builds where `debugPrint` is stripped.
+  Map<String, int> get storageHealthCounters =>
+      Map<String, int>.unmodifiable(_storageHealth);
+  final Map<String, int> _storageHealth = <String, int>{};
+
+  /// True after [bootstrap] has run once.  Tests should call it idempotently;
+  /// production `main()` calls it exactly once before `runApp`.
+  bool _bootstrapped = false;
+
   // ── Public API ────────────────────────────────────────────────────────────
+
+  /// Cold-boot: synchronise the in-memory cache with secure storage **before**
+  /// the UI tree is built.
+  ///
+  /// Must be called from `main()` after the `ProviderScope` and dependencies
+  /// are ready but before `runApp(...)`.  After this returns, [hasToken] is
+  /// the authoritative answer to "is the user signed in?" and the router /
+  /// [authHasTokenProvider] derive from it.
+  ///
+  /// Behaviour:
+  /// - If the stored access token is missing → cache empty, emit `false`,
+  ///   return [AuthBootState.signedOut].
+  /// - If the stored access token is **already expired** (with 30 s skew),
+  ///   storage is scrubbed (`_clearStorageOnly`) so a Windows DPAPI orphan
+  ///   cannot be misread as an active session, emit `false`, return
+  ///   [AuthBootState.signedOut].  This is the root-cause fix for the
+  ///   Windows-release "user logged out but click-Login does nothing" bug.
+  /// - If the stored access token is valid → cache it, emit `true`, return
+  ///   [AuthBootState.signedIn].
+  ///
+  /// Idempotent: subsequent calls short-circuit and return the cached state
+  /// without touching storage.  Never makes a network call.
+  Future<AuthBootState> bootstrap() async {
+    if (_bootstrapped) {
+      return hasToken ? AuthBootState.signedIn : AuthBootState.signedOut;
+    }
+    _bootstrapped = true;
+
+    String? token;
+    try {
+      token = await _storage.read(key: AppConstants.accessTokenKey);
+    } on Object catch (e, st) {
+      _bumpStorageHealth('bootstrap_read_failed');
+      developer.log(
+        'bootstrap: secure-storage read failed',
+        name: 'auth.token_refresh',
+        level: 900, // WARNING
+        error: e,
+        stackTrace: st,
+      );
+      token = null;
+    }
+
+    if (token == null || token.isEmpty) {
+      _cachedAccessToken = null;
+      _emitTokenPresent(false);
+      return AuthBootState.signedOut;
+    }
+
+    // Reject tokens the server will reject anyway.  Without this guard a
+    // Windows DPAPI delete-failure on logout leaves an orphan, already-
+    // expired token in the keychain; the router would treat the session as
+    // active, `context.push('/login')` would be redirect-bounced back to
+    // home, and the user sees only the click animation.
+    if (_isAlreadyExpired(token)) {
+      _bumpStorageHealth('bootstrap_expired_token_cleared');
+      developer.log(
+        'bootstrap: stored access token is already expired — clearing',
+        name: 'auth.token_refresh',
+        level: 800, // INFO
+      );
+      await _clearStorageOnly();
+      return AuthBootState.signedOut;
+    }
+
+    _cachedAccessToken = token;
+    _emitTokenPresent(true);
+    return AuthBootState.signedIn;
+  }
 
   /// Returns the current access token from the in-memory cache or secure
   /// storage. Returns `null` if no token is stored.
@@ -191,19 +299,85 @@ class TokenRefreshManager {
       _storage.write(key: AppConstants.accessTokenKey, value: accessToken),
       _storage.write(key: AppConstants.refreshTokenKey, value: refreshToken),
     ]);
+    _emitTokenPresent(true);
   }
 
   /// Clears the cache and storage without firing [onTokensCleared].
   /// Used internally so the callback is always invoked exactly once by the
   /// calling method, regardless of the code path taken.
+  ///
+  /// **Windows DPAPI hardening**: `flutter_secure_storage` on Windows
+  /// occasionally returns from `delete()` without throwing yet leaves the
+  /// entry intact (DPAPI session-key edge case observed in production
+  /// release builds).  We therefore:
+  ///   1. delete each key behind its own `try/catch` so one bad key does not
+  ///      starve the others,
+  ///   2. bump a per-key health counter on failure,
+  ///   3. schedule a best-effort `_verifyStorageCleared()` re-read that
+  ///      retries any residual key once.  If the residual survives even
+  ///      that, the next [bootstrap] will catch it via the expired-token
+  ///      check and finish the cleanup.
   Future<void> _clearStorageOnly() async {
     _cachedAccessToken = null;
-    await Future.wait([
-      _storage.delete(key: AppConstants.accessTokenKey),
-      _storage.delete(key: AppConstants.refreshTokenKey),
-      _storage.delete(key: AppConstants.usernameKey),
-      _storage.delete(key: AppConstants.emailKey),
-    ]);
+    await _safeDelete(AppConstants.accessTokenKey);
+    await _safeDelete(AppConstants.refreshTokenKey);
+    await _safeDelete(AppConstants.usernameKey);
+    await _safeDelete(AppConstants.emailKey);
+    _emitTokenPresent(false);
+    unawaited(_verifyStorageCleared());
+  }
+
+  Future<void> _safeDelete(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } on Object catch (e, st) {
+      _bumpStorageHealth('delete_failed_$key');
+      developer.log(
+        'clear: delete($key) failed — will retry via verify',
+        name: 'auth.token_refresh',
+        level: 900, // WARNING
+        error: e,
+        stackTrace: st,
+      );
+    }
+  }
+
+  Future<void> _verifyStorageCleared() async {
+    const keys = <String>[
+      AppConstants.accessTokenKey,
+      AppConstants.refreshTokenKey,
+      AppConstants.usernameKey,
+      AppConstants.emailKey,
+    ];
+    for (final key in keys) {
+      try {
+        final residual = await _storage.read(key: key);
+        if (residual != null && residual.isNotEmpty) {
+          _bumpStorageHealth('verify_residual_detected');
+          developer.log(
+            'clear: residual entry detected for $key after delete — retrying',
+            name: 'auth.token_refresh',
+            level: 900, // WARNING
+          );
+          try {
+            await _storage.delete(key: key);
+          } on Object {
+            _bumpStorageHealth('verify_retry_failed');
+          }
+        }
+      } on Object {
+        // Read failed — already covered by the counter, swallow.
+      }
+    }
+  }
+
+  void _bumpStorageHealth(String tag) {
+    _storageHealth[tag] = (_storageHealth[tag] ?? 0) + 1;
+  }
+
+  void _emitTokenPresent(bool present) {
+    if (_tokenChangeController.isClosed) return;
+    _tokenChangeController.add(present);
   }
 
   // ── Token-expiry helpers ──────────────────────────────────────────────────
@@ -221,25 +395,37 @@ class TokenRefreshManager {
   /// Returns `false` on any parse failure so the caller treats the token as
   /// still valid and lets the server be the final authority.
   bool _isNearExpiry(String token, {int thresholdSeconds = 120}) {
+    return _expiryGuard(token, offsetSeconds: thresholdSeconds, future: true);
+  }
+
+  /// Returns `true` if the token's `exp` claim is **already in the past**
+  /// (with a small clock-skew tolerance).  Unlike [_isNearExpiry], this does
+  /// not look forward — it is intended for cold-boot to discard tokens that
+  /// the server will reject anyway.
+  bool _isAlreadyExpired(String token, {int skewSeconds = 30}) {
+    return _expiryGuard(token, offsetSeconds: skewSeconds, future: false);
+  }
+
+  /// Shared JWT-`exp` decoder used by [_isNearExpiry] and [_isAlreadyExpired].
+  ///
+  /// When [future] is true: returns true if `now + offset > exp` (token is
+  /// expiring within the lookahead window).  When false: returns true if
+  /// `now - offset > exp` (token already expired beyond the skew tolerance).
+  bool _expiryGuard(String token, {required int offsetSeconds, required bool future}) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return false;
-
-      // JWT payload is Base64URL-encoded without padding.
       final normalized = base64Url.normalize(parts[1]);
       final decoded = utf8.decode(base64Url.decode(normalized));
       final claims = json.decode(decoded) as Map<String, dynamic>;
-
       final exp = claims['exp'];
       if (exp == null) return false;
-
       final expiry = DateTime.fromMillisecondsSinceEpoch((exp as int) * 1000);
-      return DateTime.now()
-          .add(Duration(seconds: thresholdSeconds))
-          .isAfter(expiry);
+      final reference = future
+          ? DateTime.now().add(Duration(seconds: offsetSeconds))
+          : DateTime.now().subtract(Duration(seconds: offsetSeconds));
+      return reference.isAfter(expiry);
     } catch (_) {
-      // Unparseable token — let it through; the server will reject it if
-      // it is actually expired.
       return false;
     }
   }

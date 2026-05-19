@@ -544,7 +544,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final l10n = AppLocalizations.of(context)!;
     final chatState = ref.watch(chatProvider);
     final hasToken = ref.watch(_hasTokenProvider);
-    final isLoggedIn = hasToken.valueOrNull ?? false;
+    final isLoggedIn = hasToken;
     final activeConfig = ref.watch(_activeApiConfigProvider);
     final allConfigs = ref.watch(_allApiConfigsProvider);
     final unreadCount = ref.watch(inboxUnreadCountProvider);
@@ -622,8 +622,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       return _PipCompactView(isSending: chatState.isSending, l10n: l10n);
     }
 
-    final isDisabled =
-        !hasToken.isLoading && !isLoggedIn && chatState.isAnonymousLimitReached;
+    final isDisabled = !isLoggedIn && chatState.isAnonymousLimitReached;
     final canResumePlan = ref.read(chatProvider.notifier).hasResumablePlan;
 
     // Hard-block the input bar TextField only for cases where typing makes
@@ -754,7 +753,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       return false;
                     },
                     child: chatState.messages.isEmpty
-                        ? _WelcomeView(l10n: l10n, hasToken: hasToken)
+                        ? _WelcomeView(l10n: l10n)
                         : _MessageList(
                             messages: chatState.messages,
                             scrollController: _scrollController,
@@ -1001,7 +1000,7 @@ final _hasTokenProvider = authHasTokenProvider;
 /// never flashes back to "official mode" while a settings-return reload is
 /// in progress.
 final _activeApiConfigProvider = FutureProvider<UserApiConfig?>((ref) async {
-  final hasToken = await ref.watch(authHasTokenProvider.future);
+  final hasToken = ref.watch(authHasTokenProvider);
   if (!hasToken) return null;
   return ref.watch(apiConfigRepositoryProvider).getActive();
 });
@@ -1013,7 +1012,7 @@ final _activeApiConfigProvider = FutureProvider<UserApiConfig?>((ref) async {
 /// Intentionally **not** autoDispose — same stale-value rationale as
 /// [_activeApiConfigProvider].
 final _allApiConfigsProvider = FutureProvider<List<UserApiConfig>>((ref) async {
-  final hasToken = await ref.watch(authHasTokenProvider.future);
+  final hasToken = ref.watch(authHasTokenProvider);
   if (!hasToken) return const [];
   return ref.watch(apiConfigRepositoryProvider).list();
 });
@@ -1025,7 +1024,7 @@ final _imageGenCapabilityProvider =
     FutureProvider<({bool available, String? provider, String? model})>((
       ref,
     ) async {
-      final hasToken = await ref.watch(authHasTokenProvider.future);
+      final hasToken = ref.watch(authHasTokenProvider);
       if (!hasToken) {
         return (available: false, provider: null, model: null);
       }
@@ -2239,10 +2238,9 @@ class _WorkerActivityTile extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _WelcomeView extends StatelessWidget {
-  const _WelcomeView({required this.l10n, required this.hasToken});
+  const _WelcomeView({required this.l10n});
 
   final AppLocalizations l10n;
-  final AsyncValue<bool> hasToken;
 
   @override
   Widget build(BuildContext context) {
@@ -8465,7 +8463,7 @@ class _DeviceSelectionSheet extends StatelessWidget {
                         ? colorScheme.primary
                         : colorScheme.onSurfaceVariant,
                   ),
-                  title: Text('PC · ${device.shortId}'),
+                  title: Text(device.displayLabel),
                   selected: device.deviceId == currentDeviceId,
                   selectedColor: colorScheme.primary,
                   onTap: () {

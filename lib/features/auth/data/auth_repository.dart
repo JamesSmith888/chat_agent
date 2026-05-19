@@ -74,10 +74,14 @@ class AuthRepository {
     );
   }
 
-  Future<bool> hasValidToken() async {
-    final token = await _tokenManager.getAccessToken();
-    return token != null;
-  }
+  /// Synchronous "is there a non-expired access token in memory?" check.
+  ///
+  /// Backed by [TokenRefreshManager.hasToken] (in-memory cache only) so it
+  /// must be called only **after** [TokenRefreshManager.bootstrap] has run
+  /// in `main()`.  Listeners that want to react to changes should watch
+  /// [authHasTokenProvider] (which subscribes to
+  /// [TokenRefreshManager.tokenChangeStream]).
+  bool hasValidToken() => _tokenManager.hasToken;
 
   Future<String?> getUsername() => _storage.read(key: AppConstants.usernameKey);
   Future<String?> getEmail() => _storage.read(key: AppConstants.emailKey);
@@ -100,8 +104,29 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   );
 });
 
-/// Global reactive login-state provider. Invalidate after login/logout/register
-/// to propagate the change to all watchers across the app.
-final authHasTokenProvider = FutureProvider<bool>((ref) async {
-  return ref.watch(authRepositoryProvider).hasValidToken();
+/// Global reactive login-state provider.
+///
+/// **Single source of truth** for "is the user signed in?" — driven by
+/// [TokenRefreshManager.tokenChangeStream], which emits whenever the
+/// in-memory cache transitions between "token present" and "token absent"
+/// (cold bootstrap, login, register, logout, refresh-rejected, manual clear).
+///
+/// Synchronous: `ref.watch(authHasTokenProvider)` returns a plain `bool`.
+/// The router (`GoRouter.refreshListenable`) listens to the same stream so
+/// redirects and UI gating cannot diverge during the brief "loading" window
+/// that the old `FutureProvider<bool>` produced — that race was the root
+/// cause of the Windows release-build "click Login does nothing" bug.
+///
+/// Prerequisite: [TokenRefreshManager.bootstrap] **must** have completed in
+/// `main()` before any widget watches this provider.
+final authHasTokenProvider = Provider<bool>((ref) {
+  final manager = ref.watch(tokenRefreshManagerProvider);
+  // Bridge stream emissions → provider rebuilds.  Each rebuild re-reads the
+  // fresh `manager.hasToken` value; Riverpod skips downstream rebuilds if the
+  // bool is unchanged.
+  final sub = manager.tokenChangeStream.listen((_) {
+    ref.invalidateSelf();
+  });
+  ref.onDispose(sub.cancel);
+  return manager.hasToken;
 });

@@ -10,6 +10,7 @@ import '../constants/app_constants.dart';
 import '../di/dio_client.dart';
 import '../../features/chat/data/client_result_repository.dart';
 import 'desktop_tool_executor.dart';
+import 'execution_environment.dart';
 import 'local_mcp_manager.dart';
 import 'worker_activity.dart';
 import 'worker_activity_notifier.dart';
@@ -87,7 +88,9 @@ class DesktopWorkerService {
           }
           final newToken = await manager.getAccessToken();
           if (newToken != null) {
-            debugPrint('[DesktopWorker] Token refreshed — retrying immediately');
+            debugPrint(
+              '[DesktopWorker] Token refreshed — retrying immediately',
+            );
             // Skip the backoff delay: reconnect at once with fresh credentials.
             continue;
           }
@@ -126,9 +129,13 @@ class DesktopWorkerService {
     }
 
     final deviceId = await _getOrCreateDeviceId();
-    final url =
-        '${AppConstants.effectiveAgentBaseUrl}${AppConstants.desktopWorkerStreamPath}'
-        '?device_id=$deviceId';
+    final metadata = desktopWorkerRegistrationMetadata();
+    final baseUri = Uri.parse(
+      '${AppConstants.effectiveAgentBaseUrl}${AppConstants.desktopWorkerStreamPath}',
+    );
+    final url = baseUri
+        .replace(queryParameters: {'device_id': deviceId, ...metadata})
+        .toString();
 
     debugPrint('[DesktopWorker] Connecting: $url');
 
@@ -158,44 +165,44 @@ class DesktopWorkerService {
           .cast<List<int>>()
           .transform(utf8.decoder)
           .listen(
-        (chunk) {
-          buffer.write(chunk);
+            (chunk) {
+              buffer.write(chunk);
 
-          // Guard against unbounded buffer growth from malformed or adversarial
-          // SSE streams.  A legitimate SSE event fits well within a few KB;
-          // 1 MB without a double-newline delimiter indicates something has gone
-          // wrong (e.g. the server sent raw binary or a runaway log line).
-          // Trigger a reconnect rather than risk an OOM crash.
-          if (buffer.length > 1000000) {
-            debugPrint(
-              '[DesktopWorker] SSE buffer overflow (${buffer.length} chars) — reconnecting',
-            );
-            completer.completeError(StateError('SSE buffer overflow'));
-            return;
-          }
+              // Guard against unbounded buffer growth from malformed or adversarial
+              // SSE streams.  A legitimate SSE event fits well within a few KB;
+              // 1 MB without a double-newline delimiter indicates something has gone
+              // wrong (e.g. the server sent raw binary or a runaway log line).
+              // Trigger a reconnect rather than risk an OOM crash.
+              if (buffer.length > 1000000) {
+                debugPrint(
+                  '[DesktopWorker] SSE buffer overflow (${buffer.length} chars) — reconnecting',
+                );
+                completer.completeError(StateError('SSE buffer overflow'));
+                return;
+              }
 
-          final raw = buffer.toString();
-          final parts = raw.split('\n\n');
-          buffer.clear();
-          buffer.write(parts.last);
+              final raw = buffer.toString();
+              final parts = raw.split('\n\n');
+              buffer.clear();
+              buffer.write(parts.last);
 
-          for (var i = 0; i < parts.length - 1; i++) {
-            final line = parts[i].trim();
-            if (line.startsWith('data: ')) {
-              _handleEvent(line.substring(6));
-            }
-          }
-        },
-        onError: (Object e) {
-          debugPrint('[DesktopWorker] Stream error: $e');
-          completer.completeError(e);
-        },
-        onDone: () {
-          debugPrint('[DesktopWorker] Stream closed');
-          if (!completer.isCompleted) completer.complete();
-        },
-        cancelOnError: true,
-      );
+              for (var i = 0; i < parts.length - 1; i++) {
+                final line = parts[i].trim();
+                if (line.startsWith('data: ')) {
+                  _handleEvent(line.substring(6));
+                }
+              }
+            },
+            onError: (Object e) {
+              debugPrint('[DesktopWorker] Stream error: $e');
+              completer.completeError(e);
+            },
+            onDone: () {
+              debugPrint('[DesktopWorker] Stream closed');
+              if (!completer.isCompleted) completer.complete();
+            },
+            cancelOnError: true,
+          );
 
       await completer.future;
     } finally {
@@ -212,11 +219,11 @@ class DesktopWorkerService {
       final json = jsonDecode(data) as Map<String, dynamic>;
       final type = json['type'] as String? ?? '';
       if (type == 'connected') {
-        debugPrint(
-          '[DesktopWorker] Connected as device: ${json['device_id']}',
-        );
+        debugPrint('[DesktopWorker] Connected as device: ${json['device_id']}');
         // Start local MCP servers and report their tools to the Python server.
-        unawaited(_startMcpServersAndReport(json['device_id'] as String? ?? ''));
+        unawaited(
+          _startMcpServersAndReport(json['device_id'] as String? ?? ''),
+        );
         return;
       }
       if (type == 'desktop_tool_request') {
@@ -241,7 +248,9 @@ class DesktopWorkerService {
 
     // Record activity for the PC-side activity panel.
     final argsSummary = _summarizeArgs(args);
-    _ref.read(workerActivityNotifierProvider.notifier).addActivity(
+    _ref
+        .read(workerActivityNotifierProvider.notifier)
+        .addActivity(
           WorkerActivityEvent(
             id: toolCallId,
             toolName: toolName,
@@ -271,7 +280,8 @@ class DesktopWorkerService {
 
     // Update activity status.
     final success = result['ok'] == true;
-    _ref.read(workerActivityNotifierProvider.notifier)
+    _ref
+        .read(workerActivityNotifierProvider.notifier)
         .completeActivity(toolCallId, success: success);
 
     if (threadId.isEmpty) {
@@ -344,7 +354,9 @@ class DesktopWorkerService {
 
     // Record activity for the PC-side activity panel.
     final argsSummary = _summarizeArgs(args);
-    _ref.read(workerActivityNotifierProvider.notifier).addActivity(
+    _ref
+        .read(workerActivityNotifierProvider.notifier)
+        .addActivity(
           WorkerActivityEvent(
             id: toolCallId,
             toolName: toolName,
@@ -369,20 +381,33 @@ class DesktopWorkerService {
       // Resolve server_id from the lm_ prefix: format is lm_{id6}_{tool}
       // We need the full server UUID.  Match the id[:6] against known servers.
       final allTools = manager.getAvailableTools();
-      final prefix = lmToolName.startsWith('lm_') ? lmToolName.substring(3) : lmToolName;
+      final prefix = lmToolName.startsWith('lm_')
+          ? lmToolName.substring(3)
+          : lmToolName;
       // prefix is: {serverId[:6]}_{originalToolName}
       final underscoreIdx = prefix.indexOf('_');
-      if (underscoreIdx < 0) throw StateError('Invalid lm_ tool name: $lmToolName');
+      if (underscoreIdx < 0)
+        throw StateError('Invalid lm_ tool name: $lmToolName');
       final serverIdShort = prefix.substring(0, underscoreIdx);
       final originalToolName = prefix.substring(underscoreIdx + 1);
 
       final match = allTools.firstWhere(
-        (t) => t.serverId.substring(0, serverIdShort.length.clamp(0, t.serverId.length)) == serverIdShort
-            && t.toolName == originalToolName,
-        orElse: () => throw StateError('No running MCP server with tool $lmToolName'),
+        (t) =>
+            t.serverId.substring(
+                  0,
+                  serverIdShort.length.clamp(0, t.serverId.length),
+                ) ==
+                serverIdShort &&
+            t.toolName == originalToolName,
+        orElse: () =>
+            throw StateError('No running MCP server with tool $lmToolName'),
       );
 
-      final rawResult = await manager.callTool(match.serverId, match.toolName, args);
+      final rawResult = await manager.callTool(
+        match.serverId,
+        match.toolName,
+        args,
+      );
       result = {'ok': true, 'data': rawResult, 'error': null};
     } catch (e) {
       result = {'ok': false, 'data': null, 'error': e.toString()};
@@ -390,7 +415,8 @@ class DesktopWorkerService {
 
     // Update activity status.
     final mcpSuccess = result['ok'] == true;
-    _ref.read(workerActivityNotifierProvider.notifier)
+    _ref
+        .read(workerActivityNotifierProvider.notifier)
         .completeActivity(toolCallId, success: mcpSuccess);
 
     if (threadId.isEmpty) {
@@ -435,11 +461,14 @@ class DesktopWorkerService {
   static String _summarizeArgs(Map<String, dynamic> args) {
     // Prefer the most descriptive field for quick visual identification.
     final path = args['path'] ?? args['file_path'] ?? args['directory'];
-    if (path is String) return path.length > 80 ? '…${path.substring(path.length - 77)}' : path;
+    if (path is String)
+      return path.length > 80 ? '…${path.substring(path.length - 77)}' : path;
     final command = args['command'];
-    if (command is String) return command.length > 80 ? '${command.substring(0, 77)}…' : command;
+    if (command is String)
+      return command.length > 80 ? '${command.substring(0, 77)}…' : command;
     final query = args['query'] ?? args['keyword'];
-    if (query is String) return query.length > 80 ? '${query.substring(0, 77)}…' : query;
+    if (query is String)
+      return query.length > 80 ? '${query.substring(0, 77)}…' : query;
     // Fallback: serialize the whole map, truncated.
     final s = args.toString();
     return s.length > 80 ? '${s.substring(0, 77)}…' : s;

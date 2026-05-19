@@ -712,8 +712,8 @@ ChatStreamEvent? parseChatStreamEvent(
         isIntermediate: json['is_intermediate'] as bool? ?? false,
         contextPercentage: (json['context_percentage'] as num?)?.toDouble(),
         toolRound: (json['tool_round'] as num?)?.toInt(),
-        lastRequestInputTokens:
-            (json['last_request_input_tokens'] as num?)?.toInt(),
+        lastRequestInputTokens: (json['last_request_input_tokens'] as num?)
+            ?.toInt(),
       );
     case 'warning':
       return WarnEvent(json['message'] as String? ?? '');
@@ -806,6 +806,7 @@ class ChatRepository {
     String? targetDeviceId,
     bool regenerate = false,
     Map<String, dynamic>? workspace,
+    Map<String, dynamic>? executionEnvironment,
   }) {
     final controller = StreamController<ChatStreamEvent>();
 
@@ -824,6 +825,7 @@ class ChatRepository {
       targetDeviceId: targetDeviceId,
       regenerate: regenerate,
       workspace: workspace,
+      executionEnvironment: executionEnvironment,
     );
 
     return controller.stream;
@@ -840,6 +842,11 @@ class ChatRepository {
     required String threadId,
     required Map<String, dynamic> response,
     CancelToken? cancelToken,
+    bool? accessibilityConnected,
+    bool? desktopConnected,
+    String? targetDeviceId,
+    Map<String, dynamic>? workspace,
+    Map<String, dynamic>? executionEnvironment,
   }) {
     final controller = StreamController<ChatStreamEvent>();
 
@@ -848,6 +855,11 @@ class ChatRepository {
       response: response,
       controller: controller,
       cancelToken: cancelToken,
+      accessibilityConnected: accessibilityConnected,
+      desktopConnected: desktopConnected,
+      targetDeviceId: targetDeviceId,
+      workspace: workspace,
+      executionEnvironment: executionEnvironment,
     );
 
     return controller.stream;
@@ -869,6 +881,7 @@ class ChatRepository {
     String? targetDeviceId,
     bool regenerate = false,
     Map<String, dynamic>? workspace,
+    Map<String, dynamic>? executionEnvironment,
   }) async {
     var shouldCloseOnFinally = true;
     debugPrint(
@@ -930,6 +943,8 @@ class ChatRepository {
           if (targetDeviceId != null && targetDeviceId.isNotEmpty)
             'target_device_id': targetDeviceId,
           if (workspace != null && workspace.isNotEmpty) 'workspace': workspace,
+          if (executionEnvironment != null && executionEnvironment.isNotEmpty)
+            'execution_environment': executionEnvironment,
           if (regenerate) 'regenerate': true,
         },
         cancelToken: cancelToken,
@@ -1075,6 +1090,7 @@ class ChatRepository {
             targetDeviceId: targetDeviceId,
             regenerate: regenerate,
             workspace: workspace,
+            executionEnvironment: executionEnvironment,
           );
           return;
         }
@@ -1113,6 +1129,11 @@ class ChatRepository {
     required StreamController<ChatStreamEvent> controller,
     CancelToken? cancelToken,
     bool retried = false,
+    bool? accessibilityConnected,
+    bool? desktopConnected,
+    String? targetDeviceId,
+    Map<String, dynamic>? workspace,
+    Map<String, dynamic>? executionEnvironment,
   }) async {
     debugPrint('[ChatRepository] _startResume called, threadId=$threadId');
     var shouldCloseOnFinally = true;
@@ -1143,7 +1164,17 @@ class ChatRepository {
     try {
       final resp = await dio.post<ResponseBody>(
         AppConstants.chatResumePath,
-        data: {'thread_id': threadId, 'response': response},
+        data: {
+          'thread_id': threadId,
+          'response': response,
+          if (accessibilityConnected != null)
+            'accessibility_connected': accessibilityConnected,
+          if (desktopConnected != null) 'desktop_connected': desktopConnected,
+          'target_device_id': targetDeviceId,
+          'workspace': workspace,
+          if (executionEnvironment != null && executionEnvironment.isNotEmpty)
+            'execution_environment': executionEnvironment,
+        },
         cancelToken: cancelToken,
       );
 
@@ -1221,6 +1252,11 @@ class ChatRepository {
             controller: controller,
             cancelToken: cancelToken,
             retried: true,
+            accessibilityConnected: accessibilityConnected,
+            desktopConnected: desktopConnected,
+            targetDeviceId: targetDeviceId,
+            workspace: workspace,
+            executionEnvironment: executionEnvironment,
           );
           return;
         }
@@ -1250,15 +1286,14 @@ class ChatRepository {
   /// Requests the Python agent to delete/undo a recently-learned memory entry.
   ///
   /// Returns `true` on success, `false` otherwise.
-  Future<bool> undoMemory({
-    required String memKey,
-    String? memoryType,
-  }) async {
-    final dio = Dio(BaseOptions(
-      baseUrl: AppConstants.effectiveAgentBaseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
-    ));
+  Future<bool> undoMemory({required String memKey, String? memoryType}) async {
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: AppConstants.effectiveAgentBaseUrl,
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 10),
+      ),
+    );
     try {
       final token = await _manager.getAccessToken();
       if (token == null) return false;

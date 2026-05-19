@@ -25,9 +25,22 @@ void main() async {
   ShellEnvironment.warmUp();
 
   final prefs = await SharedPreferences.getInstance();
+
+  // Construct the ProviderContainer **manually** so we can complete the
+  // auth cold-bootstrap **before** `runApp(...)`.  This is the root-cause
+  // fix for the Windows release-build "user logged out but click-Login does
+  // nothing" bug: bootstrap reconciles the in-memory token cache with
+  // secure storage (clearing DPAPI-orphaned expired tokens) so the very
+  // first frame the router renders already reflects the authoritative
+  // signed-in / signed-out state.
+  final container = ProviderContainer(
+    overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+  );
+  await container.read(tokenRefreshManagerProvider).bootstrap();
+
   runApp(
-    ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    UncontrolledProviderScope(
+      container: container,
       child: const App(),
     ),
   );
@@ -45,13 +58,11 @@ class _AppState extends ConsumerState<App> {
 
   /// Subscription that drives [DesktopWorkerService] on auth-state changes.
   /// Closed in [dispose] to prevent leaks.
-  ProviderSubscription<AsyncValue<bool>>? _workerSub;
+  ProviderSubscription<bool>? _workerSub;
 
   @override
   void initState() {
     super.initState();
-    // Wire the token-cleared callback before any request can fire.
-    onTokensClearedHook = () => ref.invalidate(authHasTokenProvider);
 
     // Register lifecycle observer for proactive token refresh on resume.
     _lifecycleObserver = AuthLifecycleObserver(ref);
@@ -63,7 +74,7 @@ class _AppState extends ConsumerState<App> {
     // an already-logged-in user's session is picked up on cold start without
     // waiting for a subsequent state change.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _workerSub = ref.listenManual(
+      _workerSub = ref.listenManual<bool>(
         authHasTokenProvider,
         (_, next) => _syncDesktopWorker(next),
         fireImmediately: true,
@@ -73,29 +84,19 @@ class _AppState extends ConsumerState<App> {
 
   /// Starts or stops [DesktopWorkerService] in response to auth-state changes.
   ///
-  /// Responds only to definitive [AsyncData] values:
-  /// - `true`  → start the worker (establish SSE connection to Python server).
-  /// - `false` → stop  the worker (tear down connection cleanly).
-  ///
-  /// [AsyncLoading] and [AsyncError] are intentionally ignored to avoid
-  /// disrupting an active connection during a transient provider re-evaluation
-  /// (e.g. the brief loading flash after `ref.invalidate(authHasTokenProvider)`
-  /// on logout before the definitive `AsyncData(false)` arrives).
+  /// `authHasTokenProvider` is now a synchronous `Provider<bool>` (driven by
+  /// `TokenRefreshManager.tokenChangeStream`), so this method receives the
+  /// authoritative value directly.  No loading/error state to disambiguate.
   ///
   /// On non-desktop platforms [DesktopWorkerService.start] is a no-op guarded
   /// by [DesktopToolExecutor.isSupported], so this method is safe to call on
   /// all platforms.
-  void _syncDesktopWorker(AsyncValue<bool> authState) {
+  void _syncDesktopWorker(bool hasToken) {
     final worker = ref.read(desktopWorkerServiceProvider);
-    switch (authState) {
-      case AsyncData(value: true):
-        worker.start();
-      case AsyncData():
-        unawaited(worker.stop());
-      case _:
-        // AsyncLoading or AsyncError — leave the service state unchanged to
-        // avoid disrupting an active connection during a transient
-        // re-evaluation.
+    if (hasToken) {
+      worker.start();
+    } else {
+      unawaited(worker.stop());
     }
   }
 

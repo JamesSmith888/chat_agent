@@ -16,6 +16,7 @@ import '../../../core/notifications/app_notifier.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../core/services/android_accessibility_service.dart';
 import '../../../core/services/desktop_tool_executor.dart';
+import '../../../core/services/execution_environment.dart';
 import '../../workspace/domain/workspace.dart';
 import '../../workspace/presentation/workspace_notifier.dart';
 import '../../../core/services/floating_overlay_service.dart';
@@ -29,6 +30,8 @@ import '../data/conversation_sync_repository.dart';
 import '../data/quota_repository.dart';
 import '../data/supplement_repository.dart';
 import '../domain/chat_message.dart';
+import '../../remote_devices/data/remote_device_repository.dart';
+import '../../remote_devices/domain/remote_device.dart';
 import '../../settings/presentation/pages/system_prompt_page.dart';
 
 /// URL schemes permitted by [ChatNotifier._handleLaunchUrl].
@@ -115,16 +118,15 @@ class AgentLearnedItem {
   /// True after a successful undo — item is kept in list but visually struck.
   final bool undone;
 
-  AgentLearnedItem copyWith({bool? undone}) =>
-      AgentLearnedItem(
-        id: id,
-        category: category,
-        summary: summary,
-        skillName: skillName,
-        memKey: memKey,
-        memoryType: memoryType,
-        undone: undone ?? this.undone,
-      );
+  AgentLearnedItem copyWith({bool? undone}) => AgentLearnedItem(
+    id: id,
+    category: category,
+    summary: summary,
+    skillName: skillName,
+    memKey: memKey,
+    memoryType: memoryType,
+    undone: undone ?? this.undone,
+  );
 }
 
 class ChatState {
@@ -1252,6 +1254,32 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     return token != null && token.isNotEmpty;
   }
 
+  RemoteDevice? _selectedRemoteDeviceSnapshot() {
+    final target = state.targetDeviceId;
+    if (target == null || target.isEmpty) return null;
+    final devices = ref.read(connectedRemoteDevicesProvider).valueOrNull;
+    if (devices == null || devices.isEmpty) return null;
+    for (final device in devices) {
+      if (device.deviceId == target) return device;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> _buildExecutionEnvironmentPayload({
+    required bool accessibilityConnected,
+    required bool desktopConnected,
+  }) {
+    final remote = _selectedRemoteDeviceSnapshot();
+    return buildExecutionEnvironmentPayload(
+      accessibilityConnected: accessibilityConnected,
+      desktopConnected: desktopConnected,
+      targetDeviceId: state.targetDeviceId,
+      targetPlatform: remote?.platform,
+      targetPlatformVersion: remote?.platformVersion,
+      targetDisplayName: remote?.displayName,
+    );
+  }
+
   Future<void> _streamResponse({
     required String prompt,
     required String threadId,
@@ -1303,6 +1331,11 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     // tools when the platform does not support them.
     final desktopConnected = DesktopToolExecutor.isSupported;
 
+    final executionEnvironmentPayload = _buildExecutionEnvironmentPayload(
+      accessibilityConnected: accessibilityConnected,
+      desktopConnected: desktopConnected,
+    );
+
     // Resolve the active workspace (if any) and push its rootPaths into
     // DesktopToolExecutor so desktop__ tools executed during this turn can
     // reach the user-granted directories.  See chat_agent constraint #12.
@@ -1341,6 +1374,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         targetDeviceId: state.targetDeviceId,
         regenerate: regenerate,
         workspace: workspacePayload,
+        executionEnvironment: executionEnvironmentPayload,
       );
       // Buffer for tool-call argument deltas — flushed on the same throttle
       // cadence as text deltas to avoid excessive state rebuilds.
@@ -1497,10 +1531,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case GeneratedImageEvent():
             _appendGeneratedImage(messageId, event);
 
-          case FileEditAppliedEvent(
-            :final toolCallId,
-            :final backupId,
-          ):
+          case FileEditAppliedEvent(:final toolCallId, :final backupId):
             _attachFileEditBackupId(messageId, toolCallId, backupId);
 
           case SupplementAcknowledgedEvent(:final supplementId):
@@ -1651,9 +1682,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             // (e.g. corporate gateway returns 502 for unknown model) —
             // retrying is equally pointless; user must fix settings.
             if (code == 'content_filter' || code == 'model_not_found') {
-              debugPrint(
-                '[ChatNotifier] $code — suppressing auto-resume',
-              );
+              debugPrint('[ChatNotifier] $code — suppressing auto-resume');
             } else {
               _scheduleAutoResume();
             }
@@ -1820,12 +1849,43 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final throttleWatch = Stopwatch()..start();
     int lastUpdate = 0;
 
+    final accessibilityConnected =
+        await AndroidAccessibilityService.isEnabled();
+    final desktopConnected = DesktopToolExecutor.isSupported;
+
+    Map<String, dynamic>? workspacePayload;
+    if (state.activeWorkspaceId != null) {
+      final wsState = ref.read(workspaceNotifierProvider);
+      final ws = wsState.workspaces
+          .where((w) => w.id == state.activeWorkspaceId)
+          .cast<Workspace?>()
+          .firstWhere((w) => true, orElse: () => null);
+      if (ws != null) {
+        DesktopToolExecutor.setWorkspaceRoots(ws.rootPaths);
+        workspacePayload = ws.toRequestPayload();
+      } else {
+        DesktopToolExecutor.setWorkspaceRoots(const <String>[]);
+      }
+    } else {
+      DesktopToolExecutor.setWorkspaceRoots(const <String>[]);
+    }
+
+    final executionEnvironmentPayload = _buildExecutionEnvironmentPayload(
+      accessibilityConnected: accessibilityConnected,
+      desktopConnected: desktopConnected,
+    );
+
     try {
       unawaited(WakelockPlus.enable());
       final stream = _repo.resumeChat(
         threadId: interrupt.threadId,
         response: response,
         cancelToken: cancelToken,
+        accessibilityConnected: accessibilityConnected,
+        desktopConnected: desktopConnected,
+        targetDeviceId: state.targetDeviceId,
+        workspace: workspacePayload,
+        executionEnvironment: executionEnvironmentPayload,
       );
 
       final toolArgBuffers = <String, StringBuffer>{};
@@ -1969,10 +2029,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
           case GeneratedImageEvent():
             _appendGeneratedImage(assistantId, event);
 
-          case FileEditAppliedEvent(
-            :final toolCallId,
-            :final backupId,
-          ):
+          case FileEditAppliedEvent(:final toolCallId, :final backupId):
             _attachFileEditBackupId(assistantId, toolCallId, backupId);
 
           case SupplementAcknowledgedEvent(:final supplementId):
@@ -2706,16 +2763,17 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
   /// Calls the memory undo endpoint to revert a recently-learned memory,
   /// then marks the item as undone in the panel.
   Future<void> undoAgentLearnedItem(String itemId) async {
-    final item = state.agentLearnedItems.where((e) => e.id == itemId).firstOrNull;
+    final item = state.agentLearnedItems
+        .where((e) => e.id == itemId)
+        .firstOrNull;
     if (item == null || item.memKey == null) return;
 
     final locale = ref.read(localeProvider);
     final l10n = lookupAppLocalizations(locale);
     try {
-      final ok = await ref.read(chatRepositoryProvider).undoMemory(
-            memKey: item.memKey!,
-            memoryType: item.memoryType,
-          );
+      final ok = await ref
+          .read(chatRepositoryProvider)
+          .undoMemory(memKey: item.memKey!, memoryType: item.memoryType);
       if (ok) {
         state = state.copyWith(
           agentLearnedItems: state.agentLearnedItems
@@ -2781,9 +2839,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final msgIdx = messages.lastIndexWhere((m) => m.id == messageId);
     if (msgIdx == -1) return;
     final msg = messages[msgIdx];
-    final tcIdx = msg.toolCalls.indexWhere(
-      (tc) => tc.toolCallId == toolCallId,
-    );
+    final tcIdx = msg.toolCalls.indexWhere((tc) => tc.toolCallId == toolCallId);
     if (tcIdx == -1) return;
     final tc = msg.toolCalls[tcIdx];
     if (tc.backupId != null) return; // already attached
@@ -2804,10 +2860,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     String backupId,
   ) async {
     try {
-      final result = await DesktopToolExecutor.executeCommand(
-        'revert_edit',
-        {'backup_id': backupId},
-      );
+      final result = await DesktopToolExecutor.executeCommand('revert_edit', {
+        'backup_id': backupId,
+      });
       final ok = result['ok'] == true;
       if (!ok) return false;
     } catch (_) {
@@ -2819,9 +2874,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     final msgIdx = messages.lastIndexWhere((m) => m.id == messageId);
     if (msgIdx == -1) return true;
     final msg = messages[msgIdx];
-    final tcIdx = msg.toolCalls.indexWhere(
-      (tc) => tc.toolCallId == toolCallId,
-    );
+    final tcIdx = msg.toolCalls.indexWhere((tc) => tc.toolCallId == toolCallId);
     if (tcIdx == -1) return true;
     final updatedCalls = List<ToolCallItem>.of(msg.toolCalls);
     updatedCalls[tcIdx] = msg.toolCalls[tcIdx].asReverted();
@@ -3513,7 +3566,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     try {
       final repo = ref.read(clientResultRepositoryProvider);
       await repo.submitClientToolResult(threadId: threadId, result: result);
-      debugPrint('[CodebaseTool] $command → ok=${result['ok']} posted to agent');
+      debugPrint(
+        '[CodebaseTool] $command → ok=${result['ok']} posted to agent',
+      );
     } catch (e) {
       debugPrint('[CodebaseTool] Failed to post result for $command: $e');
     }

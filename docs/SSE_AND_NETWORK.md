@@ -121,7 +121,7 @@ SSE tool_call (android__xxx)
 - 新对话在 `_submitUserTurn` 内生成并固化；返回对话从持久化 ID 加载
 - 每次请求携带相同 UUID，LangGraph 可恢复中断状态
 - 移动端被系统回收后，重新进入同一会话，`resumePendingPlan()` 发送隐藏的 `"[PLAN_RESUME]"` 消息并继续使用相同 `thread_id` 恢复未完成多步计划
-- `ChatRepository.resumeChat(threadId, response)` → `POST AppConstants.chatResumePath`，返回相同类型的 SSE 流
+- `ChatRepository.resumeChat(threadId, response, ...)` → `POST AppConstants.chatResumePath`，返回相同类型的 SSE 流。Resume 请求必须与 stream 请求一样携带 `accessibility_connected`、`desktop_connected`、`target_device_id`、`workspace` 与 `execution_environment`，否则 HITL 授权后 Python checkpoint 会继续使用旧平台 / 旧远程 PC 事实。
 
 ## 会话档案同步
 
@@ -197,7 +197,16 @@ SSE 流收到 `tool_call` 事件时，由 `_isClientExecutedTool(toolName)` 判�
 
 ### Accessibility 状态上报
 
-`_streamResponse()` 在每次发起 `/api/v1/chat/stream` 请求前调用 `AndroidAccessibilityService.isEnabled()` 获取连接状态，通过请求体字段 `accessibility_connected: bool` 发送给 Python。Python 侧 `prepare_tools` 回调据此动态移除 `android__*` 工具，模型不会看到不可用的工具。`desktop_connected: bool` 同理由 `DesktopToolExecutor.isSupported` 检测。
+`_streamResponse()` 在每次发起 `/api/v1/chat/stream` 请求前调用 `AndroidAccessibilityService.isEnabled()` 获取连接状态，通过请求体字段 `accessibility_connected: bool` 发送给 Python。Python 侧 `prepare_tools` 回调据此动态移除 `android__*` 工具，模型不会看到不可用的工具。`desktop_connected: bool` 同理由 `DesktopToolExecutor.isSupported` 检测。`respondToInterrupt()` 也必须重新采集这两个值并透传到 `/api/v1/chat/resume`，不能复用上一次 stream 的旧快照。
+
+### Execution Environment 上报
+
+每次 `streamChat` 与 `resumeChat` 都必须通过 `lib/core/services/execution_environment.dart::buildExecutionEnvironmentPayload(...)` 构造 `execution_environment` 请求体。该 payload 区分两层事实：
+
+- `client.platform`：聊天界面所在平台（Android / iOS / macOS / Windows / Linux / Web / unknown）。
+- `desktop_execution.mode/platform`：`desktop__*`、`codebase__*`、`lm_` 等桌面工具实际执行的位置和平台。Android/iOS 连接远程 PC 时 mode 必须是 `remote_desktop`，platform 取远程 PC worker 上报值，而不是手机或当前开发机。
+
+`DesktopWorkerService` 连接 `/api/v1/desktop/worker/stream` 时必须追加 `platform`、`platform_version`、`display_name`、`app_surface=desktop_worker` query 参数；远程设备列表解析这些字段并在选择器中显示平台标签。Python 服务端会用 worker 注册元数据覆盖客户端 payload 中的远程执行平台，防止长期记忆里旧的 Mac/Windows 信息污染当前决策。
 
 ### AccessibilityService 心跳
 

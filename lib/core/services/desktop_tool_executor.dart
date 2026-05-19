@@ -1714,6 +1714,90 @@ abstract final class DesktopToolExecutor {
     return _success('Updated ${entries.length} entries');
   }
 
+  /// Open a file or folder with the operating-system default handler.
+  ///
+  /// Backs the Python tool `desktop__open_with_default_app(path)`.
+  ///
+  /// This is the **only** correct path for any "open this file" / "show in
+  /// folder" intent.  Going through [runCommand] with shell builtins such as
+  /// `Invoke-Item` / `Start-Process` / `open` / `xdg-open` is forbidden by
+  /// design because:
+  ///
+  ///   * Per-call HITL approval is required for `desktop__run_command`
+  ///     (`_ALWAYS_ASK_TOOLS`), which makes every open-file request a
+  ///     two-step interaction.
+  ///   * PowerShell `-Command` argument quoting routinely mangles Unicode
+  ///     (Chinese, Japanese, Korean) and space-containing paths, producing
+  ///     `exit_code_X` retry loops.
+  ///
+  /// Implementation notes:
+  ///
+  ///   * Path is resolved + sandbox-checked via [_resolveAndValidatePath]
+  ///     (`checkSystemDirs: true`) so the model cannot ask the OS to launch
+  ///     `/etc/passwd`, `C:\\Windows\\System32\\config\\SAM`, etc.
+  ///   * The launcher process is started **detached** ([ProcessStartMode.detached])
+  ///     so it survives this isolate exiting and the function returns
+  ///     immediately — the launcher (Explorer / Finder / xdg-open) takes
+  ///     ownership of the file's lifecycle from here.
+  ///   * Windows uses `explorer.exe <path>` — Explorer handles CJK and
+  ///     space-containing paths natively via its own argument parser, with
+  ///     no PowerShell quoting layer in between.
+  ///   * macOS uses `/usr/bin/open <path>` (the absolute path avoids `$PATH`
+  ///     hijacking surprises).
+  ///   * Linux uses `xdg-open <path>` (freedesktop.org standard).
+  static Future<Map<String, dynamic>> openWithDefaultApp(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    if (rawPath.isEmpty) return _error('Empty path');
+
+    final (resolved, err) = _resolveAndValidatePath(
+      rawPath,
+      checkSystemDirs: true,
+    );
+    if (resolved == null) return _error(err!);
+
+    // The launcher must be able to see the target — fail closed otherwise
+    // so the model gets a deterministic "not found" rather than a silent
+    // success that opens nothing.
+    final exists =
+        File(resolved).existsSync() || Directory(resolved).existsSync();
+    if (!exists) {
+      return _error('Path does not exist: $resolved');
+    }
+
+    final String executable;
+    final List<String> launcherArgs;
+    if (Platform.isWindows) {
+      executable = 'explorer.exe';
+      launcherArgs = [resolved];
+    } else if (Platform.isMacOS) {
+      executable = '/usr/bin/open';
+      launcherArgs = [resolved];
+    } else if (Platform.isLinux) {
+      executable = 'xdg-open';
+      launcherArgs = [resolved];
+    } else {
+      return _error('Unsupported platform for open_with_default_app');
+    }
+
+    try {
+      final process = await Process.start(
+        executable,
+        launcherArgs,
+        mode: ProcessStartMode.detached,
+        runInShell: false,
+      );
+      return _success({
+        'path': resolved,
+        'launcher': executable,
+        'pid': process.pid,
+      });
+    } catch (e) {
+      return _error('Failed to launch default app for $resolved: $e');
+    }
+  }
+
   /// Execute a single shell command.
   static Future<Map<String, dynamic>> runCommand(
     Map<String, dynamic> args,
@@ -2818,6 +2902,7 @@ abstract final class DesktopToolExecutor {
         'run_script' => await runScript(args),
         'run_skill_script' => await runSkillScript(args),
         'save_generated_image' => await saveGeneratedImage(args),
+        'open_with_default_app' => await openWithDefaultApp(args),
         // Developer Agent codebase tools (Phase 2)
         'search_text' => await searchText(args),
         'find_files' => await findFiles(args),
