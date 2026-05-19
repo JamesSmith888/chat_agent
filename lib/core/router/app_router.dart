@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../constants/app_constants.dart';
@@ -31,6 +34,23 @@ import '../../../features/subscriptions/presentation/pages/subscription_page.dar
 import '../../../features/subscriptions/presentation/pages/notification_inbox_page.dart';
 import '../../../features/remote_devices/presentation/pages/remote_devices_page.dart';
 
+/// Adapts a [Stream] into a [ChangeNotifier] for `GoRouter.refreshListenable`.
+/// Replaces the removed `GoRouterRefreshStream` from go_router.
+class _GoRouterRefreshStream extends ChangeNotifier {
+  _GoRouterRefreshStream(Stream<dynamic> stream) {
+    notifyListeners();
+    _subscription = stream.asBroadcastStream().listen((_) => notifyListeners());
+  }
+
+  late final StreamSubscription<dynamic> _subscription;
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+}
+
 /// Adapts [TokenRefreshManager.tokenChangeStream] into a [Listenable] for
 /// `GoRouter.refreshListenable`.  When the in-memory auth state flips
 /// (cold bootstrap, login, register, logout, refresh-rejected), the router
@@ -43,7 +63,7 @@ import '../../../features/remote_devices/presentation/pages/remote_devices_page.
 /// cleared by `TokenRefreshManager.clearTokens()`.
 final tokenRefreshListenableProvider = Provider<Listenable>((ref) {
   final manager = ref.watch(tokenRefreshManagerProvider);
-  final listenable = GoRouterRefreshStream(manager.tokenChangeStream);
+  final listenable = _GoRouterRefreshStream(manager.tokenChangeStream);
   ref.onDispose(listenable.dispose);
   return listenable;
 });
