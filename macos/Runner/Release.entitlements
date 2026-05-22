@@ -10,5 +10,15 @@
 	<true/>
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>
+	<!--
+	  Required for flutter_secure_storage in the sandboxed Release build.
+	  Without this key, the sandbox denies any Keychain item access and the
+	  app cannot persist auth tokens — first relaunch always logs out.
+	  The group is the standard "self" form: <team-id>.<bundle-id>.
+	-->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	</array>
 </dict>
 </plist>

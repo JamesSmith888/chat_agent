@@ -1626,6 +1626,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiSuggestionsEnabled => 'AI Personalised Suggestions';
 
   @override
+  String get settingsTaskNotification => 'Task Completion Notifications';
+
+  @override
+  String get settingsTaskNotificationSubtitle =>
+      'Send system notifications when Agent finishes tasks in the background';
+
+  @override
   String get retry => 'Retry';
 
   @override

@@ -10,6 +10,7 @@ import 'core/locale/locale_provider.dart';
 import 'core/notifications/app_notification_overlay.dart';
 import 'core/services/desktop_worker_service.dart';
 import 'core/services/shell_environment.dart';
+import 'core/services/task_notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
@@ -37,6 +38,9 @@ void main() async {
     overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
   );
   await container.read(tokenRefreshManagerProvider).bootstrap();
+
+  // Initialize OS-level task notification service (fail-open).
+  await container.read(taskNotificationServiceProvider).initialize();
 
   runApp(
     UncontrolledProviderScope(

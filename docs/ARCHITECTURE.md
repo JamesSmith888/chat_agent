@@ -120,7 +120,15 @@ chat_agent/
 
 ### 桌面安全存储
 
-`DesktopSafeStorage`（`lib/core/di/desktop_secure_storage.dart`）在所有平台均使用 `FlutterSecureStorage`，**不再回退到 `SharedPreferences`**（明文）。macOS 使用 `MacOsOptions(useDataProtectionKeyChain: false)` 访问 Keychain，无需 Keychain Sharing 授权；Windows 使用 DPAPI-backed Credential Manager；Linux 使用 libsecret / GNOME Keyring。**禁止**在任何新的存储逻辑中使用 `SharedPreferences` 存储 Token 或敏感数据。
+`DesktopSafeStorage`（`lib/core/di/desktop_secure_storage.dart`）在所有平台均使用 `FlutterSecureStorage`，**不再回退到 `SharedPreferences`**（明文）。
+
+**macOS — Data Protection Keychain（强制）**：使用 `MacOsOptions(useDataProtectionKeyChain: true, synchronizable: false)`，对应 iOS-style Data Protection API（`kSecAttrAccessibleAfterFirstUnlock`、按 application-identifier 隔离、并发安全）。旧的 legacy `useDataProtectionKeyChain: false` 走 `SecKeychain*` API，在 Release sandbox 下不可靠且并发 `Future.wait([writeAccess, writeRefresh])` 会丢一半写入；仅在 `_readWithMacOsLegacyFallback` 中保留作为**一次性**前向迁移读取入口（`_macOsMigrationAttempted: Set<String>` 保证 per-process at-most-once，命中后立即把值 best-effort 写入 modern store；所有失败 fail-open 不影响登录态）。**两个** macOS entitlements 文件都必须声明 `<key>keychain-access-groups</key><array><string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string></array>`：`macos/Runner/DebugProfile.entitlements`（`flutter run` debug + `flutter run --profile` 共用）与 `macos/Runner/Release.entitlements`（`flutter build macos --release`）。Data Protection Keychain 在 macOS 上**总是**要求该 entitlement，**与 `app-sandbox` 状态无关**——缺失即所有 `SecItem*` 调用返回 `errSecMissingEntitlement (-34018)`。生产事故：仅 Release 文件加 key 时，本地 `flutter run --profile` 100% 抛 -34018，用户每次冷启动均显示未登录。
+
+**Windows**：DPAPI-backed Credential Manager；偶发"写入返回 OK 但实际丢数据"，由 `TokenRefreshManager._verifyAndRetryWrite` 读回校验 + 重试一次兜底。
+
+**Linux**：libsecret / GNOME Keyring。
+
+**TokenRefreshManager bootstrap 不变量**（`lib/core/auth/token_refresh_manager.dart`）：`bootstrap()` 必须**同时**读取 access 与 refresh 两个 token，任一缺失即把这次启动判定为孤儿态、调用 `_clearStorageOnly()` 后返回 `signedOut`。每条 catch 分支必须 bump `_storageHealth[]` counter（`bootstrap_read_failed` / `bootstrap_refresh_read_failed` / `bootstrap_missing_refresh_token` / `bootstrap_expired_token_cleared` / `refresh_no_token_post_bootstrap`），禁止用 `try / on Object {}` 把"key 不存在"和"storage 抛异常"折叠成同一条 null 路径。`_persistTokens` 必须**串行** `await` access 再 refresh，禁止 `Future.wait`——并发写入在 macOS legacy Keychain 与 Windows DPAPI 上都不可靠。所有计数器通过 `storageHealthCounters` 只读 map 暴露给 Settings 调试面板，便于 Release 构建下无 debugPrint 时的现场诊断。**禁止**在任何新的存储逻辑中使用 `SharedPreferences` 存储 Token 或敏感数据。
 
 ### 远程 PC Worker 服务
 

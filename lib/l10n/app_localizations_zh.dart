@@ -1572,6 +1572,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiSuggestionsEnabled => 'AI 个性化建议';
 
   @override
+  String get settingsTaskNotification => '任务完成通知';
+
+  @override
+  String get settingsTaskNotificationSubtitle => 'App 在后台时，Agent 完成任务发送系统通知';
+
+  @override
   String get retry => '重试';
 
   @override

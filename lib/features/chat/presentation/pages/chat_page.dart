@@ -1235,7 +1235,12 @@ class _ModelSelectorBadgeState extends ConsumerState<_ModelSelectorBadge> {
     //   whether the user has a custom config.
     if (widget.isConfigLoaded && !old.isConfigLoaded) {
       _models = [];
-      _localModel = null;
+      // Preserve _localModel during active streaming — token refresh can
+      // transiently flip isConfigLoaded false→true, resetting the badge to
+      // the raw config model name mid-task.
+      if (!ref.read(chatProvider).isSending) {
+        _localModel = null;
+      }
       if (config == null) {
         _loadPlatformModels();
       } else {

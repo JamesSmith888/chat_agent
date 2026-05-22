@@ -22,6 +22,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <!-- Required for foregroundServiceType="specialUse" on Android 14+ (API 34+). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <!-- Post notifications permission (required for Android 13+ / API 33+).
+         Used by TaskNotificationService for task-completion alerts. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
         android:label="chat_agent"

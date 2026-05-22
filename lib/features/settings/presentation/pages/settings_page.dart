@@ -10,6 +10,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/locale/locale_provider.dart';
 import '../../../../core/notifications/app_notifier.dart';
+import '../../../../core/services/task_notification_service.dart';
 import '../../../../core/theme/theme_provider.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -286,6 +287,26 @@ class SettingsPage extends ConsumerWidget {
                     onChanged: (v) => ref
                         .read(chatProvider.notifier)
                         .setAiSuggestionsEnabled(v),
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  SwitchListTile(
+                    secondary: Icon(Icons.notifications_active_outlined,
+                        color: colorScheme.primary),
+                    title: Text(l10n.settingsTaskNotification),
+                    subtitle: Text(l10n.settingsTaskNotificationSubtitle),
+                    value: ref.watch(taskNotificationServiceProvider).isEnabled,
+                    onChanged: (v) async {
+                      final service =
+                          ref.read(taskNotificationServiceProvider);
+                      if (v) {
+                        final granted = await service.requestPermission();
+                        if (!granted) return;
+                      }
+                      await service.setEnabled(v);
+                      // Force rebuild to reflect the new value.
+                      // ignore: unused_result
+                      ref.refresh(taskNotificationServiceProvider);
+                    },
                   ),
                 ],
               ),

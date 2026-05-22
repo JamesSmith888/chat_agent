@@ -693,6 +693,8 @@
   "markAllRead": "全部已读",  "continueInChat": "在对话中继续",  "sources": "参考来源",
 
   "aiSuggestionsEnabled": "AI 个性化建议",
+  "settingsTaskNotification": "任务完成通知",
+  "settingsTaskNotificationSubtitle": "App 在后台时，Agent 完成任务发送系统通知",
 
   "retry": "重试",
   "requiredField": "请填写必填项",

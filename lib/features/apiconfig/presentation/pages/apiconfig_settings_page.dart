@@ -1271,6 +1271,8 @@ const _kProviderList = [
   ('google', 'Google'),
   ('openrouter', 'OpenRouter'),
   ('minimax', 'MiniMax'),
+  ('qwen', 'Qwen'),
+  ('siliconflow', 'SiliconFlow'),
   ('custom', 'Custom'),
 ];
 

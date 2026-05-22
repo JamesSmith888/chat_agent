@@ -51,6 +51,14 @@ dart run build_runner build --delete-conflicting-outputs
 - **禁止**将 LLM API Key 暴露给客户端
 - Agent 设备操作功能为可选项，每次会话需要用户明确授权（HITL）
 
+### 安全存储写入规范
+
+- **任何新增持久化的 secret** 必须经 `DesktopSafeStorage` / `TokenRefreshManager`，禁止直接 `FlutterSecureStorage(...)` 构造或使用 `SharedPreferences`。
+- **禁止 `Future.wait`**：写入多个 secret 必须**串行 `await`**——`FlutterSecureStorage` 在 macOS legacy Keychain 与 Windows DPAPI 后端下对同一 service 的并发写入不可靠（生产事故：access token 写入成功、refresh token 静默丢失，下次启动孤儿态自动登出）。
+- **写后校验**：关键 secret 写入后调用 `_verifyAndRetryWrite(key, expectedValue)` 读回校验，不一致则重试一次并 bump `_storageHealth['persist_verify_mismatch_<key>']` counter（暴露在 Settings 调试面板）。
+- **bootstrap 失败必须计数**：所有从 secure storage 读取失败 / 缺失关键键的路径都必须 bump 一个具名 `_storageHealth[]` counter；**禁止**用 `try / on Object {}` 把"key 不存在"（合法未登录态）和"storage 抛异常"（必须计数的故障）折叠成同一条 null 路径。
+- **macOS Keychain 模式**：`MacOsOptions(useDataProtectionKeyChain: true, synchronizable: false)` 是唯一允许的现代后端；legacy `false` 仅保留在 `_readWithMacOsLegacyFallback` 中作一次性前向迁移读取入口，命中即 best-effort 写回 modern store。`macos/Runner/DebugProfile.entitlements` 与 `macos/Runner/Release.entitlements` **两个文件**都必须含 `keychain-access-groups = $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)`——Data Protection Keychain 与 `app-sandbox` 状态无关，缺失即所有 `SecItem*` 调用抛 `errSecMissingEntitlement (-34018)`。`_persistTokens` 中所有 `_storage.write` 必须经 `_safeWrite`（try/catch + 计数器），禁止裸 await 让异常冒泡到登录 UI——内存缓存是当前进程的安全网。
+
 ## 主题
 
 - 亮/暗/跟随系统三档，通过 `core/theme/theme_provider.dart` 的 `themeProvider` 管理

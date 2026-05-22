@@ -58,11 +58,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       if (next is RegisterSuccess) {
         ref.invalidate(authHasTokenProvider);
         ref.read(chatProvider.notifier).onAuthSuccess();
-        if (context.canPop()) {
-          context.pop();
-        } else {
-          context.go(AppConstants.homePath);
-        }
+        if (!context.mounted) return;
+        context.go(AppConstants.homePath);
       }
       if (next is RegisterError) {
         ref.notify.error(next.message);

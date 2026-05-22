@@ -703,6 +703,8 @@
   "sources": "Sources",
 
   "aiSuggestionsEnabled": "AI Personalised Suggestions",
+  "settingsTaskNotification": "Task Completion Notifications",
+  "settingsTaskNotificationSubtitle": "Send system notifications when Agent finishes tasks in the background",
 
   "retry": "Retry",
   "requiredField": "Please fill in all required fields",

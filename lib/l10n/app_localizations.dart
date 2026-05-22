@@ -3062,6 +3062,18 @@ abstract class AppLocalizations {
   /// **'AI 个性化建议'**
   String get aiSuggestionsEnabled;
 
+  /// No description provided for @settingsTaskNotification.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务完成通知'**
+  String get settingsTaskNotification;
+
+  /// No description provided for @settingsTaskNotificationSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'App 在后台时，Agent 完成任务发送系统通知'**
+  String get settingsTaskNotificationSubtitle;
+
   /// No description provided for @retry.
   ///
   /// In zh, this message translates to:

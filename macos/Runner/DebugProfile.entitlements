@@ -14,5 +14,18 @@
 	<true/>
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>
+	<!--
+		Required by the modern Data Protection Keychain backend
+		(`MacOsOptions(useDataProtectionKeyChain: true)` in
+		`lib/core/di/desktop_secure_storage.dart`).  macOS rejects all
+		`SecItem*` calls with `errSecMissingEntitlement (-34018)` unless the
+		app declares a `keychain-access-groups` entry — regardless of whether
+		`app-sandbox` is enabled.  Must mirror `Release.entitlements`.
+		See `AGENTS.md` core constraint #2 (C).
+	-->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	</array>
 </dict>
 </plist>

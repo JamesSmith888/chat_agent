@@ -25,6 +25,8 @@ class AppColors {
     'google': Color(0xFF4285F4),
     'openrouter': Color(0xFF6366F1),
     'minimax': Color(0xFF7C3AED),
+    'qwen': Color(0xFFFF6A00),
+    'siliconflow': Color(0xFF0EA5E9),
     'custom': Color(0xFF6B7280),
   };
 
@@ -35,6 +37,8 @@ class AppColors {
     'google': 'Google',
     'openrouter': 'OpenRouter',
     'minimax': 'MiniMax',
+    'qwen': 'Qwen',
+    'siliconflow': 'SiliconFlow',
     'custom': 'Custom',
   };
 

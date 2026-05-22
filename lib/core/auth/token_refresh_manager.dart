@@ -157,17 +157,44 @@ class TokenRefreshManager {
       return AuthBootState.signedOut;
     }
 
-    _cachedAccessToken = token;
-
-    // Also cache the refresh token so that the in-memory fallback is
-    // available if DPAPI fails to persist it on the next write.
+    // Also load the refresh token.  An authenticated session is defined as
+    // BOTH tokens present and non-empty — a lone access token is treated as
+    // an orphan (typical cause: partial-persist on macOS legacy Keychain or
+    // Windows DPAPI) and scrubbed, exactly like the expired-access branch
+    // above.  Without this invariant a subsequent `refreshToken()` call
+    // (triggered by `AuthLifecycleObserver._onResumed` on cold launch)
+    // would observe the missing refresh token and clear the session anyway
+    // — racing with router redirects and producing the
+    // "logged-out on relaunch" UX bug.
+    String? refresh;
     try {
-      _cachedRefreshToken = await _storage.read(
-        key: AppConstants.refreshTokenKey,
+      refresh = await _storage.read(key: AppConstants.refreshTokenKey);
+    } on Object catch (e, st) {
+      _bumpStorageHealth('bootstrap_refresh_read_failed');
+      developer.log(
+        'bootstrap: secure-storage refresh-token read failed',
+        name: 'auth.token_refresh',
+        level: 900, // WARNING
+        error: e,
+        stackTrace: st,
       );
-    } on Object {
-      // Non-fatal — the cache simply stays null until the next _persistTokens.
+      refresh = null;
     }
+
+    if (refresh == null || refresh.isEmpty) {
+      _bumpStorageHealth('bootstrap_missing_refresh_token');
+      developer.log(
+        'bootstrap: access token present but refresh token missing — '
+        'scrubbing orphan session',
+        name: 'auth.token_refresh',
+        level: 800, // INFO
+      );
+      await _clearStorageOnly();
+      return AuthBootState.signedOut;
+    }
+
+    _cachedAccessToken = token;
+    _cachedRefreshToken = refresh;
 
     _emitTokenPresent(true);
     return AuthBootState.signedIn;
@@ -239,6 +266,12 @@ class TokenRefreshManager {
           );
           storedRefreshToken = _cachedRefreshToken;
         } else {
+          // Tracks the rate at which `refreshToken()` is invoked on a session
+          // whose refresh token vanished after bootstrap.  With the
+          // bootstrap-invariant fix in place this counter should remain at
+          // zero in steady state; any non-zero value indicates secure-storage
+          // dropped a write between login and the next foreground refresh.
+          _bumpStorageHealth('refresh_no_token_post_bootstrap');
           debugPrint('[TokenRefreshManager] No refresh token — clearing session');
           // Clear without recursing: do the work inline, then call the callback.
           await _clearStorageOnly();
@@ -326,17 +359,48 @@ class TokenRefreshManager {
   // ── Private helpers ───────────────────────────────────────────────────────
 
   Future<void> _persistTokens(String accessToken, String refreshToken) async {
+    // In-memory cache is the safety net: populate it FIRST so callers
+    // (login / refresh) never observe a "tokens lost" state even if the
+    // platform secure-storage layer is misconfigured (e.g. missing
+    // `keychain-access-groups` entitlement → -34018, Windows DPAPI session
+    // key not yet derived, Linux libsecret service not running).  All
+    // disk-persistence calls below are best-effort; failures bump
+    // `_storageHealth[]` counters but MUST NOT throw to callers — that would
+    // surface "Login failed" UX while the app actually has valid tokens.
     _cachedAccessToken = accessToken;
     _cachedRefreshToken = refreshToken;
-    await Future.wait([
-      _storage.write(key: AppConstants.accessTokenKey, value: accessToken),
-      _storage.write(key: AppConstants.refreshTokenKey, value: refreshToken),
-    ]);
-    // Verify that DPAPI actually persisted the tokens.  On Windows the write
-    // can return without error yet leave the credential store unchanged.
+    // Sequential writes — `Future.wait` issues two concurrent secure-storage
+    // transactions, which on macOS legacy Keychain (and to a lesser extent
+    // Windows DPAPI) can race and silently drop one of the writes.  The
+    // extra round-trip is negligible (login is already a multi-hundred-ms
+    // operation) and the reliability win is substantial.
+    await _safeWrite(AppConstants.accessTokenKey, accessToken);
+    await _safeWrite(AppConstants.refreshTokenKey, refreshToken);
+    // Verify each key independently.  Mismatches surface a one-shot retry
+    // and bump `_storageHealth` counters visible in the Settings debug panel.
     await _verifyAndRetryWrite(AppConstants.accessTokenKey, accessToken);
     await _verifyAndRetryWrite(AppConstants.refreshTokenKey, refreshToken);
     _emitTokenPresent(true);
+  }
+
+  /// Best-effort persist of a single secure-storage entry.  Never throws —
+  /// the in-memory cache populated upstream by [_persistTokens] is the
+  /// authoritative safety net for the current process lifetime.  Persistence
+  /// failures bump a named [_storageHealth] counter so the Settings debug
+  /// panel can surface them.
+  Future<void> _safeWrite(String key, String value) async {
+    try {
+      await _storage.write(key: key, value: value);
+    } on Object catch (e, st) {
+      _bumpStorageHealth('persist_write_failed_$key');
+      developer.log(
+        'persistTokens: write($key) failed — relying on in-memory cache',
+        name: 'auth.token_refresh',
+        level: 900, // WARNING
+        error: e,
+        stackTrace: st,
+      );
+    }
   }
 
   /// Clears the cache and storage without firing [onTokensCleared].

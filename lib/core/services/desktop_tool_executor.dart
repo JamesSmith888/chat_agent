@@ -1798,6 +1798,101 @@ abstract final class DesktopToolExecutor {
     }
   }
 
+  /// Launch a desktop application by name.
+  ///
+  /// Platform behaviour:
+  ///   - macOS:   ``/usr/bin/open -a <appName>``
+  ///   - Windows: ``start "" "<appName>"`` via ``cmd /c`` (resolves Start Menu
+  ///              shortcuts and App Paths registry)
+  ///   - Linux:   direct binary name via ``Process.start``
+  ///
+  /// The process is started **detached** — the function returns as soon as
+  /// the OS hands off to the application.  This is fire-and-forget; the tool
+  /// does not wait for the launched application to exit.
+  static Future<Map<String, dynamic>> launchApp(
+    Map<String, dynamic> args,
+  ) async {
+    final appName = (args['app_name'] as String? ?? '').trim();
+    if (appName.isEmpty) return _error('Empty app_name');
+
+    // Basic sanitisation: reject obviously dangerous patterns.
+    if (appName.contains('..') ||
+        appName.contains('/') ||
+        appName.contains(r'\') ||
+        appName.contains('\x00') ||
+        appName.contains(';') ||
+        appName.contains('|') ||
+        appName.contains('&') ||
+        appName.contains('`') ||
+        appName.contains('\$')) {
+      return _error(
+        'Invalid app_name: must be a plain application name without path '
+        'separators or shell metacharacters',
+      );
+    }
+
+    // Cap length to avoid abuse.
+    if (appName.length > 128) {
+      return _error('app_name too long (max 128 characters)');
+    }
+
+    final String executable;
+    final List<String> launcherArgs;
+
+    if (Platform.isMacOS) {
+      // macOS: `open -a "AppName"` uses LaunchServices to resolve .app bundles.
+      executable = '/usr/bin/open';
+      launcherArgs = ['-a', appName];
+    } else if (Platform.isWindows) {
+      // Windows: `cmd /c start "" "AppName"` resolves App Paths registry keys
+      // and Start Menu shortcuts.  The empty "" is required so that `start`
+      // treats the next quoted argument as the target, not a window title.
+      executable = 'cmd';
+      launcherArgs = ['/c', 'start', '', appName];
+    } else if (Platform.isLinux) {
+      // Linux: assume app_name is the binary name on PATH.
+      executable = appName;
+      launcherArgs = [];
+    } else {
+      return _error('Unsupported platform for launch_app');
+    }
+
+    try {
+      final process = await Process.start(
+        executable,
+        launcherArgs,
+        mode: ProcessStartMode.detached,
+        runInShell: false,
+      );
+      return _success({
+        'app_name': appName,
+        'launcher': executable,
+        'pid': process.pid,
+      });
+    } catch (e) {
+      // On macOS, `open -a` returns exit code 1 if the app isn't found, but
+      // Process.start itself shouldn't throw unless the launcher binary
+      // doesn't exist.  On Windows, cmd always exists.  On Linux, a missing
+      // binary will throw ProcessException.
+      final errStr = e.toString();
+      if (errStr.contains('No such file or directory') ||
+          errStr.contains('The system cannot find') ||
+          errStr.contains('ProcessException')) {
+        return {
+          'ok': false,
+          'error': 'app_not_found',
+          'data': {
+            'app_name': appName,
+            'message':
+                'Application "$appName" was not found.  Verify the exact '
+                'application name (case-sensitive on Linux).',
+          },
+        };
+      }
+      return _error('Failed to launch application "$appName": $e');
+    }
+  }
+
   /// Execute a single shell command.
   static Future<Map<String, dynamic>> runCommand(
     Map<String, dynamic> args,
@@ -2903,6 +2998,7 @@ abstract final class DesktopToolExecutor {
         'run_skill_script' => await runSkillScript(args),
         'save_generated_image' => await saveGeneratedImage(args),
         'open_with_default_app' => await openWithDefaultApp(args),
+        'launch_app' => await launchApp(args),
         // Developer Agent codebase tools (Phase 2)
         'search_text' => await searchText(args),
         'find_files' => await findFiles(args),

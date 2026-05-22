@@ -170,6 +170,10 @@ class AppConstants {
   /// SharedPreferences key controlling whether AI suggestion chips are shown.
   static const String aiSuggestionsEnabledKey = 'ai_suggestions_enabled';
 
+  /// SharedPreferences key controlling whether OS-level task completion
+  /// notifications are shown when the app is in the background.
+  static const String taskNotificationEnabledKey = 'task_notification_enabled';
+
   /// Max number of chat messages allowed for unauthenticated (anonymous) users.
   static const int anonymousMessageLimit = 5;
 

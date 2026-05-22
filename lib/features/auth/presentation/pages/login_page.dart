@@ -48,11 +48,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       if (next is AuthSuccess) {
         ref.invalidate(authHasTokenProvider);
         ref.read(chatProvider.notifier).onAuthSuccess();
-        if (context.canPop()) {
-          context.pop();
-        } else {
-          context.go(AppConstants.homePath);
-        }
+        if (!context.mounted) return;
+        context.go(AppConstants.homePath);
       }
       if (next is AuthError) {
         ref.notify.error(next.message);

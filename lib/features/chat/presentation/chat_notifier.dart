@@ -21,6 +21,7 @@ import '../../workspace/domain/workspace.dart';
 import '../../workspace/presentation/workspace_notifier.dart';
 import '../../../core/services/floating_overlay_service.dart';
 import '../../../core/services/pip_service.dart';
+import '../../../core/services/task_notification_service.dart';
 import '../../mcp/presentation/local_mcp_notifier.dart'
     show localMcpManagerProvider;
 import '../data/chat_repository.dart';
@@ -659,9 +660,15 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState appState) {
+    debugPrint('[ChatNotifier] lifecycle: $appState');
     if (appState == AppLifecycleState.paused) {
       _isAppInForeground = false;
       _onAppBackgrounded();
+    } else if (appState == AppLifecycleState.hidden) {
+      // Desktop platforms (macOS/Windows/Linux) enter 'hidden' when the user
+      // switches to another app. Mobile enters 'paused' instead. Mark as
+      // background so task-completion notifications can fire.
+      _isAppInForeground = false;
     } else if (appState == AppLifecycleState.resumed) {
       _isAppInForeground = true;
       _cancelledByBackground = false;
@@ -1107,6 +1114,16 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       clearInterrupt: true,
     );
 
+    // Persist selectedConfigId for the newly-assigned conversationId so the
+    // model badge survives provider re-fetches and conversation reloads.
+    if (state.selectedConfigId != null) {
+      final prefs = ref.read(sharedPreferencesProvider);
+      await prefs.setString(
+        'conv_${conversationId}_configId',
+        state.selectedConfigId!,
+      );
+    }
+
     // Persist the count server-side for anonymous users
     if (!isLoggedIn) {
       try {
@@ -1187,6 +1204,9 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
         '[ChatNotifier] loadConversation: resumable plan detected in ${conversation.id}',
       );
     }
+    final savedConfigId = ref
+        .read(sharedPreferencesProvider)
+        .getString('conv_${conversation.id}_configId');
     state = state.copyWith(
       messages: normalizedMessages,
       activeConversationId: conversation.id,
@@ -1194,6 +1214,8 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       activeWorkspaceId: conversation.workspaceId,
       clearActiveWorkspace: conversation.workspaceId == null,
       agentLearnedItems: const [],
+      selectedConfigId: savedConfigId,
+      clearSelectedConfigId: savedConfigId == null,
     );
     // Push the conversation's workspace rootPaths into DesktopToolExecutor
     // so any desktop__ tool calls in this thread can reach user-granted dirs.
@@ -2334,6 +2356,25 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
     }
     // When hasPendingInterrupt: overlay is showing auth panel; its lifecycle
     // is managed by the auth flow in respondToInterrupt.
+
+    // OS-level notification when the app is in the background and the turn is
+    // truly done (not just paused for interrupt).
+    if (!_isAppInForeground && !hasPendingInterrupt) {
+      try {
+        final notifService = ref.read(taskNotificationServiceProvider);
+        if (state.error != null) {
+          debugPrint('[ChatNotifier] app in background, sending task-failed notification');
+          await notifService.showTaskFailed();
+        } else if (!wasCancelled) {
+          debugPrint('[ChatNotifier] app in background, sending task-completed notification');
+          await notifService.showTaskCompleted();
+        }
+      } catch (e) {
+        debugPrint('[ChatNotifier] task notification failed: $e');
+      }
+    } else {
+      debugPrint('[ChatNotifier] task notification skipped: foreground=$_isAppInForeground, pendingInterrupt=$hasPendingInterrupt');
+    }
 
     // Release screen wake lock — allow screen to dim again.
     WakelockPlus.disable().catchError((Object e) {
