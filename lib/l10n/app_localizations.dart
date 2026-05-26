@@ -3746,6 +3746,12 @@ abstract class AppLocalizations {
   /// **'自动审批模式已更新'**
   String get approvalModeUpdated;
 
+  /// No description provided for @approvalModeUpdatedAgentCacheFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'审批模式已保存，但Agent缓存刷新失败，可能需要等待几分钟生效'**
+  String get approvalModeUpdatedAgentCacheFailed;
+
   /// No description provided for @approvalModeSaveFailed.
   ///
   /// In zh, this message translates to:
@@ -4015,6 +4021,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'撤销编辑失败'**
   String get chatToolRevertFailed;
+
+  /// No description provided for @fileArtifactOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开'**
+  String get fileArtifactOpen;
+
+  /// No description provided for @fileArtifactCopyPath.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制路径'**
+  String get fileArtifactCopyPath;
+
+  /// No description provided for @fileArtifactRevealMac.
+  ///
+  /// In zh, this message translates to:
+  /// **'在访达中显示'**
+  String get fileArtifactRevealMac;
+
+  /// No description provided for @fileArtifactRevealOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'在文件管理器中打开'**
+  String get fileArtifactRevealOther;
+
+  /// No description provided for @fileArtifactPathCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件路径已复制'**
+  String get fileArtifactPathCopied;
 
   /// No description provided for @adminSettingsSection.
   ///
@@ -4531,6 +4567,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'纠错学习'**
   String get agentLearnedFailureLesson;
+
+  /// No description provided for @deviceAuthRequestTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程控制请求'**
+  String get deviceAuthRequestTitle;
+
+  /// No description provided for @deviceAuthRequestBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'移动设备请求远程控制此电脑。'**
+  String get deviceAuthRequestBody;
+
+  /// No description provided for @deviceAuthRequestAllow.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许'**
+  String get deviceAuthRequestAllow;
+
+  /// No description provided for @deviceAuthRequestDeny.
+  ///
+  /// In zh, this message translates to:
+  /// **'拒绝'**
+  String get deviceAuthRequestDeny;
+
+  /// No description provided for @deviceAuthRequestTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权请求已超时'**
+  String get deviceAuthRequestTimeout;
+
+  /// No description provided for @deviceAuthActiveIndicator.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程控制中'**
+  String get deviceAuthActiveIndicator;
+
+  /// No description provided for @deviceAuthActiveIndicatorTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'移动设备正在远程控制此电脑'**
+  String get deviceAuthActiveIndicatorTooltip;
 }
 
 class _AppLocalizationsDelegate

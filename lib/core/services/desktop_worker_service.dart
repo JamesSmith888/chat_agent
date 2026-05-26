@@ -10,6 +10,7 @@ import '../constants/app_constants.dart';
 import '../di/dio_client.dart';
 import '../../features/chat/data/client_result_repository.dart';
 import 'desktop_tool_executor.dart';
+import 'device_authorization_handler.dart';
 import 'execution_environment.dart';
 import 'local_mcp_manager.dart';
 import 'worker_activity.dart';
@@ -56,6 +57,8 @@ class DesktopWorkerService {
     _subscription = null;
     _activeDio?.close(force: true);
     _activeDio = null;
+    // Clear remote control indicator.
+    _ref.read(remoteControlActiveProvider.notifier).state = false;
     // Stop local MCP server processes.
     if (LocalMcpManager.isSupported) {
       await _ref.read(localMcpManagerProvider).stopAll();
@@ -210,6 +213,8 @@ class DesktopWorkerService {
       _subscription = null;
       dio.close(force: true);
       if (_activeDio == dio) _activeDio = null;
+      // Clear remote control indicator — will re-activate on next tool dispatch.
+      _ref.read(remoteControlActiveProvider.notifier).state = false;
     }
   }
 
@@ -230,6 +235,10 @@ class DesktopWorkerService {
         _executeTool(json);
         return;
       }
+      if (type == 'authorization_request') {
+        _handleAuthorizationRequest(json);
+        return;
+      }
       if (type == 'mcp_tool_request') {
         _executeMcpTool(json);
       }
@@ -245,6 +254,9 @@ class DesktopWorkerService {
     final args = event['args'] as Map<String, dynamic>? ?? {};
 
     debugPrint('[DesktopWorker] Executing: $toolName');
+
+    // Activate remote control indicator (camera-LED style) on first tool dispatch.
+    _ref.read(remoteControlActiveProvider.notifier).state = true;
 
     // Record activity for the PC-side activity panel.
     final argsSummary = _summarizeArgs(args);
@@ -431,6 +443,31 @@ class DesktopWorkerService {
     } catch (e) {
       debugPrint('[DesktopWorker] Failed to post MCP result: $e');
     }
+  }
+
+  /// Handles an `authorization_request` event from the Python server.
+  ///
+  /// Pushes the request into [deviceAuthorizationProvider] so the UI layer
+  /// can show a consent dialog.  The user's decision is then POSTed back by
+  /// [DeviceAuthorizationNotifier.respond].
+  void _handleAuthorizationRequest(Map<String, dynamic> event) {
+    final deviceId = event['device_id'] as String? ?? '';
+    final deviceName = event['device_name'] as String? ?? '';
+    final controllerUserId = event['controller_user_id'] as String? ?? '';
+    final requestedAt = event['requested_at'] as num?;
+
+    debugPrint(
+      '[DesktopWorker] Authorization request: device=$deviceId controller=$controllerUserId',
+    );
+
+    _ref.read(deviceAuthorizationProvider.notifier).showRequest(
+      DeviceAuthorizationRequest(
+        deviceId: deviceId,
+        controllerUserId: controllerUserId,
+        deviceName: deviceName,
+        requestedAt: requestedAt?.toDouble(),
+      ),
+    );
   }
 
   /// Returns the stable desktop worker device ID, creating it on first use.

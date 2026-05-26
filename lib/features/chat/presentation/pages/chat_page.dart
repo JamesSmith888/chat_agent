@@ -46,6 +46,7 @@ import '../widgets/clarification_form.dart';
 import '../widgets/suggestion_chips_bar.dart';
 import '../widgets/tool_auth_card.dart';
 import '../widgets/conversation_sidebar.dart';
+import '../widgets/file_artifact_strip.dart';
 import '../../../subscriptions/presentation/subscription_notifier.dart';
 import '../../../../core/services/android_accessibility_service.dart';
 import '../../../../core/services/clipboard_image_reader.dart';
@@ -2590,6 +2591,29 @@ class _MessageBubbleState extends State<_MessageBubble>
 /// many characters of text the agent had produced *before* invoking that tool.
 /// We split the full text at those offsets so the cards appear inline.
 
+/// Builds an [AppMarkdown] widget that linkifies local file paths and handles
+/// `file://` tap actions (open with default app).
+Widget _buildLinkedMarkdown(
+  String data, {
+  bool isStreaming = false,
+}) {
+  return AppMarkdown(
+    data: linkifyFilePaths(data),
+    isStreaming: isStreaming,
+    onLinkTap: (url, title) async {
+      if (isFileUrl(url)) {
+        handleFileUrlTap(url);
+        return;
+      }
+      final uri = Uri.tryParse(url);
+      if (uri == null) return;
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    },
+  );
+}
+
 /// Wraps the interleaved content in a [SelectionArea] for finalized messages
 /// so the user can drag-select / long-press to select text across all text
 /// segments (including across tool-call card boundaries).  During streaming
@@ -2717,8 +2741,8 @@ List<Widget> _buildInterleavedContent(
         ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: AppMarkdown(
-          data: message.content,
+        child: _buildLinkedMarkdown(
+          message.content,
           isStreaming: message.isStreaming,
         ),
       ),
@@ -2746,7 +2770,7 @@ List<Widget> _buildInterleavedContent(
         widgets.add(
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: AppMarkdown(data: segment),
+            child: _buildLinkedMarkdown(segment),
           ),
         );
       }
@@ -2797,7 +2821,10 @@ List<Widget> _buildInterleavedContent(
       widgets.add(
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: AppMarkdown(data: remaining, isStreaming: message.isStreaming),
+          child: _buildLinkedMarkdown(
+            remaining,
+            isStreaming: message.isStreaming,
+          ),
         ),
       );
     }
@@ -5433,6 +5460,15 @@ class _ToolCallCardState extends State<_ToolCallCard> {
               ),
             ),
           ),
+          // File artifact action strip — always visible when a file was produced.
+          if (isDone && !isTerminated)
+            Builder(builder: (ctx) {
+              final artifactPath = extractFilePathFromToolResult(tc.result, tc.toolName);
+              if (artifactPath == null || kIsWeb || !isDesktopPlatform) {
+                return const SizedBox.shrink();
+              }
+              return FileArtifactStrip(filePath: artifactPath);
+            }),
           // Body — left accent border, animate open/close.
           AnimatedSize(
             duration: const Duration(milliseconds: 200),

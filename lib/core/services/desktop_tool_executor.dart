@@ -1769,8 +1769,12 @@ abstract final class DesktopToolExecutor {
     final String executable;
     final List<String> launcherArgs;
     if (Platform.isWindows) {
-      executable = 'explorer.exe';
-      launcherArgs = [resolved];
+      // Use 'cmd /c start' instead of explorer.exe — explorer has issues
+      // with paths containing spaces (interprets them as multiple args).
+      // The empty "" is the window title required by 'start' when the target
+      // path is quoted.
+      executable = 'cmd';
+      launcherArgs = ['/c', 'start', '""', '"$resolved"'];
     } else if (Platform.isMacOS) {
       executable = '/usr/bin/open';
       launcherArgs = [resolved];
@@ -1795,6 +1799,52 @@ abstract final class DesktopToolExecutor {
       });
     } catch (e) {
       return _error('Failed to launch default app for $resolved: $e');
+    }
+  }
+
+  /// Reveal a file in the system file manager (Finder / Explorer / Nautilus).
+  ///
+  /// Unlike [openWithDefaultApp] which opens the file with its associated
+  /// application, this highlights the file in its containing folder:
+  ///   - macOS:   `/usr/bin/open -R <path>` (selects in Finder)
+  ///   - Windows: `explorer.exe /select,<path>`
+  ///   - Linux:   `xdg-open <parent directory>` (no "select" support)
+  ///
+  /// This is a lightweight UI convenience — does NOT go through sandbox
+  /// validation because exported files often live outside workspace roots
+  /// (e.g. ~/Documents). Callers should only pass paths obtained from
+  /// successful tool results.
+  static Future<void> revealInFileManager(String filePath) async {
+    if (filePath.isEmpty) return;
+    final path = filePath.trim();
+    if (!File(path).existsSync() && !Directory(path).existsSync()) return;
+
+    try {
+      if (Platform.isMacOS) {
+        await Process.start(
+          '/usr/bin/open',
+          ['-R', path],
+          mode: ProcessStartMode.detached,
+          runInShell: false,
+        );
+      } else if (Platform.isWindows) {
+        await Process.start(
+          'explorer.exe',
+          ['/select,', path],
+          mode: ProcessStartMode.detached,
+          runInShell: false,
+        );
+      } else if (Platform.isLinux) {
+        final parent = File(path).parent.path;
+        await Process.start(
+          'xdg-open',
+          [parent],
+          mode: ProcessStartMode.detached,
+          runInShell: false,
+        );
+      }
+    } catch (_) {
+      // Fire-and-forget — UI layer handles user feedback.
     }
   }
 
@@ -1894,6 +1944,12 @@ abstract final class DesktopToolExecutor {
   }
 
   /// Execute a single shell command.
+  ///
+  /// Uses [Process.start] instead of [Process.run] with `.timeout()` because
+  /// the latter only cancels the Dart Future — it does **not** kill the OS
+  /// process.  On Windows, `Process.kill(ProcessSignal.sigterm)` is a no-op
+  /// for processes spawned with shell wrappers, so we additionally invoke
+  /// `taskkill /T /F /PID` to terminate the entire process tree.
   static Future<Map<String, dynamic>> runCommand(
     Map<String, dynamic> args,
   ) async {
@@ -1917,18 +1973,64 @@ abstract final class DesktopToolExecutor {
       final shell = _shellExecutable;
       final shellArgs = _shellArgs(command);
 
-      final result = await Process.run(
+      final process = await Process.start(
         shell,
         shellArgs,
         workingDirectory: workDir,
         environment: _cleanEnvironment,
         includeParentEnvironment: false,
-        stdoutEncoding: utf8,
-        stderrEncoding: utf8,
-      ).timeout(Duration(seconds: timeoutSec));
+        mode: ProcessStartMode.normal,
+      );
 
-      final stdout = _truncateOutput(result.stdout as String);
-      final stderr = _truncateOutput(result.stderr as String);
+      final stdoutBuf = StringBuffer();
+      final stderrBuf = StringBuffer();
+
+      // Collect stdout/stderr concurrently.
+      final stdoutDone = process.stdout
+          .transform(utf8.decoder)
+          .listen((data) => stdoutBuf.write(data))
+          .asFuture<void>();
+      final stderrDone = process.stderr
+          .transform(utf8.decoder)
+          .listen((data) => stderrBuf.write(data))
+          .asFuture<void>();
+
+      // Wait for exit with a hard timeout.
+      bool timedOut = false;
+      final exitCode = await process.exitCode
+          .timeout(Duration(seconds: timeoutSec), onTimeout: () async {
+        timedOut = true;
+        // Kill the process tree.
+        await _killProcessTree(process.pid);
+        return -1;
+      });
+
+      // Ensure streams are drained even after kill.
+      await Future.wait([
+        stdoutDone.catchError((_) {}),
+        stderrDone.catchError((_) {}),
+      ]);
+
+      if (timedOut) {
+        // Return whatever partial output was collected before the kill.
+        final partial = StringBuffer();
+        final pStdout = stdoutBuf.toString();
+        final pStderr = stderrBuf.toString();
+        if (pStdout.isNotEmpty) partial.writeln(_truncateOutput(pStdout));
+        if (pStderr.isNotEmpty) {
+          partial.writeln('[stderr]');
+          partial.writeln(_truncateOutput(pStderr));
+        }
+        partial.writeln('[timed_out after ${timeoutSec}s]');
+        return {
+          'ok': false,
+          'data': partial.toString().trimRight(),
+          'error': 'timeout',
+        };
+      }
+
+      final stdout = _truncateOutput(stdoutBuf.toString());
+      final stderr = _truncateOutput(stderrBuf.toString());
 
       final output = StringBuffer();
       if (stdout.isNotEmpty) output.writeln(stdout);
@@ -1936,17 +2038,17 @@ abstract final class DesktopToolExecutor {
         output.writeln('[stderr]');
         output.writeln(stderr);
       }
-      output.writeln('[exit_code: ${result.exitCode}]');
+      output.writeln('[exit_code: $exitCode]');
 
       final outputStr = output.toString().trimRight();
       // Surface non-zero exit codes as failures so the agent can accurately
       // diagnose errors (e.g. test failures, missing binaries) rather than
       // assuming the command succeeded.
-      if (result.exitCode != 0) {
+      if (exitCode != 0) {
         return {
           'ok': false,
           'data': outputStr,
-          'error': 'exit_code_${result.exitCode}',
+          'error': 'exit_code_$exitCode',
         };
       }
       return _success(outputStr);
@@ -1954,6 +2056,30 @@ abstract final class DesktopToolExecutor {
       return _error('Command timed out after ${timeoutSec}s');
     } catch (e) {
       return _error('Failed to execute command: $e');
+    }
+  }
+
+  /// Kill a process and its entire child tree.
+  ///
+  /// On Windows, `Process.kill()` only sends `TerminateProcess` to the direct
+  /// process — any child processes it spawned (e.g. `git`, `node`, `cmd`)
+  /// survive.  `taskkill /T /F /PID` terminates the whole tree.
+  /// On Unix, `Process.kill(sigterm)` sends signal to the process group leader
+  /// which usually propagates to children.
+  static Future<void> _killProcessTree(int pid) async {
+    try {
+      if (Platform.isWindows) {
+        // /T = kill child processes, /F = force, /PID = target
+        await Process.run('taskkill', ['/T', '/F', '/PID', '$pid']);
+      } else {
+        // Send SIGTERM to the process group (negative PID).
+        Process.killPid(pid, ProcessSignal.sigterm);
+        // Give a brief grace period, then SIGKILL if still alive.
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        Process.killPid(pid, ProcessSignal.sigkill);
+      }
+    } catch (_) {
+      // Best-effort — process may have already exited.
     }
   }
 
@@ -2017,9 +2143,15 @@ abstract final class DesktopToolExecutor {
         await Process.run('chmod', ['+x', tmpFile.path]);
       }
 
+      // On Windows, pass -ExecutionPolicy Bypass to allow running unsigned
+      // .ps1 scripts without requiring machine-wide policy changes.
+      final execArgs = exe.contains('powershell') || exe.contains('pwsh')
+          ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', tmpFile.path]
+          : [tmpFile.path];
+
       final result = await Process.run(
         exe,
-        [tmpFile.path],
+        execArgs,
         workingDirectory: workDir,
         environment: _cleanEnvironment,
         includeParentEnvironment: false,
@@ -2218,15 +2350,38 @@ abstract final class DesktopToolExecutor {
   }
 
   /// The default shell executable for the current platform.
+  ///
+  /// On Windows, prefers `pwsh.exe` (PowerShell 7+) which defaults to UTF-8.
+  /// Falls back to `powershell.exe` (Windows PowerShell 5.1) if pwsh is not
+  /// found on PATH.
   static String get _shellExecutable {
-    if (Platform.isWindows) return 'powershell.exe';
+    if (Platform.isWindows) {
+      // Prefer PowerShell 7+ (pwsh) — it defaults to UTF-8 output.
+      final path = Platform.environment['PATH'] ?? '';
+      final dirs = path.split(';');
+      for (final dir in dirs) {
+        if (dir.isEmpty) continue;
+        final candidate = p.join(dir, 'pwsh.exe');
+        if (File(candidate).existsSync()) return 'pwsh.exe';
+      }
+      return 'powershell.exe';
+    }
     return Platform.environment['SHELL'] ?? '/bin/bash';
   }
 
   /// Build shell arguments for executing a single command string.
+  ///
+  /// On Windows (PowerShell 5.1), prepends `[Console]::OutputEncoding` and
+  /// `$OutputEncoding` to UTF-8 so that Dart's `stdoutEncoding: utf8` can
+  /// correctly decode CJK and other non-ASCII output.  PowerShell 7+ (pwsh)
+  /// defaults to UTF-8 but the preamble is harmless and ensures consistency.
   static List<String> _shellArgs(String command) {
     if (Platform.isWindows) {
-      return ['-NoProfile', '-Command', command];
+      // Force UTF-8 output encoding to avoid code-page garbling (cp936/932).
+      const utf8Preamble =
+          '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;'
+          r'$OutputEncoding=[System.Text.Encoding]::UTF8;';
+      return ['-NoProfile', '-NonInteractive', '-Command', '$utf8Preamble $command'];
     }
     return ['-c', command];
   }
@@ -2250,6 +2405,21 @@ abstract final class DesktopToolExecutor {
       if (env.containsKey('SYSTEMROOT')) 'SYSTEMROOT': env['SYSTEMROOT']!,
       if (env.containsKey('TEMP')) 'TEMP': env['TEMP']!,
       if (env.containsKey('TMP')) 'TMP': env['TMP']!,
+      // Windows: required by git, node, npm, python, and many CLI tools.
+      if (env.containsKey('APPDATA')) 'APPDATA': env['APPDATA']!,
+      if (env.containsKey('LOCALAPPDATA')) 'LOCALAPPDATA': env['LOCALAPPDATA']!,
+      if (env.containsKey('HOMEDRIVE')) 'HOMEDRIVE': env['HOMEDRIVE']!,
+      if (env.containsKey('HOMEPATH')) 'HOMEPATH': env['HOMEPATH']!,
+      if (env.containsKey('COMSPEC')) 'COMSPEC': env['COMSPEC']!,
+      if (env.containsKey('WINDIR')) 'WINDIR': env['WINDIR']!,
+      if (env.containsKey('PROGRAMFILES'))
+        'PROGRAMFILES': env['PROGRAMFILES']!,
+      if (env.containsKey('PROGRAMFILES(X86)'))
+        'PROGRAMFILES(X86)': env['PROGRAMFILES(X86)']!,
+      if (env.containsKey('PROGRAMW6432'))
+        'PROGRAMW6432': env['PROGRAMW6432']!,
+      if (env.containsKey('COMMONPROGRAMFILES'))
+        'COMMONPROGRAMFILES': env['COMMONPROGRAMFILES']!,
     };
   }
 

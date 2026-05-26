@@ -859,6 +859,7 @@
   "approvalModePermissiveTitle": "Permissive auto-approval",
   "approvalModePermissiveSubtitle": "Routine read/write actions go through; high-risk ones still pause",
   "approvalModeUpdated": "Auto-approval mode updated",
+  "approvalModeUpdatedAgentCacheFailed": "Approval mode saved, but agent cache refresh failed. May take a few minutes to take effect.",
   "approvalModeSaveFailed": "Save failed: {error}",
   "@approvalModeSaveFailed": {
     "placeholders": {
@@ -918,6 +919,12 @@
   "chatToolReverted": "Reverted",
   "chatToolRevertSuccess": "Edit reverted successfully",
   "chatToolRevertFailed": "Failed to revert edit",
+
+  "fileArtifactOpen": "Open",
+  "fileArtifactCopyPath": "Copy Path",
+  "fileArtifactRevealMac": "Reveal in Finder",
+  "fileArtifactRevealOther": "Open in File Manager",
+  "fileArtifactPathCopied": "File path copied",
 
   "adminSettingsSection": "Administration",
   "adminSettingsTitle": "System Settings",
@@ -1013,5 +1020,12 @@
   "agentLearnedSkillPatch": "Skill optimized",
   "agentLearnedSkillSuggestion": "Skill suggestion",
   "agentLearnedExperienceLesson": "Experience learned",
-  "agentLearnedFailureLesson": "Correction learned"
+  "agentLearnedFailureLesson": "Correction learned",
+  "deviceAuthRequestTitle": "Remote Control Request",
+  "deviceAuthRequestBody": "A mobile device is requesting remote control of this computer.",
+  "deviceAuthRequestAllow": "Allow",
+  "deviceAuthRequestDeny": "Deny",
+  "deviceAuthRequestTimeout": "Authorization request timed out",
+  "deviceAuthActiveIndicator": "Remote Control Active",
+  "deviceAuthActiveIndicatorTooltip": "A mobile device is remotely controlling this computer"
 }

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import '../constants/app_constants.dart';
 import '../auth/token_refresh_manager.dart';
 import 'desktop_secure_storage.dart';
@@ -91,6 +92,21 @@ class ErrorInterceptor extends Interceptor {
   }
 }
 
+/// Generates a short 8-char request ID for cross-service log correlation.
+/// Used by [RequestIdInterceptor] and SSE streaming Dio instances.
+String generateRequestId() => const Uuid().v4().substring(0, 8);
+
+/// Injects a unique `X-Request-Id` header into every outgoing request for
+/// cross-service log correlation.  The ID is a short 8-char UUID prefix —
+/// compact enough for log grep yet sufficient for per-request uniqueness.
+class RequestIdInterceptor extends Interceptor {
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    options.headers['X-Request-Id'] ??= generateRequestId();
+    handler.next(options);
+  }
+}
+
 final dioProvider = Provider<Dio>((ref) {
   final manager = ref.read(tokenRefreshManagerProvider);
   final dio = Dio(
@@ -101,7 +117,11 @@ final dioProvider = Provider<Dio>((ref) {
       headers: {'Content-Type': 'application/json'},
     ),
   );
-  dio.interceptors.addAll([ErrorInterceptor(), AuthInterceptor(manager, dio)]);
+  dio.interceptors.addAll([
+    RequestIdInterceptor(),
+    ErrorInterceptor(),
+    AuthInterceptor(manager, dio),
+  ]);
   return dio;
 });
 
@@ -135,6 +155,10 @@ final agentDioProvider = Provider<Dio>((ref) {
       headers: {'Content-Type': 'application/json'},
     ),
   );
-  dio.interceptors.addAll([ErrorInterceptor(), AuthInterceptor(manager, dio)]);
+  dio.interceptors.addAll([
+    RequestIdInterceptor(),
+    ErrorInterceptor(),
+    AuthInterceptor(manager, dio),
+  ]);
   return dio;
 });

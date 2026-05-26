@@ -2005,6 +2005,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get approvalModeUpdated => 'Auto-approval mode updated';
 
   @override
+  String get approvalModeUpdatedAgentCacheFailed =>
+      'Approval mode saved, but agent cache refresh failed. May take a few minutes to take effect.';
+
+  @override
   String approvalModeSaveFailed(String error) {
     return 'Save failed: $error';
   }
@@ -2152,6 +2156,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatToolRevertFailed => 'Failed to revert edit';
+
+  @override
+  String get fileArtifactOpen => 'Open';
+
+  @override
+  String get fileArtifactCopyPath => 'Copy Path';
+
+  @override
+  String get fileArtifactRevealMac => 'Reveal in Finder';
+
+  @override
+  String get fileArtifactRevealOther => 'Open in File Manager';
+
+  @override
+  String get fileArtifactPathCopied => 'File path copied';
 
   @override
   String get adminSettingsSection => 'Administration';
@@ -2454,4 +2473,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentLearnedFailureLesson => 'Correction learned';
+
+  @override
+  String get deviceAuthRequestTitle => 'Remote Control Request';
+
+  @override
+  String get deviceAuthRequestBody =>
+      'A mobile device is requesting remote control of this computer.';
+
+  @override
+  String get deviceAuthRequestAllow => 'Allow';
+
+  @override
+  String get deviceAuthRequestDeny => 'Deny';
+
+  @override
+  String get deviceAuthRequestTimeout => 'Authorization request timed out';
+
+  @override
+  String get deviceAuthActiveIndicator => 'Remote Control Active';
+
+  @override
+  String get deviceAuthActiveIndicatorTooltip =>
+      'A mobile device is remotely controlling this computer';
 }

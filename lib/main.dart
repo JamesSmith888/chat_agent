@@ -14,8 +14,10 @@ import 'core/services/task_notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
+import 'core/widgets/remote_control_indicator.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/chat/data/conversation_repository.dart';
+import 'features/settings/presentation/widgets/device_authorization_dialog.dart';
 import 'l10n/app_localizations.dart';
 
 void main() async {
@@ -138,11 +140,15 @@ class _AppState extends ConsumerState<App> {
       // `ScaffoldMessenger.showSnackBar` are forbidden outside the
       // `core/notifications/` package (see CODING_STANDARDS.md).
       builder: (context, child) {
-        return Stack(
-          children: [
-            child ?? const SizedBox.shrink(),
-            const Positioned.fill(child: AppNotificationOverlay()),
-          ],
+        return DeviceAuthorizationDialog(
+          child: RemoteControlIndicator(
+            child: Stack(
+              children: [
+                child ?? const SizedBox.shrink(),
+                const Positioned.fill(child: AppNotificationOverlay()),
+              ],
+            ),
+          ),
         );
       },
     );

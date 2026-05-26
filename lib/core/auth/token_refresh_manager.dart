@@ -223,7 +223,7 @@ class TokenRefreshManager {
       debugPrint(
         '[TokenRefreshManager] Access token expiring soon — refreshing proactively',
       );
-      refreshToken().ignore();
+      refreshToken(proactive: true).ignore();
     }
 
     return token;
@@ -236,8 +236,15 @@ class TokenRefreshManager {
   /// — only **one** network request is ever made per expiry event.
   ///
   /// Returns the new access token on success, or `null` on failure.
-  /// On failure all tokens are cleared and [onTokensCleared] is invoked.
-  Future<String?> refreshToken() async {
+  ///
+  /// When [proactive] is `true` (called from [AuthLifecycleObserver] or the
+  /// near-expiry path in [getAccessToken]), a server-side rejection (401/403)
+  /// will **not** clear the session if the cached access token is still valid.
+  /// This prevents a stale refresh token (e.g. after a dev-process restart)
+  /// from nuking a perfectly usable access token.  The session will be
+  /// cleared later when the access token actually expires and the
+  /// [AuthInterceptor] triggers a reactive refresh (proactive = false).
+  Future<String?> refreshToken({bool proactive = false}) async {
     // Another 401 handler already started a refresh — join it instead of
     // issuing a second request that would revoke the fresh token on the server.
     if (_refreshCompleter != null) {
@@ -320,13 +327,30 @@ class TokenRefreshManager {
       if (e is DioException &&
           e.response != null &&
           (e.response!.statusCode == 401 || e.response!.statusCode == 403)) {
-        // Smart-cast: e is DioException here — no explicit cast needed.
-        debugPrint(
-          '[TokenRefreshManager] Refresh rejected by server '
-          '(${e.response!.statusCode}) — clearing session',
-        );
-        await _clearStorageOnly();
-        onTokensCleared?.call();
+        // Proactive refresh (lifecycle observer / near-expiry) with a valid
+        // access token: do NOT destroy the session.  The user can keep
+        // working until the access token naturally expires, at which point
+        // AuthInterceptor will trigger a reactive refresh that correctly
+        // clears the session.
+        if (proactive &&
+            _cachedAccessToken != null &&
+            _cachedAccessToken!.isNotEmpty &&
+            !_isAlreadyExpired(_cachedAccessToken!)) {
+          debugPrint(
+            '[TokenRefreshManager] Proactive refresh rejected '
+            '(${e.response!.statusCode}) — access token still valid, '
+            'keeping session',
+          );
+          // Prevent repeated retries with the same stale refresh token.
+          _cachedRefreshToken = null;
+        } else {
+          debugPrint(
+            '[TokenRefreshManager] Refresh rejected by server '
+            '(${e.response!.statusCode}) — clearing session',
+          );
+          await _clearStorageOnly();
+          onTokensCleared?.call();
+        }
       } else {
         debugPrint(
           '[TokenRefreshManager] Refresh failed (network/unknown): $e '
@@ -530,6 +554,18 @@ class TokenRefreshManager {
   /// for the authoritative async result.
   bool get hasToken =>
       _cachedAccessToken != null && _cachedAccessToken!.isNotEmpty;
+
+  /// Returns `true` when the cached access token is missing, near expiry
+  /// (within 2 minutes), or already expired.  Used by
+  /// [AuthLifecycleObserver] to decide whether a proactive refresh is
+  /// actually needed — skipping the refresh when the token is still fresh
+  /// avoids a forced logout when the stored refresh token is stale (e.g.
+  /// after a dev-environment process restart).
+  bool get isAccessTokenNearExpiry {
+    final token = _cachedAccessToken;
+    if (token == null || token.isEmpty) return true;
+    return _isNearExpiry(token) || _isAlreadyExpired(token);
+  }
 
   /// Decodes the JWT access token (no signature verification needed — the
   /// server owns the secret) and returns `true` if the token will expire

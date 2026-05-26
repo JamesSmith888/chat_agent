@@ -904,6 +904,7 @@ class ChatRepository {
     final headers = <String, dynamic>{
       'Content-Type': 'application/json',
       'Accept': 'text/event-stream',
+      'X-Request-Id': generateRequestId(),
     };
     if (!isAnonymous) {
       headers['Authorization'] = 'Bearer $token';
@@ -1155,6 +1156,7 @@ class ChatRepository {
           'Content-Type': 'application/json',
           'Accept': 'text/event-stream',
           'Authorization': 'Bearer $token',
+          'X-Request-Id': generateRequestId(),
           if (resumeDeviceId.isNotEmpty) 'X-Device-Id': resumeDeviceId,
         },
         responseType: ResponseType.stream,
@@ -1304,7 +1306,10 @@ class ChatRepository {
           if (memoryType != null) 'memory_type': memoryType,
           'namespace': 'main',
         },
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
+        options: Options(headers: {
+          'Authorization': 'Bearer $token',
+          'X-Request-Id': generateRequestId(),
+        }),
       );
       final body = resp.data;
       if (body is Map<String, dynamic>) {

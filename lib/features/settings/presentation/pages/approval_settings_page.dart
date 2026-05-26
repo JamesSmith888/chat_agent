@@ -35,12 +35,20 @@ class _ApprovalSettingsPageState extends ConsumerState<ApprovalSettingsPage> {
     setState(() => _saving = true);
     final l10n = AppLocalizations.of(context)!;
     try {
-      await ref
-          .read(preferenceRepositoryProvider)
-          .set(AppConstants.prefKeyApprovalMode, mode);
+      final repo = ref.read(preferenceRepositoryProvider);
+      await repo.set(AppConstants.prefKeyApprovalMode, mode);
       ref.invalidate(approvalModeProvider);
       if (!mounted) return;
-      ref.notify.success(l10n.approvalModeUpdated);
+
+      // Invalidate Python agent's in-memory preference cache so the new
+      // approval mode takes effect on the very next chat turn.
+      final agentRefreshed = await repo.invalidateAgentPreferenceCache();
+      if (!mounted) return;
+      if (agentRefreshed) {
+        ref.notify.success(l10n.approvalModeUpdated);
+      } else {
+        ref.notify.warning(l10n.approvalModeUpdatedAgentCacheFailed);
+      }
     } catch (e) {
       if (!mounted) return;
       ref.notify.error(l10n.approvalModeSaveFailed(e.toString()));

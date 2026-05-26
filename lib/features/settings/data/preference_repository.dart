@@ -4,6 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/di/dio_client.dart';
 
+// Python agent preference-cache invalidation endpoint (full URL, overrides Dio baseUrl).
+final _invalidateAgentPreferenceCacheUrl =
+    '${AppConstants.effectiveAgentBaseUrl}/api/v1/preferences/invalidate-cache';
+
 /// REST client for the per-user preference key/value store backed by
 /// ``user_preferences`` (Java side, Flyway V29).
 ///
@@ -42,6 +46,25 @@ class PreferenceRepository {
       AppConstants.preferenceDeletePath,
       data: {'key': key},
     );
+  }
+
+  /// Notify the Python agent to drop its in-memory preference cache for the
+  /// current user, so the next chat turn re-fetches the latest value from Java
+  /// instead of using a stale TTL-cached entry.
+  ///
+  /// Uses the same [_dio] instance so [AuthInterceptor] injects the JWT.
+  /// Mirrors [SystemSettingsRepository.refreshAgentSettings] pattern.
+  Future<bool> invalidateAgentPreferenceCache() async {
+    try {
+      final response = await _dio.post(_invalidateAgentPreferenceCacheUrl);
+      final data = response.data;
+      if (data is Map<String, dynamic>) {
+        return data['ok'] == true;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 

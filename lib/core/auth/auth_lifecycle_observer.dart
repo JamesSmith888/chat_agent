@@ -72,6 +72,23 @@ class AuthLifecycleObserver extends WidgetsBindingObserver {
     // on every resume for users who are not logged in.
     if (!manager.hasToken) return;
 
+    // ── Near-expiry guard ──────────────────────────────────────────────────
+    // Skip the refresh if the access token is still fresh (> 2 min left).
+    // After a dev-process restart the stored refresh token may be stale
+    // (consumed by the previous process but not re-persisted), while the
+    // access token is perfectly valid.  Firing a refresh in that state would
+    // cause a 401 → session clear → user forced to re-login despite having
+    // a working token.  We only proactively refresh when the token is
+    // actually *about to* expire; otherwise, let AuthInterceptor handle it
+    // reactively when the server actually rejects the access token.
+    if (!manager.isAccessTokenNearExpiry) {
+      debugPrint(
+        '[AuthLifecycleObserver] App resumed — access token still fresh, '
+        'skipping proactive refresh',
+      );
+      return;
+    }
+
     final now = DateTime.now();
     if (_lastRefreshAt != null &&
         now.difference(_lastRefreshAt!) < _minRefreshInterval) {
@@ -87,11 +104,13 @@ class AuthLifecycleObserver extends WidgetsBindingObserver {
     _lastRefreshAt = now;
 
     debugPrint(
-      '[AuthLifecycleObserver] App resumed — proactively refreshing token',
+      '[AuthLifecycleObserver] App resumed — access token near expiry, '
+      'proactively refreshing',
     );
     // Fire-and-forget: errors are handled inside TokenRefreshManager.
-    // Network failures are silently ignored; a server-side rejection clears
-    // the session via the onTokensCleared callback.
-    manager.refreshToken().ignore();
+    // Network failures are silently ignored; a server-side rejection when
+    // proactive=true preserves the session if the access token is still
+    // valid (defence-in-depth — see TokenRefreshManager.refreshToken docs).
+    manager.refreshToken(proactive: true).ignore();
   }
 }

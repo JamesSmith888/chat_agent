@@ -1934,6 +1934,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get approvalModeUpdated => '自动审批模式已更新';
 
   @override
+  String get approvalModeUpdatedAgentCacheFailed =>
+      '审批模式已保存，但Agent缓存刷新失败，可能需要等待几分钟生效';
+
+  @override
   String approvalModeSaveFailed(String error) {
     return '保存失败：$error';
   }
@@ -2077,6 +2081,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatToolRevertFailed => '撤销编辑失败';
+
+  @override
+  String get fileArtifactOpen => '打开';
+
+  @override
+  String get fileArtifactCopyPath => '复制路径';
+
+  @override
+  String get fileArtifactRevealMac => '在访达中显示';
+
+  @override
+  String get fileArtifactRevealOther => '在文件管理器中打开';
+
+  @override
+  String get fileArtifactPathCopied => '文件路径已复制';
 
   @override
   String get adminSettingsSection => '管理';
@@ -2363,4 +2382,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get agentLearnedFailureLesson => '纠错学习';
+
+  @override
+  String get deviceAuthRequestTitle => '远程控制请求';
+
+  @override
+  String get deviceAuthRequestBody => '移动设备请求远程控制此电脑。';
+
+  @override
+  String get deviceAuthRequestAllow => '允许';
+
+  @override
+  String get deviceAuthRequestDeny => '拒绝';
+
+  @override
+  String get deviceAuthRequestTimeout => '授权请求已超时';
+
+  @override
+  String get deviceAuthActiveIndicator => '远程控制中';
+
+  @override
+  String get deviceAuthActiveIndicatorTooltip => '移动设备正在远程控制此电脑';
 }

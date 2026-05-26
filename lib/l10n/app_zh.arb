@@ -857,6 +857,7 @@
   "approvalModePermissiveTitle": "宽松自动审批",
   "approvalModePermissiveSubtitle": "对常规读写操作放行，仅高危请求弹窗",
   "approvalModeUpdated": "自动审批模式已更新",
+  "approvalModeUpdatedAgentCacheFailed": "审批模式已保存，但Agent缓存刷新失败，可能需要等待几分钟生效",
   "approvalModeSaveFailed": "保存失败：{error}",
   "@approvalModeSaveFailed": {
     "placeholders": {
@@ -916,6 +917,12 @@
   "chatToolReverted": "已撤销",
   "chatToolRevertSuccess": "已成功撤销编辑",
   "chatToolRevertFailed": "撤销编辑失败",
+
+  "fileArtifactOpen": "打开",
+  "fileArtifactCopyPath": "复制路径",
+  "fileArtifactRevealMac": "在访达中显示",
+  "fileArtifactRevealOther": "在文件管理器中打开",
+  "fileArtifactPathCopied": "文件路径已复制",
 
   "adminSettingsSection": "管理",
   "adminSettingsTitle": "系统设置",
@@ -1011,5 +1018,12 @@
   "agentLearnedSkillPatch": "技能优化",
   "agentLearnedSkillSuggestion": "技能建议",
   "agentLearnedExperienceLesson": "经验学习",
-  "agentLearnedFailureLesson": "纠错学习"
+  "agentLearnedFailureLesson": "纠错学习",
+  "deviceAuthRequestTitle": "远程控制请求",
+  "deviceAuthRequestBody": "移动设备请求远程控制此电脑。",
+  "deviceAuthRequestAllow": "允许",
+  "deviceAuthRequestDeny": "拒绝",
+  "deviceAuthRequestTimeout": "授权请求已超时",
+  "deviceAuthActiveIndicator": "远程控制中",
+  "deviceAuthActiveIndicatorTooltip": "移动设备正在远程控制此电脑"
 }

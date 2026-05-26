@@ -5,10 +5,19 @@ import '../../../core/di/dio_client.dart';
 import '../domain/mcp_server_config.dart';
 import '../domain/mcp_server_detail.dart';
 
+final _mcpInvalidateCacheUrl =
+    '${AppConstants.effectiveAgentBaseUrl}/api/v1/mcp/invalidate-cache';
+
 class McpRepository {
   McpRepository(this._dio);
 
   final Dio _dio;
+
+  /// Fire-and-forget cache invalidation on the Python agent so it picks up
+  /// MCP config changes on the very next chat turn.
+  void invalidateAgentCache() {
+    _dio.post(_mcpInvalidateCacheUrl).ignore();
+  }
 
   Future<McpServerConfig> create({
     required String name,
@@ -27,6 +36,7 @@ class McpRepository {
     );
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    invalidateAgentCache();
     return McpServerConfig.fromJson(data);
   }
 
@@ -49,6 +59,7 @@ class McpRepository {
     );
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    invalidateAgentCache();
     return McpServerConfig.fromJson(data);
   }
 
@@ -69,6 +80,7 @@ class McpRepository {
       '${AppConstants.apiPrefix}/mcp/servers/delete',
       data: {'id': id},
     );
+    invalidateAgentCache();
   }
 
   Future<McpServerConfig> toggle({
@@ -81,6 +93,7 @@ class McpRepository {
     );
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+    invalidateAgentCache();
     return McpServerConfig.fromJson(data);
   }
 
@@ -108,11 +121,13 @@ class McpRepository {
     );
     final data =
         (response.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
-    return McpServerImportResult(
+    final result = McpServerImportResult(
       imported: data['imported'] as int,
       skipped: data['skipped'] as int,
       skippedNames: (data['skippedNames'] as List<dynamic>).cast<String>(),
     );
+    if (result.imported > 0) invalidateAgentCache();
+    return result;
   }
 }
 

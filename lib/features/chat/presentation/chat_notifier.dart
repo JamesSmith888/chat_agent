@@ -2359,21 +2359,29 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
 
     // OS-level notification when the app is in the background and the turn is
     // truly done (not just paused for interrupt).
-    if (!_isAppInForeground && !hasPendingInterrupt) {
+    // Also notify on desktop when foreground but task took >30s (user may have
+    // switched focus within the same window manager workspace).
+    final turnElapsed = _turnElapsedWatch?.elapsed ?? Duration.zero;
+    final isDesktopOs = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+    final shouldNotify = !hasPendingInterrupt &&
+        (!_isAppInForeground ||
+            (isDesktopOs && turnElapsed > const Duration(seconds: 30)));
+
+    if (shouldNotify) {
       try {
         final notifService = ref.read(taskNotificationServiceProvider);
         if (state.error != null) {
-          debugPrint('[ChatNotifier] app in background, sending task-failed notification');
+          debugPrint('[ChatNotifier] sending task-failed notification (fg=$_isAppInForeground, elapsed=${turnElapsed.inSeconds}s)');
           await notifService.showTaskFailed();
         } else if (!wasCancelled) {
-          debugPrint('[ChatNotifier] app in background, sending task-completed notification');
+          debugPrint('[ChatNotifier] sending task-completed notification (fg=$_isAppInForeground, elapsed=${turnElapsed.inSeconds}s)');
           await notifService.showTaskCompleted();
         }
       } catch (e) {
         debugPrint('[ChatNotifier] task notification failed: $e');
       }
     } else {
-      debugPrint('[ChatNotifier] task notification skipped: foreground=$_isAppInForeground, pendingInterrupt=$hasPendingInterrupt');
+      debugPrint('[ChatNotifier] task notification skipped: foreground=$_isAppInForeground, pendingInterrupt=$hasPendingInterrupt, elapsed=${turnElapsed.inSeconds}s');
     }
 
     // Release screen wake lock — allow screen to dim again.
