@@ -179,6 +179,7 @@ class AppConstants {
 
   // ── Remote Devices route ─────────────────────────────────────────────────
   static const String remoteDevicesPath = '/remote-devices';
+  static const String deviceAuthPath = '/device-auth';
 
   // ── Legal in-app routes ──────────────────────────────────────────────────
   static const String privacyPolicyPath = '/privacy-policy';

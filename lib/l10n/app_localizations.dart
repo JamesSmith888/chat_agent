@@ -3308,6 +3308,12 @@ abstract class AppLocalizations {
   /// **'断开失败'**
   String get remoteDevicesDisconnectFailed;
 
+  /// No description provided for @remoteDevicesNotConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'此设备尚未连接到 Agent 服务'**
+  String get remoteDevicesNotConnected;
+
   /// No description provided for @imageLoadError.
   ///
   /// In zh, this message translates to:
@@ -3649,6 +3655,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'暂无远程活动'**
   String get workerActivityEmpty;
+
+  /// No description provided for @remoteObserverPanelTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在观察 Agent 输出'**
+  String get remoteObserverPanelTitle;
+
+  /// No description provided for @remoteObserverEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无 Agent 输出'**
+  String get remoteObserverEmpty;
 
   /// No description provided for @clearAll.
   ///
@@ -4609,6 +4627,180 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'移动设备正在远程控制此电脑'**
   String get deviceAuthActiveIndicatorTooltip;
+
+  /// No description provided for @deviceAuthTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'设备授权管理'**
+  String get deviceAuthTitle;
+
+  /// No description provided for @deviceAuthEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无设备授权记录'**
+  String get deviceAuthEmpty;
+
+  /// No description provided for @deviceAuthSectionControlled.
+  ///
+  /// In zh, this message translates to:
+  /// **'我控制的设备'**
+  String get deviceAuthSectionControlled;
+
+  /// No description provided for @deviceAuthSectionOwned.
+  ///
+  /// In zh, this message translates to:
+  /// **'控制我设备的'**
+  String get deviceAuthSectionOwned;
+
+  /// No description provided for @deviceAuthRevokeAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销授权'**
+  String get deviceAuthRevokeAction;
+
+  /// No description provided for @deviceAuthRevokeConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销授权'**
+  String get deviceAuthRevokeConfirmTitle;
+
+  /// No description provided for @deviceAuthRevokeConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定撤销对设备 {deviceName} 的远程控制授权？撤销后需重新授权才能继续控制。'**
+  String deviceAuthRevokeConfirmBody(String deviceName);
+
+  /// No description provided for @deviceAuthRevokeSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已撤销授权'**
+  String get deviceAuthRevokeSuccess;
+
+  /// No description provided for @deviceAuthRevokeFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销失败'**
+  String get deviceAuthRevokeFailed;
+
+  /// No description provided for @deviceAuthPairingCodeGenerate.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成配对码'**
+  String get deviceAuthPairingCodeGenerate;
+
+  /// No description provided for @deviceAuthPairingCodeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'设备配对码'**
+  String get deviceAuthPairingCodeTitle;
+
+  /// No description provided for @deviceAuthPairingCodeInstructions.
+  ///
+  /// In zh, this message translates to:
+  /// **'在另一台设备上输入此配对码以授权远程控制'**
+  String get deviceAuthPairingCodeInstructions;
+
+  /// No description provided for @deviceAuthPairingCodeExpiry.
+  ///
+  /// In zh, this message translates to:
+  /// **'有效期剩余 {minutes}:{seconds}'**
+  String deviceAuthPairingCodeExpiry(String minutes, String seconds);
+
+  /// No description provided for @deviceAuthPairingCodeExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对码已过期'**
+  String get deviceAuthPairingCodeExpired;
+
+  /// No description provided for @deviceAuthPairingCodeCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对码已复制到剪贴板'**
+  String get deviceAuthPairingCodeCopied;
+
+  /// No description provided for @deviceAuthPairingCodeError.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成配对码失败'**
+  String get deviceAuthPairingCodeError;
+
+  /// No description provided for @deviceAuthPairingCodeCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制'**
+  String get deviceAuthPairingCodeCopy;
+
+  /// No description provided for @deviceAuthClaimTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用配对码连接'**
+  String get deviceAuthClaimTitle;
+
+  /// No description provided for @deviceAuthClaimHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入6位配对码'**
+  String get deviceAuthClaimHint;
+
+  /// No description provided for @deviceAuthClaimAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接'**
+  String get deviceAuthClaimAction;
+
+  /// No description provided for @deviceAuthClaimSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对成功，设备已授权'**
+  String get deviceAuthClaimSuccess;
+
+  /// No description provided for @deviceAuthClaimFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对失败'**
+  String get deviceAuthClaimFailed;
+
+  /// No description provided for @deviceAuthClaimExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'配对码已过期，请重新生成'**
+  String get deviceAuthClaimExpired;
+
+  /// No description provided for @deviceAuthClaimInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'无效的配对码'**
+  String get deviceAuthClaimInvalid;
+
+  /// No description provided for @deviceAuthClaimOwnDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'该配对码属于您自己的设备，同账号设备无需额外配对，可直接从设备列表中选择使用'**
+  String get deviceAuthClaimOwnDevice;
+
+  /// No description provided for @remoteDevicesSectionOwn.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的设备'**
+  String get remoteDevicesSectionOwn;
+
+  /// No description provided for @remoteDevicesSectionAuthorized.
+  ///
+  /// In zh, this message translates to:
+  /// **'已授权控制的设备'**
+  String get remoteDevicesSectionAuthorized;
+
+  /// No description provided for @remoteDevicesConnectPairingCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用配对码连接'**
+  String get remoteDevicesConnectPairingCode;
+
+  /// No description provided for @close.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get close;
 }
 
 class _AppLocalizationsDelegate

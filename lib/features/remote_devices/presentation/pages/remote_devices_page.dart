@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/notifications/app_notifier.dart';
 import '../../../../core/responsive/responsive_center.dart';
+import '../../../../core/services/desktop_worker_service.dart';
+import '../../../../core/services/execution_environment.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../data/device_auth_repository.dart';
 import '../../data/remote_device_repository.dart';
 import '../../domain/remote_device.dart';
+import '../widgets/pairing_code_dialog.dart';
 
 /// Manages connected desktop devices for the remote PC-control feature.
 ///
@@ -66,6 +70,32 @@ class _RemoteDevicesPageState extends ConsumerState<RemoteDevicesPage> {
     }
   }
 
+  Future<void> _generatePairingCode() async {
+    final l10n = AppLocalizations.of(context)!;
+    final deviceId = await DesktopWorkerService.localHostDeviceId();
+    if (!mounted) return;
+    if (deviceId == null || deviceId.isEmpty) {
+      ref.notify.info(l10n.remoteDevicesNotConnected);
+      return;
+    }
+    try {
+      final repo = ref.read(deviceAuthRepositoryProvider);
+      final deviceName = currentMachineDisplayName().isNotEmpty
+          ? currentMachineDisplayName()
+          : deviceId;
+      final result = await repo.createPairingCode(deviceId, deviceName);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => PairingCodeDialog(result: result),
+      );
+    } catch (e) {
+      if (mounted) {
+        ref.notify.error('${l10n.deviceAuthPairingCodeError}: $e');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -82,6 +112,11 @@ class _RemoteDevicesPageState extends ConsumerState<RemoteDevicesPage> {
             tooltip: l10n.remoteDevicesRefresh,
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _generatePairingCode,
+        icon: const Icon(Icons.qr_code_rounded),
+        label: Text(l10n.deviceAuthPairingCodeGenerate),
       ),
       body: ResponsiveCenter(
         child: _loading

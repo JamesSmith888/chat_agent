@@ -33,6 +33,7 @@ import '../../../features/marketplace/presentation/pages/third_party_registries_
 import '../../../features/subscriptions/presentation/pages/subscription_page.dart';
 import '../../../features/subscriptions/presentation/pages/notification_inbox_page.dart';
 import '../../../features/remote_devices/presentation/pages/remote_devices_page.dart';
+import '../../../features/remote_devices/presentation/pages/device_auth_page.dart';
 
 /// Adapts a [Stream] into a [ChangeNotifier] for `GoRouter.refreshListenable`.
 /// Replaces the removed `GoRouterRefreshStream` from go_router.
@@ -214,6 +215,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppConstants.remoteDevicesPath,
         builder: (context, state) => const RemoteDevicesPage(),
+      ),
+      GoRoute(
+        path: AppConstants.deviceAuthPath,
+        builder: (context, state) => const DeviceAuthPage(),
       ),
       GoRoute(
         path: AppConstants.approvalSettingsPath,

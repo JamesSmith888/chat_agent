@@ -239,6 +239,10 @@ class DesktopWorkerService {
         _handleAuthorizationRequest(json);
         return;
       }
+      if (type == 'remote_agent_event') {
+        _handleRemoteAgentEvent(json);
+        return;
+      }
       if (type == 'mcp_tool_request') {
         _executeMcpTool(json);
       }
@@ -445,6 +449,44 @@ class DesktopWorkerService {
     }
   }
 
+  /// Handles a ``remote_agent_event`` from the Python server.
+  ///
+  /// Fired when a mobile client is running an Agent session that targets this
+  /// PC device.  Selected Agent SSE events (text_delta, plan_update,
+  /// tool_summary, …) are forwarded here so the PC user can observe the
+  /// Agent's real-time output via [remoteAgentEventsProvider].
+  ///
+  /// The synthetic ``session_end`` event (sent from Python's outer finally
+  /// block when the mobile SSE stream closes) clears [remoteControlActiveProvider]
+  /// so the "远程控制中" banner and observer strip disappear correctly.
+  void _handleRemoteAgentEvent(Map<String, dynamic> event) {
+    final eventType = event['event_type'] as String? ?? '';
+    final payload = event['payload'] as Map<String, dynamic>? ?? {};
+    final controllerUserId = event['controller_user_id'] as String? ?? '';
+    final threadId = event['thread_id'] as String? ?? '';
+
+    // ── Bug 1 fix: mobile session has terminated ─────────────────────────
+    // Python sends ``session_end`` from the outer finally block of
+    // ``_build_sse_stream`` when the mobile SSE stream closes.  The PC's own
+    // SSE connection to Python stays open (it is long-lived), so the only
+    // reliable signal that the mobile session is gone is this explicit event.
+    if (eventType == 'session_end') {
+      _ref.read(remoteControlActiveProvider.notifier).state = false;
+      _ref.read(remoteAgentEventsProvider.notifier).markSessionEnded();
+      return;
+    }
+
+    _ref.read(remoteAgentEventsProvider.notifier).addEvent(
+      RemoteAgentEvent(
+        eventType: eventType,
+        payload: payload,
+        controllerUserId: controllerUserId,
+        threadId: threadId,
+        receivedAt: DateTime.now(),
+      ),
+    );
+  }
+
   /// Handles an `authorization_request` event from the Python server.
   ///
   /// Pushes the request into [deviceAuthorizationProvider] so the UI layer
@@ -520,3 +562,144 @@ class DesktopWorkerService {
 final desktopWorkerServiceProvider = Provider<DesktopWorkerService>((ref) {
   return DesktopWorkerService(ref);
 });
+
+// ---------------------------------------------------------------------------
+// Remote Agent Observer: data model + state notifier
+//
+// When a mobile client targets this PC device, the Python server forwards
+// selected Agent SSE events (text_delta, plan_update, tool_summary, …) as
+// ``remote_agent_event`` messages over the desktop worker SSE stream.
+// The PC user can observe the Agent's real-time output via
+// [remoteAgentEventsProvider] without needing access to the mobile device.
+// ---------------------------------------------------------------------------
+
+/// A single Agent SSE event received from a remote mobile controller.
+class RemoteAgentEvent {
+  const RemoteAgentEvent({
+    required this.eventType,
+    required this.payload,
+    required this.controllerUserId,
+    required this.threadId,
+    required this.receivedAt,
+  });
+
+  /// The original ``type`` field from the forwarded SSE event
+  /// (e.g. ``text_delta``, ``plan_update``, ``tool_summary``).
+  final String eventType;
+
+  /// The full SSE event payload as parsed JSON.
+  final Map<String, dynamic> payload;
+
+  /// The ``user_id`` of the mobile controller that triggered the Agent.
+  final String controllerUserId;
+
+  /// The LangGraph thread ID for the active session.
+  final String threadId;
+
+  /// Wall-clock time when this PC received the forwarded event.
+  final DateTime receivedAt;
+}
+
+const _kMaxRemoteAgentEvents = 200;
+
+// ---------------------------------------------------------------------------
+// RemoteObserverState
+// ---------------------------------------------------------------------------
+
+/// Combined state for the remote observer panel.
+///
+/// Holds [accumulatedText] (merged from consecutive ``text_delta`` / ``text``
+/// events) separately from [events] (non-text metadata such as tool_summary,
+/// plan_update, warning).  This separation lets the panel render the Agent's
+/// reply as a single streaming [AppMarkdown] paragraph rather than a choppy
+/// list of tiny text-delta tiles.
+///
+/// Root-cause fix for Bug 2 ("正在观察Agent输出" showed truncated tiles):
+/// the previous design appended every SSE event — including sub-word
+/// ``text_delta`` chunks — to a flat list and rendered them as individual
+/// [ListTile]s, each capped at 120 chars.  Now text content is accumulated
+/// into a coherent string and rendered as flowing Markdown.
+@immutable
+class RemoteObserverState {
+  const RemoteObserverState({
+    this.accumulatedText = '',
+    this.events = const [],
+    this.isSessionActive = false,
+  });
+
+  /// The Agent's streamed text output, accumulated from all received
+  /// ``text_delta`` and ``text`` SSE events.
+  final String accumulatedText;
+
+  /// Non-text metadata events: tool_summary, plan_update, warning,
+  /// workflow_step, plan_summary, context_pressure.  Stored in
+  /// reverse-chronological order (newest first) for UI rendering.
+  final List<RemoteAgentEvent> events;
+
+  /// Whether the remote mobile session is currently active.
+  /// Set to ``false`` when a ``session_end`` event is received.
+  final bool isSessionActive;
+
+  bool get isEmpty => accumulatedText.isEmpty && events.isEmpty;
+  bool get isNotEmpty => !isEmpty;
+
+  RemoteObserverState copyWith({
+    String? accumulatedText,
+    List<RemoteAgentEvent>? events,
+    bool? isSessionActive,
+  }) =>
+      RemoteObserverState(
+        accumulatedText: accumulatedText ?? this.accumulatedText,
+        events: events ?? this.events,
+        isSessionActive: isSessionActive ?? this.isSessionActive,
+      );
+}
+
+/// Manages the [RemoteObserverState] for the observer panel.
+///
+/// Text-bearing events (``text_delta`` / ``text``) are accumulated into
+/// [RemoteObserverState.accumulatedText]; all other events are prepended to
+/// [RemoteObserverState.events] (capped at [_kMaxRemoteAgentEvents]).
+class RemoteAgentEventsNotifier
+    extends StateNotifier<RemoteObserverState> {
+  RemoteAgentEventsNotifier() : super(const RemoteObserverState());
+
+  /// Incorporate a forwarded Agent SSE event into the state.
+  ///
+  /// * ``text_delta`` / ``text`` → appended to [RemoteObserverState.accumulatedText].
+  /// * Any other type → prepended to [RemoteObserverState.events].
+  void addEvent(RemoteAgentEvent event) {
+    if (event.eventType == 'text_delta' || event.eventType == 'text') {
+      final p = event.payload;
+      final chunk = (p['content'] ?? p['text'] ?? '') as String;
+      state = state.copyWith(
+        accumulatedText: state.accumulatedText + chunk,
+        isSessionActive: true,
+      );
+    } else {
+      final updated =
+          [event, ...state.events].take(_kMaxRemoteAgentEvents).toList();
+      state = state.copyWith(events: updated, isSessionActive: true);
+    }
+  }
+
+  /// Mark the remote session as ended without discarding the accumulated
+  /// output — the PC user may still be reading it.
+  void markSessionEnded() {
+    state = state.copyWith(isSessionActive: false);
+  }
+
+  /// Discard all accumulated text and events (e.g. when the user taps
+  /// "Clear all" or before a fresh remote session begins).
+  void clear() => state = const RemoteObserverState();
+}
+
+/// Provider for [RemoteObserverState].
+///
+/// Used by [RemoteObserverPanel] and [RemoteObserverStrip] to display the
+/// Agent's real-time output when this PC is being targeted by a mobile
+/// remote controller.
+final remoteAgentEventsProvider =
+    StateNotifierProvider<RemoteAgentEventsNotifier, RemoteObserverState>(
+  (ref) => RemoteAgentEventsNotifier(),
+);

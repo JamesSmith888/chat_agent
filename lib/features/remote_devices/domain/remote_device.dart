@@ -6,6 +6,8 @@ class RemoteDevice {
     this.platform,
     this.platformVersion,
     this.displayName,
+    this.ownerUserId,
+    this.grantType,
   });
 
   factory RemoteDevice.fromJson(Map<String, dynamic> json) => RemoteDevice(
@@ -16,6 +18,8 @@ class RemoteDevice {
     platform: json['platform'] as String?,
     platformVersion: json['platform_version'] as String?,
     displayName: json['display_name'] as String?,
+    ownerUserId: json['owner_user_id'] as String?,
+    grantType: json['grant_type'] as String?,
   );
 
   final String deviceId;
@@ -23,6 +27,20 @@ class RemoteDevice {
   final String? platform;
   final String? platformVersion;
   final String? displayName;
+
+  /// Non-null when this device belongs to a different account (cross-account
+  /// pairing-code authorization).  Contains the numeric user-id string of
+  /// the PC's owner account.
+  final String? ownerUserId;
+
+  /// Grant type from Java `device_authorizations` — `"permanent"` or
+  /// `"temporary"`.  Null for same-account devices.
+  final String? grantType;
+
+  /// Returns `true` when this device is controlled cross-account (the device
+  /// owner is a different user than [currentUserId]).
+  bool isCrossAccount(String currentUserId) =>
+      ownerUserId != null && ownerUserId != currentUserId;
 
   /// Short display label — last 8 characters of the device ID.
   String get shortId =>

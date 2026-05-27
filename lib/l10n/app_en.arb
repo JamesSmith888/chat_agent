@@ -748,6 +748,7 @@
   "remoteDevicesNone": "No remote PC",
   "remoteDevicesDisconnect": "Disconnect",
   "remoteDevicesDisconnectFailed": "Disconnect failed",
+  "remoteDevicesNotConnected": "This device is not connected to the Agent service",
   "imageLoadError": "Image failed to load",
   "imageViewerClose": "Close",
   "imageLocalFile": "Local file",
@@ -832,6 +833,8 @@
   },
   "workerActivityTitle": "Remote Activity",
   "workerActivityEmpty": "No remote activity",
+  "remoteObserverPanelTitle": "Observing Agent Output",
+  "remoteObserverEmpty": "No agent output yet",
   "clearAll": "Clear",
   "workerExecutingTask": "Executing remote task: {name}",
   "@workerExecutingTask": {
@@ -1027,5 +1030,51 @@
   "deviceAuthRequestDeny": "Deny",
   "deviceAuthRequestTimeout": "Authorization request timed out",
   "deviceAuthActiveIndicator": "Remote Control Active",
-  "deviceAuthActiveIndicatorTooltip": "A mobile device is remotely controlling this computer"
+  "deviceAuthActiveIndicatorTooltip": "A mobile device is remotely controlling this computer",
+
+  "deviceAuthTitle": "Device Authorization",
+  "deviceAuthEmpty": "No device authorization records",
+  "deviceAuthSectionControlled": "Devices I Control",
+  "deviceAuthSectionOwned": "Controlling My Devices",
+  "deviceAuthRevokeAction": "Revoke",
+  "deviceAuthRevokeConfirmTitle": "Revoke Authorization",
+  "deviceAuthRevokeConfirmBody": "Are you sure you want to revoke remote control authorization for {deviceName}? You will need to re-authorize to continue controlling it.",
+  "@deviceAuthRevokeConfirmBody": {
+    "placeholders": {
+      "deviceName": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceAuthRevokeSuccess": "Authorization revoked",
+  "deviceAuthRevokeFailed": "Failed to revoke",
+
+  "deviceAuthPairingCodeGenerate": "Generate Pairing Code",
+  "deviceAuthPairingCodeTitle": "Device Pairing Code",
+  "deviceAuthPairingCodeInstructions": "Enter this pairing code on another device to authorize remote control",
+  "deviceAuthPairingCodeExpiry": "Expires in {minutes}:{seconds}",
+  "@deviceAuthPairingCodeExpiry": {
+    "placeholders": {
+      "minutes": {"type": "String"},
+      "seconds": {"type": "String"}
+    }
+  },
+  "deviceAuthPairingCodeExpired": "Pairing code expired",
+  "deviceAuthPairingCodeCopied": "Pairing code copied to clipboard",
+  "deviceAuthPairingCodeError": "Failed to generate pairing code",
+  "deviceAuthPairingCodeCopy": "Copy",
+
+  "deviceAuthClaimTitle": "Connect with Pairing Code",
+  "deviceAuthClaimHint": "Enter 6-digit pairing code",
+  "deviceAuthClaimAction": "Connect",
+  "deviceAuthClaimSuccess": "Paired successfully, device authorized",
+  "deviceAuthClaimFailed": "Pairing failed",
+  "deviceAuthClaimExpired": "Pairing code expired, please generate a new one",
+  "deviceAuthClaimInvalid": "Invalid pairing code",
+  "deviceAuthClaimOwnDevice": "This pairing code belongs to your own device. Same-account devices don't need pairing — select the device directly from the list",
+
+  "remoteDevicesSectionOwn": "My Devices",
+  "remoteDevicesSectionAuthorized": "Authorized Devices",
+  "remoteDevicesConnectPairingCode": "Connect with Pairing Code",
+  "close": "Close"
 }

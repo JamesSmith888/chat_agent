@@ -382,6 +382,17 @@ class SettingsPage extends ConsumerWidget {
                   const Divider(indent: 16, endIndent: 16, height: 1),
                   ListTile(
                     enabled: isLoggedIn,
+                    leading: Icon(Icons.security_rounded,
+                        color: colorScheme.primary),
+                    title: Text(l10n.deviceAuthTitle),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: isLoggedIn
+                        ? () => context.push(AppConstants.deviceAuthPath)
+                        : null,
+                  ),
+                  const Divider(indent: 16, endIndent: 16, height: 1),
+                  ListTile(
+                    enabled: isLoggedIn,
                     leading: Icon(Icons.verified_user_outlined,
                         color: colorScheme.primary),
                     title: Text(l10n.approvalSettingsTitle),

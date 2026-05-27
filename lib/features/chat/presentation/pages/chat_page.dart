@@ -54,8 +54,10 @@ import '../../../../core/services/desktop_tool_executor.dart';
 import '../../../../core/services/floating_overlay_service.dart';
 import '../../../../core/services/worker_activity.dart';
 import '../../../../core/services/worker_activity_notifier.dart';
+import '../../../remote_devices/data/device_auth_repository.dart';
 import '../../../remote_devices/data/remote_device_repository.dart';
 import '../../../remote_devices/domain/remote_device.dart';
+import '../../../remote_devices/presentation/widgets/remote_agent_observer_panel.dart';
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
@@ -963,6 +965,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 // tool executions are in flight.
                 if (DesktopToolExecutor.isSupported)
                   _WorkerActivityStrip(l10n: l10n),
+                // Remote observer strip — shows Agent output forwarded from
+                // the mobile controller targeting this PC.
+                if (DesktopToolExecutor.isSupported)
+                  const RemoteObserverStrip(),
               ],
             ),
           ),
@@ -8436,6 +8442,14 @@ class _DeviceSelectorChip extends ConsumerWidget {
         l10n: l10n,
         onSelect: (id) =>
             ref.read(chatProvider.notifier).selectTargetDevice(id),
+        onClaimPairingCode: () async {
+          await showDialog<void>(
+            context: context,
+            builder: (_) => _PairingCodeClaimDialog(l10n: l10n),
+          );
+          // Refresh device list after potential successful claim
+          ref.invalidate(connectedRemoteDevicesProvider);
+        },
       ),
     );
   }
@@ -8447,16 +8461,41 @@ class _DeviceSelectionSheet extends StatelessWidget {
     required this.currentDeviceId,
     required this.l10n,
     required this.onSelect,
+    required this.onClaimPairingCode,
   });
 
   final List<RemoteDevice> devices;
   final String? currentDeviceId;
   final AppLocalizations l10n;
   final void Function(String?) onSelect;
+  final VoidCallback onClaimPairingCode;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+
+    // Group devices by ownership
+    final ownDevices =
+        devices.where((d) => d.ownerUserId == null).toList();
+    final crossDevices =
+        devices.where((d) => d.ownerUserId != null).toList();
+
+    Widget _buildDeviceTile(RemoteDevice device) => ListTile(
+          leading: Icon(
+            Icons.computer_rounded,
+            color: device.deviceId == currentDeviceId
+                ? colorScheme.primary
+                : colorScheme.onSurfaceVariant,
+          ),
+          title: Text(device.displayLabel),
+          selected: device.deviceId == currentDeviceId,
+          selectedColor: colorScheme.primary,
+          onTap: () {
+            onSelect(device.deviceId);
+            Navigator.of(context).pop();
+          },
+        );
+
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -8487,7 +8526,7 @@ class _DeviceSelectionSheet extends StatelessWidget {
             ),
             if (devices.isEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
                 child: Text(
                   l10n.remoteDevicesEmpty,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -8495,27 +8534,141 @@ class _DeviceSelectionSheet extends StatelessWidget {
                   ),
                 ),
               )
-            else
-              ...devices.map(
-                (device) => ListTile(
-                  leading: Icon(
-                    Icons.computer_rounded,
-                    color: device.deviceId == currentDeviceId
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
+            else ...[
+              if (ownDevices.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 2),
+                  child: Text(
+                    l10n.remoteDevicesSectionOwn,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                  title: Text(device.displayLabel),
-                  selected: device.deviceId == currentDeviceId,
-                  selectedColor: colorScheme.primary,
-                  onTap: () {
-                    onSelect(device.deviceId);
-                    Navigator.of(context).pop();
-                  },
                 ),
+                ...ownDevices.map(_buildDeviceTile),
+              ],
+              if (crossDevices.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 2),
+                  child: Text(
+                    l10n.remoteDevicesSectionAuthorized,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                ...crossDevices.map(_buildDeviceTile),
+              ],
+            ],
+            const Divider(height: 16),
+            // Connect via pairing code
+            ListTile(
+              leading: Icon(
+                Icons.qr_code_scanner_rounded,
+                color: colorScheme.onSurfaceVariant,
               ),
+              title: Text(l10n.remoteDevicesConnectPairingCode),
+              onTap: () {
+                Navigator.of(context).pop();
+                onClaimPairingCode();
+              },
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pairing-code claim dialog
+// ---------------------------------------------------------------------------
+
+class _PairingCodeClaimDialog extends ConsumerStatefulWidget {
+  const _PairingCodeClaimDialog({required this.l10n});
+
+  final AppLocalizations l10n;
+
+  @override
+  ConsumerState<_PairingCodeClaimDialog> createState() =>
+      _PairingCodeClaimDialogState();
+}
+
+class _PairingCodeClaimDialogState
+    extends ConsumerState<_PairingCodeClaimDialog> {
+  final _controller = TextEditingController();
+  bool _loading = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _claim() async {
+    final raw = _controller.text.replaceAll(RegExp(r'\s'), '');
+    if (raw.length != 6) {
+      ref.notify.warning(widget.l10n.deviceAuthClaimInvalid);
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final repo = ref.read(deviceAuthRepositoryProvider);
+      await repo.claimPairingCode(raw);
+      if (!mounted) return;
+      ref.notify.success(widget.l10n.deviceAuthClaimSuccess);
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('expired')) {
+        ref.notify.error(widget.l10n.deviceAuthClaimExpired);
+      } else if (msg.contains('invalid') || msg.contains('not found')) {
+        ref.notify.error(widget.l10n.deviceAuthClaimInvalid);
+      } else if (msg.contains('own device') || msg.contains('cannot pair')) {
+        // Defensive: shown only if connected to an older server version that
+        // still blocks same-account pairing.  Guides user to the correct flow.
+        ref.notify.error(widget.l10n.deviceAuthClaimOwnDevice);
+      } else {
+        ref.notify.error(widget.l10n.deviceAuthClaimFailed);
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = widget.l10n;
+    return AlertDialog(
+      title: Text(l10n.deviceAuthClaimTitle),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 7, // 6 digits + optional space
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(
+          hintText: l10n.deviceAuthClaimHint,
+          counterText: '',
+        ),
+        onSubmitted: (_) => _claim(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _loading ? null : () => Navigator.of(context).pop(),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+        FilledButton(
+          onPressed: _loading ? null : _claim,
+          child: _loading
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(l10n.deviceAuthClaimAction),
+        ),
+      ],
     );
   }
 }

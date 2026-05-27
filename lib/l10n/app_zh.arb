@@ -746,6 +746,7 @@
   "remoteDevicesNone": "不使用远程 PC",
   "remoteDevicesDisconnect": "断开连接",
   "remoteDevicesDisconnectFailed": "断开失败",
+  "remoteDevicesNotConnected": "此设备尚未连接到 Agent 服务",
   "imageLoadError": "图片加载失败",
   "imageViewerClose": "关闭",
   "imageLocalFile": "本地文件",
@@ -830,6 +831,8 @@
   },
   "workerActivityTitle": "远程活动",
   "workerActivityEmpty": "暂无远程活动",
+  "remoteObserverPanelTitle": "正在观察 Agent 输出",
+  "remoteObserverEmpty": "暂无 Agent 输出",
   "clearAll": "清除",
   "workerExecutingTask": "正在执行远程任务: {name}",
   "@workerExecutingTask": {
@@ -1025,5 +1028,51 @@
   "deviceAuthRequestDeny": "拒绝",
   "deviceAuthRequestTimeout": "授权请求已超时",
   "deviceAuthActiveIndicator": "远程控制中",
-  "deviceAuthActiveIndicatorTooltip": "移动设备正在远程控制此电脑"
+  "deviceAuthActiveIndicatorTooltip": "移动设备正在远程控制此电脑",
+
+  "deviceAuthTitle": "设备授权管理",
+  "deviceAuthEmpty": "暂无设备授权记录",
+  "deviceAuthSectionControlled": "我控制的设备",
+  "deviceAuthSectionOwned": "控制我设备的",
+  "deviceAuthRevokeAction": "撤销授权",
+  "deviceAuthRevokeConfirmTitle": "撤销授权",
+  "deviceAuthRevokeConfirmBody": "确定撤销对设备 {deviceName} 的远程控制授权？撤销后需重新授权才能继续控制。",
+  "@deviceAuthRevokeConfirmBody": {
+    "placeholders": {
+      "deviceName": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceAuthRevokeSuccess": "已撤销授权",
+  "deviceAuthRevokeFailed": "撤销失败",
+
+  "deviceAuthPairingCodeGenerate": "生成配对码",
+  "deviceAuthPairingCodeTitle": "设备配对码",
+  "deviceAuthPairingCodeInstructions": "在另一台设备上输入此配对码以授权远程控制",
+  "deviceAuthPairingCodeExpiry": "有效期剩余 {minutes}:{seconds}",
+  "@deviceAuthPairingCodeExpiry": {
+    "placeholders": {
+      "minutes": {"type": "String"},
+      "seconds": {"type": "String"}
+    }
+  },
+  "deviceAuthPairingCodeExpired": "配对码已过期",
+  "deviceAuthPairingCodeCopied": "配对码已复制到剪贴板",
+  "deviceAuthPairingCodeError": "生成配对码失败",
+  "deviceAuthPairingCodeCopy": "复制",
+
+  "deviceAuthClaimTitle": "使用配对码连接",
+  "deviceAuthClaimHint": "请输入6位配对码",
+  "deviceAuthClaimAction": "连接",
+  "deviceAuthClaimSuccess": "配对成功，设备已授权",
+  "deviceAuthClaimFailed": "配对失败",
+  "deviceAuthClaimExpired": "配对码已过期，请重新生成",
+  "deviceAuthClaimInvalid": "无效的配对码",
+  "deviceAuthClaimOwnDevice": "该配对码属于您自己的设备，同账号设备无需额外配对，可直接从设备列表中选择使用",
+
+  "remoteDevicesSectionOwn": "我的设备",
+  "remoteDevicesSectionAuthorized": "已授权控制的设备",
+  "remoteDevicesConnectPairingCode": "使用配对码连接",
+  "close": "关闭"
 }

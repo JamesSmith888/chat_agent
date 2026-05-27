@@ -1761,6 +1761,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteDevicesDisconnectFailed => 'Disconnect failed';
 
   @override
+  String get remoteDevicesNotConnected =>
+      'This device is not connected to the Agent service';
+
+  @override
   String get imageLoadError => 'Image failed to load';
 
   @override
@@ -1946,6 +1950,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workerActivityEmpty => 'No remote activity';
+
+  @override
+  String get remoteObserverPanelTitle => 'Observing Agent Output';
+
+  @override
+  String get remoteObserverEmpty => 'No agent output yet';
 
   @override
   String get clearAll => 'Clear';
@@ -2496,4 +2506,98 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get deviceAuthActiveIndicatorTooltip =>
       'A mobile device is remotely controlling this computer';
+
+  @override
+  String get deviceAuthTitle => 'Device Authorization';
+
+  @override
+  String get deviceAuthEmpty => 'No device authorization records';
+
+  @override
+  String get deviceAuthSectionControlled => 'Devices I Control';
+
+  @override
+  String get deviceAuthSectionOwned => 'Controlling My Devices';
+
+  @override
+  String get deviceAuthRevokeAction => 'Revoke';
+
+  @override
+  String get deviceAuthRevokeConfirmTitle => 'Revoke Authorization';
+
+  @override
+  String deviceAuthRevokeConfirmBody(String deviceName) {
+    return 'Are you sure you want to revoke remote control authorization for $deviceName? You will need to re-authorize to continue controlling it.';
+  }
+
+  @override
+  String get deviceAuthRevokeSuccess => 'Authorization revoked';
+
+  @override
+  String get deviceAuthRevokeFailed => 'Failed to revoke';
+
+  @override
+  String get deviceAuthPairingCodeGenerate => 'Generate Pairing Code';
+
+  @override
+  String get deviceAuthPairingCodeTitle => 'Device Pairing Code';
+
+  @override
+  String get deviceAuthPairingCodeInstructions =>
+      'Enter this pairing code on another device to authorize remote control';
+
+  @override
+  String deviceAuthPairingCodeExpiry(String minutes, String seconds) {
+    return 'Expires in $minutes:$seconds';
+  }
+
+  @override
+  String get deviceAuthPairingCodeExpired => 'Pairing code expired';
+
+  @override
+  String get deviceAuthPairingCodeCopied => 'Pairing code copied to clipboard';
+
+  @override
+  String get deviceAuthPairingCodeError => 'Failed to generate pairing code';
+
+  @override
+  String get deviceAuthPairingCodeCopy => 'Copy';
+
+  @override
+  String get deviceAuthClaimTitle => 'Connect with Pairing Code';
+
+  @override
+  String get deviceAuthClaimHint => 'Enter 6-digit pairing code';
+
+  @override
+  String get deviceAuthClaimAction => 'Connect';
+
+  @override
+  String get deviceAuthClaimSuccess => 'Paired successfully, device authorized';
+
+  @override
+  String get deviceAuthClaimFailed => 'Pairing failed';
+
+  @override
+  String get deviceAuthClaimExpired =>
+      'Pairing code expired, please generate a new one';
+
+  @override
+  String get deviceAuthClaimInvalid => 'Invalid pairing code';
+
+  @override
+  String get deviceAuthClaimOwnDevice =>
+      'This pairing code belongs to your own device. Same-account devices don\'t need pairing — select the device directly from the list';
+
+  @override
+  String get remoteDevicesSectionOwn => 'My Devices';
+
+  @override
+  String get remoteDevicesSectionAuthorized => 'Authorized Devices';
+
+  @override
+  String get remoteDevicesConnectPairingCode => 'Connect with Pairing Code';
+
+  @override
+  String get close => 'Close';
 }

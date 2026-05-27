@@ -1943,6 +1943,235 @@ abstract final class DesktopToolExecutor {
     }
   }
 
+  // ─────────────────────────────────────────────────────────────────────────
+  // Screenshot
+  // ─────────────────────────────────────────────────────────────────────────
+
+  /// Capture a screenshot of the primary desktop screen.
+  ///
+  /// Platform behaviour:
+  ///   - macOS:   ``screencapture -x -t png <path>`` (silent, no shutter sound)
+  ///   - Windows: PowerShell ``System.Windows.Forms.Screen`` +
+  ///              ``System.Drawing.Bitmap``
+  ///   - Linux:   tries ``scrot``, then ``gnome-screenshot -f``, then
+  ///              ``import -window root`` (ImageMagick)
+  ///
+  /// On success returns:
+  ///   ```json
+  ///   { "ok": true, "data": { "path": "/abs/path.png", "format": "png",
+  ///                            "size_bytes": 12345 } }
+  ///   ```
+  ///
+  /// On macOS Screen Recording permission denial returns:
+  ///   ```json
+  ///   { "ok": false, "error": "screen_recording_permission_denied",
+  ///     "data": { "platform": "macos", "guidance": "..." } }
+  ///   ```
+  ///
+  /// When no capture utility is found (Linux) returns:
+  ///   ```json
+  ///   { "ok": false, "error": "not_supported",
+  ///     "data": { "tried": ["scrot", ...] } }
+  ///   ```
+  static Future<Map<String, dynamic>> takeScreenshot(
+    Map<String, dynamic> args,
+  ) async {
+    if (!isSupported) {
+      return _error('Desktop tools not supported on this platform');
+    }
+
+    // Build the output path.
+    final rawDir = (args['save_to_directory'] as String? ?? '').trim();
+    final String resolvedPath;
+
+    if (rawDir.isNotEmpty) {
+      // Caller-supplied directory — validate it.
+      final (resolved, err) = _resolveAndValidatePath(
+        rawDir,
+        checkSystemDirs: true,
+      );
+      if (resolved == null) return _error(err!);
+      final dir = Directory(resolved);
+      if (!dir.existsSync()) {
+        try {
+          dir.createSync(recursive: true);
+        } catch (e) {
+          return _error('Cannot create save directory: $e');
+        }
+      }
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      resolvedPath = p.join(resolved, 'screenshot-$ts.png');
+    } else {
+      // Default: ~/Pictures/chat-agent/
+      final home = Platform.environment['HOME'] ??
+          Platform.environment['USERPROFILE'] ??
+          '';
+      if (home.isEmpty) {
+        return _error('Cannot determine home directory for default screenshot path');
+      }
+      final dirPath = p.join(home, 'Pictures', 'chat-agent');
+      final dir = Directory(dirPath);
+      if (!dir.existsSync()) {
+        try {
+          dir.createSync(recursive: true);
+        } catch (e) {
+          return _error('Cannot create default screenshot directory: $e');
+        }
+      }
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      resolvedPath = p.join(dirPath, 'screenshot-$ts.png');
+    }
+
+    if (Platform.isMacOS) {
+      return _takeScreenshotMacOS(resolvedPath);
+    } else if (Platform.isWindows) {
+      return _takeScreenshotWindows(resolvedPath);
+    } else if (Platform.isLinux) {
+      return _takeScreenshotLinux(resolvedPath);
+    } else {
+      return _error('Screenshot is not supported on this platform');
+    }
+  }
+
+  /// macOS screenshot implementation using ``screencapture``.
+  ///
+  /// Returns a structured permission-denial error when Screen Recording has
+  /// not been granted — Python ``_check_screenshot_result`` will surface the
+  /// correct guidance to the user instead of retrying endlessly.
+  static Future<Map<String, dynamic>> _takeScreenshotMacOS(String path) async {
+    try {
+      // -x suppresses the shutter sound; -t png forces PNG output.
+      final result = await Process.run(
+        'screencapture',
+        ['-x', '-t', 'png', path],
+        runInShell: false,
+      );
+      final stderr = result.stderr.toString();
+      final combined = stderr.toLowerCase();
+      if (result.exitCode != 0 ||
+          combined.contains('could not create image from display') ||
+          combined.contains('screen recording') ||
+          combined.contains('avscapturedevice')) {
+        // Auto-open System Settings to the Screen Recording pane so the user
+        // can grant permission with a single click — no manual navigation.
+        // Fire-and-forget; we don't await because we want to return the error
+        // immediately so the agent can prompt the user.
+        bool settingsOpened = false;
+        try {
+          await Process.run(
+            'open',
+            ['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'],
+            runInShell: false,
+          );
+          settingsOpened = true;
+        } catch (_) {
+          // Fail-open: if we can't open System Settings (e.g. sandboxed env),
+          // still return the structured error so the agent can guide the user.
+        }
+        return {
+          'ok': false,
+          'error': 'screen_recording_permission_denied',
+          'data': {
+            'platform': 'macos',
+            'exit_code': result.exitCode,
+            // Truncate stderr to avoid huge payloads.
+            'stderr': stderr.length > 400 ? stderr.substring(0, 400) : stderr,
+            // True if we successfully opened System Settings → Screen Recording.
+            'settings_opened': settingsOpened,
+            'guidance':
+                'Open System Settings → Privacy & Security → Screen Recording '
+                'and enable this application.  '
+                'You may need to restart the app after granting permission.',
+          },
+        };
+      }
+      final sizeBytes = File(path).existsSync() ? File(path).lengthSync() : 0;
+      return _success({'path': path, 'format': 'png', 'size_bytes': sizeBytes});
+    } catch (e) {
+      return _error('screencapture failed: $e');
+    }
+  }
+
+  /// Windows screenshot using PowerShell + ``System.Windows.Forms``.
+  static Future<Map<String, dynamic>> _takeScreenshotWindows(
+    String path,
+  ) async {
+    // Escape single quotes in path for the PowerShell here-string.
+    final escapedPath = path.replaceAll("'", "''...");
+    final ps = [
+      'Add-Type -AssemblyName System.Windows.Forms',
+      'Add-Type -AssemblyName System.Drawing',
+      r'$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds',
+      r'$bmp = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height',
+      r'$g = [System.Drawing.Graphics]::FromImage($bmp)',
+      r'$g.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)',
+      "\$bmp.Save('$escapedPath')",
+      r'$g.Dispose()',
+      r'$bmp.Dispose()',
+    ].join('; ');
+    try {
+      final result = await Process.run(
+        'powershell',
+        ['-NonInteractive', '-Command', ps],
+        runInShell: false,
+      );
+      if (result.exitCode != 0) {
+        final stderr = result.stderr.toString();
+        return _error(
+          'Screenshot (Windows) failed: '
+          '${stderr.length > 300 ? stderr.substring(0, 300) : stderr}',
+        );
+      }
+      final sizeBytes =
+          File(path).existsSync() ? File(path).lengthSync() : 0;
+      return _success({'path': path, 'format': 'png', 'size_bytes': sizeBytes});
+    } catch (e) {
+      return _error('PowerShell screenshot failed: $e');
+    }
+  }
+
+  /// Linux screenshot — tries scrot → gnome-screenshot → ImageMagick ``import``.
+  static Future<Map<String, dynamic>> _takeScreenshotLinux(
+    String path,
+  ) async {
+    final candidates = [
+      ['scrot', path],
+      ['gnome-screenshot', '-f', path],
+      ['import', '-window', 'root', path],
+    ];
+    final tried = <String>[];
+    for (final cmd in candidates) {
+      tried.add(cmd[0]);
+      try {
+        final result = await Process.run(
+          cmd[0],
+          cmd.sublist(1),
+          runInShell: false,
+        );
+        if (result.exitCode == 0 && File(path).existsSync()) {
+          final sizeBytes = File(path).lengthSync();
+          return _success({
+            'path': path,
+            'format': 'png',
+            'size_bytes': sizeBytes,
+          });
+        }
+      } catch (_) {
+        // Command not found or not executable — try next.
+      }
+    }
+    return {
+      'ok': false,
+      'error': 'not_supported',
+      'data': {
+        'tried': tried,
+        'message':
+            'No screen-capture utility found.  '
+            'Install scrot or gnome-screenshot and try again.',
+      },
+    };
+  }
+
   /// Execute a single shell command.
   ///
   /// Uses [Process.start] instead of [Process.run] with `.timeout()` because
@@ -3169,6 +3398,7 @@ abstract final class DesktopToolExecutor {
         'save_generated_image' => await saveGeneratedImage(args),
         'open_with_default_app' => await openWithDefaultApp(args),
         'launch_app' => await launchApp(args),
+        'take_screenshot' => await takeScreenshot(args),
         // Developer Agent codebase tools (Phase 2)
         'search_text' => await searchText(args),
         'find_files' => await findFiles(args),

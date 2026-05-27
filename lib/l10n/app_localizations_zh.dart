@@ -1698,6 +1698,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteDevicesDisconnectFailed => '断开失败';
 
   @override
+  String get remoteDevicesNotConnected => '此设备尚未连接到 Agent 服务';
+
+  @override
   String get imageLoadError => '图片加载失败';
 
   @override
@@ -1879,6 +1882,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get workerActivityEmpty => '暂无远程活动';
+
+  @override
+  String get remoteObserverPanelTitle => '正在观察 Agent 输出';
+
+  @override
+  String get remoteObserverEmpty => '暂无 Agent 输出';
 
   @override
   String get clearAll => '清除';
@@ -2403,4 +2412,96 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deviceAuthActiveIndicatorTooltip => '移动设备正在远程控制此电脑';
+
+  @override
+  String get deviceAuthTitle => '设备授权管理';
+
+  @override
+  String get deviceAuthEmpty => '暂无设备授权记录';
+
+  @override
+  String get deviceAuthSectionControlled => '我控制的设备';
+
+  @override
+  String get deviceAuthSectionOwned => '控制我设备的';
+
+  @override
+  String get deviceAuthRevokeAction => '撤销授权';
+
+  @override
+  String get deviceAuthRevokeConfirmTitle => '撤销授权';
+
+  @override
+  String deviceAuthRevokeConfirmBody(String deviceName) {
+    return '确定撤销对设备 $deviceName 的远程控制授权？撤销后需重新授权才能继续控制。';
+  }
+
+  @override
+  String get deviceAuthRevokeSuccess => '已撤销授权';
+
+  @override
+  String get deviceAuthRevokeFailed => '撤销失败';
+
+  @override
+  String get deviceAuthPairingCodeGenerate => '生成配对码';
+
+  @override
+  String get deviceAuthPairingCodeTitle => '设备配对码';
+
+  @override
+  String get deviceAuthPairingCodeInstructions => '在另一台设备上输入此配对码以授权远程控制';
+
+  @override
+  String deviceAuthPairingCodeExpiry(String minutes, String seconds) {
+    return '有效期剩余 $minutes:$seconds';
+  }
+
+  @override
+  String get deviceAuthPairingCodeExpired => '配对码已过期';
+
+  @override
+  String get deviceAuthPairingCodeCopied => '配对码已复制到剪贴板';
+
+  @override
+  String get deviceAuthPairingCodeError => '生成配对码失败';
+
+  @override
+  String get deviceAuthPairingCodeCopy => '复制';
+
+  @override
+  String get deviceAuthClaimTitle => '使用配对码连接';
+
+  @override
+  String get deviceAuthClaimHint => '请输入6位配对码';
+
+  @override
+  String get deviceAuthClaimAction => '连接';
+
+  @override
+  String get deviceAuthClaimSuccess => '配对成功，设备已授权';
+
+  @override
+  String get deviceAuthClaimFailed => '配对失败';
+
+  @override
+  String get deviceAuthClaimExpired => '配对码已过期，请重新生成';
+
+  @override
+  String get deviceAuthClaimInvalid => '无效的配对码';
+
+  @override
+  String get deviceAuthClaimOwnDevice =>
+      '该配对码属于您自己的设备，同账号设备无需额外配对，可直接从设备列表中选择使用';
+
+  @override
+  String get remoteDevicesSectionOwn => '我的设备';
+
+  @override
+  String get remoteDevicesSectionAuthorized => '已授权控制的设备';
+
+  @override
+  String get remoteDevicesConnectPairingCode => '使用配对码连接';
+
+  @override
+  String get close => '关闭';
 }
