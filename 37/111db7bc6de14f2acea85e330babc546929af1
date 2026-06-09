@@ -1,0 +1,78 @@
+AGENTS.md
+  h_fbb9b8e239a0dd 104-107
+lib/core/router/app_router.dart
+  s_4c1b3ae2ba7fb5::t_1061eb3969b0a9 18,166-171
+lib/l10n/app_zh.arb
+  s_4c1b3ae2ba7fb5::t_d5f30859e9271f 961-966
+  s_4c1b3ae2ba7fb5::t_5307cefb1ef623 919-960,967
+lib/features/workspace/presentation/widgets/workspace_file_tree.dart
+  s_4c1b3ae2ba7fb5::t_196b064f02cfae 1-356
+lib/features/workspace/domain/workspace_kind.dart
+  s_4c1b3ae2ba7fb5::t_ea1f8327a383b6 1-65
+lib/l10n/app_en.arb
+  s_4c1b3ae2ba7fb5::t_144374e0813938 921-962,969
+  s_4c1b3ae2ba7fb5::t_d5f30859e9271f 963-968
+lib/core/constants/app_constants.dart
+  s_4c1b3ae2ba7fb5::t_25f16885d27563 45
+lib/features/workspace/domain/workspace.dart
+  s_4c1b3ae2ba7fb5::t_42160229cff908 3-6,38-48
+lib/features/workspace/domain/workspace.freezed.dart
+  s_4c1b3ae2ba7fb5::t_48810e643e5db4 31-42,103-104,137-138,165-172,236-237,269-270,297-304,361-362,392-407,502,514-517,554-555,588-589,616-628
+lib/features/workspace/presentation/pages/workspace_list_page.dart
+  s_4c1b3ae2ba7fb5::t_ef6825b4b8738d 150
+lib/features/workspace/data/workspace_file_service.dart
+  s_4c1b3ae2ba7fb5::t_05e40243d71c38 2-491
+lib/features/workspace/presentation/pages/workspace_form_page.dart
+  s_4c1b3ae2ba7fb5::t_23cd0b64a36818 41-44
+  h_fbb9b8e239a0dd 85-94,144-145,164,180,182-242,244,248-258,260-302,304-369,373-378,380-428,430,439,441,450-466,468,470,477,479,518
+  s_4c1b3ae2ba7fb5::t_e80d811324aa51 59
+  s_4c1b3ae2ba7fb5::t_4a5a6b3f43a787 7-9,11
+lib/features/workspace/presentation/workspace_notifier.dart
+  s_4c1b3ae2ba7fb5::t_132ffa196a2b03 92-93,105-106
+lib/features/workspace/domain/workspace.g.dart
+  s_4c1b3ae2ba7fb5::t_48810e643e5db4 9-45,52-53,66-75
+lib/features/workspace/presentation/pages/workspace_detail_page.dart
+  s_4c1b3ae2ba7fb5::t_daaba3c7c14b64 41-47
+  s_4c1b3ae2ba7fb5::t_3bc5aca1bee873 513
+  s_4c1b3ae2ba7fb5::t_278fe40b2e31e8 1-40,48-60,63,66-75,77-82,84-91,93-512,514-563
+  s_4c1b3ae2ba7fb5::t_b267ccc52ea9b8 61-62
+  s_4c1b3ae2ba7fb5::t_af6a90de793ce2 64-65,76,83,92
+lib/l10n/app_localizations.dart
+  s_4c1b3ae2ba7fb5::t_ef332ff42160c5 4019-4192
+  s_4c1b3ae2ba7fb5::t_432179c5faf875 4193-4228
+lib/l10n/app_localizations_zh.dart
+  s_4c1b3ae2ba7fb5::t_432179c5faf875 2178-2194
+  s_4c1b3ae2ba7fb5::t_ef332ff42160c5 2083-2177
+lib/features/workspace/presentation/workspace_picker_sheet.dart
+  h_fbb9b8e239a0dd 139
+  s_4c1b3ae2ba7fb5::t_fe7366fa43bf6c 13-14,18,20-24,30,35,39-50,56-58,62-67
+lib/features/workspace/data/workspace_repository.dart
+  s_4c1b3ae2ba7fb5::t_84469b08af2124 3,8-9,120-121,136-150,153,156-158,177-193
+  s_4c1b3ae2ba7fb5::t_7cd52a6b67986e 159
+lib/l10n/app_localizations_en.dart
+  s_4c1b3ae2ba7fb5::t_432179c5faf875 2257-2276
+  s_4c1b3ae2ba7fb5::t_ef332ff42160c5 2159-2256
+lib/core/services/desktop_tool_executor.dart
+  s_4c1b3ae2ba7fb5::t_2e10b570387eb1 1201-1220,1228-1336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.10-trip",
+  "base_commit_sha": "37111db7bc6de14f2acea85e330babc546929af1",
+  "prompts": {},
+  "humans": {
+    "h_fbb9b8e239a0dd": {
+      "author": "James Smith(杨鑫) <xin.y@trip.com>"
+    }
+  },
+  "sessions": {
+    "s_4c1b3ae2ba7fb5": {
+      "agent_id": {
+        "tool": "github-copilot",
+        "id": "a231c79c-137f-45c6-9963-a1a0921a23e5",
+        "model": "gpt-5.3-codex"
+      },
+      "human_author": "James Smith(杨鑫) <xin.y@trip.com>"
+    }
+  }
+}
