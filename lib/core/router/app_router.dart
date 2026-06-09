@@ -15,6 +15,7 @@ import '../../../features/legal/presentation/pages/legal_page.dart';
 import '../../../features/mcp/presentation/pages/mcp_settings_page.dart';
 import '../../../features/onboarding/presentation/pages/onboarding_page.dart';
 import '../../../features/skills/presentation/pages/skill_settings_page.dart';
+import '../../../features/workspace/presentation/pages/workspace_detail_page.dart';
 import '../../../features/workspace/presentation/pages/workspace_form_page.dart';
 import '../../../features/workspace/presentation/pages/workspace_list_page.dart';
 import '../../../features/apiconfig/presentation/pages/apiconfig_settings_page.dart';
@@ -160,6 +161,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra;
           final id = extra is String ? extra : null;
           return WorkspaceFormPage(workspaceId: id);
+        },
+      ),
+      GoRoute(
+        path: AppConstants.workspaceDetailPath,
+        builder: (context, state) {
+          final extra = state.extra;
+          final id = extra is String ? extra : '';
+          return WorkspaceDetailPage(workspaceId: id);
         },
       ),
       GoRoute(

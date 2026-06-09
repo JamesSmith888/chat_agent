@@ -89,6 +89,8 @@ class WorkspaceNotifier extends StateNotifier<WorkspaceState> {
     List<String> preferredSkills = const <String>[],
     String preferredModelProvider = '',
     String preferredModel = '',
+    WorkspacePlatformKind platformKind = WorkspacePlatformKind.pc,
+    WorkspaceStorageKind storageKind = WorkspaceStorageKind.local,
   }) async {
     final ws = await _repo.create(
       name: name,
@@ -100,6 +102,8 @@ class WorkspaceNotifier extends StateNotifier<WorkspaceState> {
       preferredSkills: preferredSkills,
       preferredModelProvider: preferredModelProvider,
       preferredModel: preferredModel,
+      platformKind: platformKind,
+      storageKind: storageKind,
     );
     state = state.copyWith(workspaces: [...state.workspaces, ws]);
     return ws;

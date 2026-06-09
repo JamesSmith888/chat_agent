@@ -4016,6 +4016,216 @@ abstract class AppLocalizations {
   /// **'当前工作空间：{name}'**
   String workspaceBadgeTooltip(String name);
 
+  /// No description provided for @workspaceNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作空间不存在或已删除'**
+  String get workspaceNotFound;
+
+  /// No description provided for @workspacePlatformPc.
+  ///
+  /// In zh, this message translates to:
+  /// **'电脑'**
+  String get workspacePlatformPc;
+
+  /// No description provided for @workspacePlatformAndroid.
+  ///
+  /// In zh, this message translates to:
+  /// **'安卓'**
+  String get workspacePlatformAndroid;
+
+  /// No description provided for @workspaceStorageLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地'**
+  String get workspaceStorageLocal;
+
+  /// No description provided for @workspaceStorageCloud.
+  ///
+  /// In zh, this message translates to:
+  /// **'云端'**
+  String get workspaceStorageCloud;
+
+  /// No description provided for @workspaceDetailFilesSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件'**
+  String get workspaceDetailFilesSection;
+
+  /// No description provided for @workspaceDetailNoRoot.
+  ///
+  /// In zh, this message translates to:
+  /// **'未配置根目录'**
+  String get workspaceDetailNoRoot;
+
+  /// No description provided for @workspaceDetailNoRootHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑工作空间并选择一个文件夹后即可浏览文件。'**
+  String get workspaceDetailNoRootHint;
+
+  /// No description provided for @workspaceDetailBrowseUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前设备无法浏览此工作空间'**
+  String get workspaceDetailBrowseUnsupported;
+
+  /// No description provided for @workspaceDetailBrowseUnsupportedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'该工作空间属于其他平台类型，请在对应设备上打开。'**
+  String get workspaceDetailBrowseUnsupportedHint;
+
+  /// No description provided for @workspaceFilesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'此目录为空'**
+  String get workspaceFilesEmpty;
+
+  /// No description provided for @workspaceFilesLoadError.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载失败：{error}'**
+  String workspaceFilesLoadError(String error);
+
+  /// No description provided for @workspaceFileOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开'**
+  String get workspaceFileOpen;
+
+  /// No description provided for @workspaceFileNewFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建文件夹'**
+  String get workspaceFileNewFolder;
+
+  /// No description provided for @workspaceFileUpload.
+  ///
+  /// In zh, this message translates to:
+  /// **'上传文件'**
+  String get workspaceFileUpload;
+
+  /// No description provided for @workspaceFileUploadHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'上传到此处'**
+  String get workspaceFileUploadHere;
+
+  /// No description provided for @workspaceFileRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'重命名'**
+  String get workspaceFileRename;
+
+  /// No description provided for @workspaceFileDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get workspaceFileDelete;
+
+  /// No description provided for @workspaceFileRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新'**
+  String get workspaceFileRefresh;
+
+  /// No description provided for @workspaceFileNewFolderTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建文件夹'**
+  String get workspaceFileNewFolderTitle;
+
+  /// No description provided for @workspaceFileNewFolderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件夹名称'**
+  String get workspaceFileNewFolderHint;
+
+  /// No description provided for @workspaceFileRenameTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重命名'**
+  String get workspaceFileRenameTitle;
+
+  /// No description provided for @workspaceFileRenameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'新名称'**
+  String get workspaceFileRenameHint;
+
+  /// No description provided for @workspaceFileDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除 \"{name}\"？'**
+  String workspaceFileDeleteConfirm(String name);
+
+  /// No description provided for @workspaceFileDeleteFolderConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认删除文件夹 \"{name}\" 及其全部内容？'**
+  String workspaceFileDeleteFolderConfirm(String name);
+
+  /// No description provided for @workspaceFileImported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导入 {count} 个文件'**
+  String workspaceFileImported(int count);
+
+  /// No description provided for @workspaceFileCreated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已创建文件夹'**
+  String get workspaceFileCreated;
+
+  /// No description provided for @workspaceFileRenamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已重命名'**
+  String get workspaceFileRenamed;
+
+  /// No description provided for @workspaceFileDeletedMsg.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除'**
+  String get workspaceFileDeletedMsg;
+
+  /// No description provided for @workspacePickerEmptyForPlatform.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前设备暂无可用的工作空间，点击右上角创建。'**
+  String get workspacePickerEmptyForPlatform;
+
+  /// No description provided for @workspaceFormStorageLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'存储位置'**
+  String get workspaceFormStorageLabel;
+
+  /// No description provided for @workspaceFormStorageCloudComingSoon.
+  ///
+  /// In zh, this message translates to:
+  /// **'云端工作空间 · 即将推出'**
+  String get workspaceFormStorageCloudComingSoon;
+
+  /// No description provided for @workspaceFormPlatformLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'平台'**
+  String get workspaceFormPlatformLabel;
+
+  /// No description provided for @workspaceFormAdvanced.
+  ///
+  /// In zh, this message translates to:
+  /// **'高级选项'**
+  String get workspaceFormAdvanced;
+
+  /// No description provided for @workspaceFormAndroidRootInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'安卓工作空间使用应用专属目录，可直接在文件页上传文件。'**
+  String get workspaceFormAndroidRootInfo;
+
   /// No description provided for @chatToolRevertButton.
   ///
   /// In zh, this message translates to:

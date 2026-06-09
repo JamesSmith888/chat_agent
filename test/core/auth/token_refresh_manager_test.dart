@@ -21,6 +21,11 @@ class _FakeSecureStorage implements FlutterSecureStorage {
   /// Windows-DPAPI partial-persist failure mode.
   String? forgetKey;
 
+  /// When non-null, every call to [read] for [throwOnReadKey] throws,
+  /// simulating a **transient** secure-storage I/O failure (distinct from a
+  /// genuinely-absent key).
+  String? throwOnReadKey;
+
   @override
   Future<String?> read({
     required String key,
@@ -31,6 +36,9 @@ class _FakeSecureStorage implements FlutterSecureStorage {
     MacOsOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
+    if (throwOnReadKey == key) {
+      throw StateError('simulated secure-storage read failure for $key');
+    }
     if (forgetKey == key) return null;
     return _data[key];
   }
@@ -221,8 +229,14 @@ void main() {
       );
     });
 
-    test('scrubs expired access token even if refresh token is present',
+    test(
+        'keeps session when access token is expired but refresh token is present',
         () async {
+      // An expired access token is NOT an expired session: the access token is
+      // only a ~15-minute cache, while the refresh token is the
+      // server-authoritative 180-day credential.  Bootstrap must keep both
+      // (so the router shows the app) and let the first getAccessToken() /
+      // 401 transparently refresh the access token — it must NOT scrub.
       final storage = _FakeSecureStorage();
       await storage.write(
         key: AppConstants.accessTokenKey,
@@ -237,10 +251,91 @@ void main() {
         businessBaseUrl: 'http://localhost:8080',
       );
       final result = await mgr.bootstrap();
+      expect(result, AuthBootState.signedIn);
+      expect(mgr.hasToken, isTrue);
+      // No scrub: both tokens survive in storage for the lazy refresh.
+      expect(
+        await storage.read(key: AppConstants.accessTokenKey),
+        isNotNull,
+      );
+      expect(
+        await storage.read(key: AppConstants.refreshTokenKey),
+        'refresh-secret',
+      );
+    });
+
+    test(
+        'preserves session when the refresh-token read throws (transient I/O)',
+        () async {
+      // A read EXCEPTION must never be conflated with a genuinely-absent key
+      // (AGENTS.md #2A).  With an access token present, bootstrap stays signed
+      // in optimistically and leaves storage intact — the first /auth/refresh
+      // is the authority on refresh-token validity.
+      final storage = _FakeSecureStorage();
+      await storage.write(
+        key: AppConstants.accessTokenKey,
+        value: _makeJwt(secondsFromNow: 600),
+      );
+      await storage.write(
+        key: AppConstants.refreshTokenKey,
+        value: 'refresh-secret',
+      );
+      storage.throwOnReadKey = AppConstants.refreshTokenKey;
+      final mgr = TokenRefreshManager(
+        storage: storage,
+        businessBaseUrl: 'http://localhost:8080',
+      );
+      final result = await mgr.bootstrap();
+      expect(result, AuthBootState.signedIn);
+      expect(mgr.hasToken, isTrue);
+      expect(
+        mgr.storageHealthCounters['bootstrap_refresh_read_failed'],
+        1,
+      );
+      expect(
+        mgr.storageHealthCounters['bootstrap_refresh_read_failed_preserved'],
+        1,
+      );
+      // Storage must NOT be scrubbed on a transient read failure.
+      storage.throwOnReadKey = null;
+      expect(
+        await storage.read(key: AppConstants.refreshTokenKey),
+        'refresh-secret',
+      );
+    });
+
+    test(
+        'preserves storage when the access-token read throws but refresh is present',
+        () async {
+      // Inverse transient failure: the access read threw while the refresh
+      // token is readable and valid.  Bootstrap must NOT destroy the valid
+      // refresh token; it returns signedOut (no usable access token to cache)
+      // but leaves storage intact so the next cold start recovers.
+      final storage = _FakeSecureStorage();
+      await storage.write(
+        key: AppConstants.accessTokenKey,
+        value: _makeJwt(secondsFromNow: 600),
+      );
+      await storage.write(
+        key: AppConstants.refreshTokenKey,
+        value: 'refresh-secret',
+      );
+      storage.throwOnReadKey = AppConstants.accessTokenKey;
+      final mgr = TokenRefreshManager(
+        storage: storage,
+        businessBaseUrl: 'http://localhost:8080',
+      );
+      final result = await mgr.bootstrap();
       expect(result, AuthBootState.signedOut);
       expect(
-        mgr.storageHealthCounters['bootstrap_expired_token_cleared'],
+        mgr.storageHealthCounters['bootstrap_access_read_failed_preserved'],
         1,
+      );
+      // Valid refresh token must survive.
+      storage.throwOnReadKey = null;
+      expect(
+        await storage.read(key: AppConstants.refreshTokenKey),
+        'refresh-secret',
       );
     });
 

@@ -916,6 +916,55 @@
   "@workspaceBadgeTooltip": {
     "placeholders": { "name": { "type": "String" } }
   },
+
+  "workspaceNotFound": "工作空间不存在或已删除",
+  "workspacePlatformPc": "电脑",
+  "workspacePlatformAndroid": "安卓",
+  "workspaceStorageLocal": "本地",
+  "workspaceStorageCloud": "云端",
+  "workspaceDetailFilesSection": "文件",
+  "workspaceDetailNoRoot": "未配置根目录",
+  "workspaceDetailNoRootHint": "编辑工作空间并选择一个文件夹后即可浏览文件。",
+  "workspaceDetailBrowseUnsupported": "当前设备无法浏览此工作空间",
+  "workspaceDetailBrowseUnsupportedHint": "该工作空间属于其他平台类型，请在对应设备上打开。",
+  "workspaceFilesEmpty": "此目录为空",
+  "workspaceFilesLoadError": "加载失败：{error}",
+  "@workspaceFilesLoadError": {
+    "placeholders": { "error": { "type": "String" } }
+  },
+  "workspaceFileOpen": "打开",
+  "workspaceFileNewFolder": "新建文件夹",
+  "workspaceFileUpload": "上传文件",
+  "workspaceFileUploadHere": "上传到此处",
+  "workspaceFileRename": "重命名",
+  "workspaceFileDelete": "删除",
+  "workspaceFileRefresh": "刷新",
+  "workspaceFileNewFolderTitle": "新建文件夹",
+  "workspaceFileNewFolderHint": "文件夹名称",
+  "workspaceFileRenameTitle": "重命名",
+  "workspaceFileRenameHint": "新名称",
+  "workspaceFileDeleteConfirm": "确认删除 \"{name}\"？",
+  "@workspaceFileDeleteConfirm": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "workspaceFileDeleteFolderConfirm": "确认删除文件夹 \"{name}\" 及其全部内容？",
+  "@workspaceFileDeleteFolderConfirm": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "workspaceFileImported": "已导入 {count} 个文件",
+  "@workspaceFileImported": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "workspaceFileCreated": "已创建文件夹",
+  "workspaceFileRenamed": "已重命名",
+  "workspaceFileDeletedMsg": "已删除",
+  "workspacePickerEmptyForPlatform": "当前设备暂无可用的工作空间，点击右上角创建。",
+  "workspaceFormStorageLabel": "存储位置",
+  "workspaceFormStorageCloudComingSoon": "云端工作空间 · 即将推出",
+  "workspaceFormPlatformLabel": "平台",
+  "workspaceFormAdvanced": "高级选项",
+  "workspaceFormAndroidRootInfo": "安卓工作空间使用应用专属目录，可直接在文件页上传文件。",
+
   "chatToolRevertButton": "撤销编辑",
   "chatToolReverted": "已撤销",
   "chatToolRevertSuccess": "已成功撤销编辑",

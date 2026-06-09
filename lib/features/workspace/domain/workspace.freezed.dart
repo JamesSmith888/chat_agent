@@ -28,6 +28,18 @@ mixin _$Workspace {
   String get name => throw _privateConstructorUsedError;
   String get description => throw _privateConstructorUsedError;
 
+  /// Execution surface this workspace targets.  Decided automatically at
+  /// creation time and immutable afterwards — a PC workspace cannot be
+  /// activated on a mobile-only Android surface and vice-versa.
+  /// Defaults to [WorkspacePlatformKind.pc] for backward compatibility
+  /// with records persisted before the field existed.
+  WorkspacePlatformKind get platformKind => throw _privateConstructorUsedError;
+
+  /// Where the workspace's files live.  Only
+  /// [WorkspaceStorageKind.local] is implemented today;
+  /// [WorkspaceStorageKind.cloud] is a reserved seam.
+  WorkspaceStorageKind get storageKind => throw _privateConstructorUsedError;
+
   /// Absolute directories the user explicitly grants the desktop
   /// executor access to.  Each entry is **sandbox-validated** against
   /// the system-dir blacklist before being stored (see
@@ -88,6 +100,8 @@ abstract class $WorkspaceCopyWith<$Res> {
     String id,
     String name,
     String description,
+    WorkspacePlatformKind platformKind,
+    WorkspaceStorageKind storageKind,
     List<String> rootPaths,
     String imageSourcePath,
     String outputPath,
@@ -120,6 +134,8 @@ class _$WorkspaceCopyWithImpl<$Res, $Val extends Workspace>
     Object? id = null,
     Object? name = null,
     Object? description = null,
+    Object? platformKind = null,
+    Object? storageKind = null,
     Object? rootPaths = null,
     Object? imageSourcePath = null,
     Object? outputPath = null,
@@ -146,6 +162,14 @@ class _$WorkspaceCopyWithImpl<$Res, $Val extends Workspace>
                 ? _value.description
                 : description // ignore: cast_nullable_to_non_nullable
                       as String,
+            platformKind: null == platformKind
+                ? _value.platformKind
+                : platformKind // ignore: cast_nullable_to_non_nullable
+                      as WorkspacePlatformKind,
+            storageKind: null == storageKind
+                ? _value.storageKind
+                : storageKind // ignore: cast_nullable_to_non_nullable
+                      as WorkspaceStorageKind,
             rootPaths: null == rootPaths
                 ? _value.rootPaths
                 : rootPaths // ignore: cast_nullable_to_non_nullable
@@ -209,6 +233,8 @@ abstract class _$$WorkspaceImplCopyWith<$Res>
     String id,
     String name,
     String description,
+    WorkspacePlatformKind platformKind,
+    WorkspaceStorageKind storageKind,
     List<String> rootPaths,
     String imageSourcePath,
     String outputPath,
@@ -240,6 +266,8 @@ class __$$WorkspaceImplCopyWithImpl<$Res>
     Object? id = null,
     Object? name = null,
     Object? description = null,
+    Object? platformKind = null,
+    Object? storageKind = null,
     Object? rootPaths = null,
     Object? imageSourcePath = null,
     Object? outputPath = null,
@@ -266,6 +294,14 @@ class __$$WorkspaceImplCopyWithImpl<$Res>
             ? _value.description
             : description // ignore: cast_nullable_to_non_nullable
                   as String,
+        platformKind: null == platformKind
+            ? _value.platformKind
+            : platformKind // ignore: cast_nullable_to_non_nullable
+                  as WorkspacePlatformKind,
+        storageKind: null == storageKind
+            ? _value.storageKind
+            : storageKind // ignore: cast_nullable_to_non_nullable
+                  as WorkspaceStorageKind,
         rootPaths: null == rootPaths
             ? _value._rootPaths
             : rootPaths // ignore: cast_nullable_to_non_nullable
@@ -322,6 +358,8 @@ class _$WorkspaceImpl implements _Workspace {
     required this.id,
     required this.name,
     this.description = '',
+    this.platformKind = WorkspacePlatformKind.pc,
+    this.storageKind = WorkspaceStorageKind.local,
     final List<String> rootPaths = const <String>[],
     this.imageSourcePath = '',
     this.outputPath = '',
@@ -350,6 +388,22 @@ class _$WorkspaceImpl implements _Workspace {
   @override
   @JsonKey()
   final String description;
+
+  /// Execution surface this workspace targets.  Decided automatically at
+  /// creation time and immutable afterwards — a PC workspace cannot be
+  /// activated on a mobile-only Android surface and vice-versa.
+  /// Defaults to [WorkspacePlatformKind.pc] for backward compatibility
+  /// with records persisted before the field existed.
+  @override
+  @JsonKey()
+  final WorkspacePlatformKind platformKind;
+
+  /// Where the workspace's files live.  Only
+  /// [WorkspaceStorageKind.local] is implemented today;
+  /// [WorkspaceStorageKind.cloud] is a reserved seam.
+  @override
+  @JsonKey()
+  final WorkspaceStorageKind storageKind;
 
   /// Absolute directories the user explicitly grants the desktop
   /// executor access to.  Each entry is **sandbox-validated** against
@@ -445,7 +499,7 @@ class _$WorkspaceImpl implements _Workspace {
 
   @override
   String toString() {
-    return 'Workspace(id: $id, name: $name, description: $description, rootPaths: $rootPaths, imageSourcePath: $imageSourcePath, outputPath: $outputPath, notes: $notes, projectContext: $projectContext, preferredSkills: $preferredSkills, preferredModelProvider: $preferredModelProvider, preferredModel: $preferredModel, createdAt: $createdAt, updatedAt: $updatedAt, lastUsedAt: $lastUsedAt)';
+    return 'Workspace(id: $id, name: $name, description: $description, platformKind: $platformKind, storageKind: $storageKind, rootPaths: $rootPaths, imageSourcePath: $imageSourcePath, outputPath: $outputPath, notes: $notes, projectContext: $projectContext, preferredSkills: $preferredSkills, preferredModelProvider: $preferredModelProvider, preferredModel: $preferredModel, createdAt: $createdAt, updatedAt: $updatedAt, lastUsedAt: $lastUsedAt)';
   }
 
   @override
@@ -457,6 +511,10 @@ class _$WorkspaceImpl implements _Workspace {
             (identical(other.name, name) || other.name == name) &&
             (identical(other.description, description) ||
                 other.description == description) &&
+            (identical(other.platformKind, platformKind) ||
+                other.platformKind == platformKind) &&
+            (identical(other.storageKind, storageKind) ||
+                other.storageKind == storageKind) &&
             const DeepCollectionEquality().equals(
               other._rootPaths,
               _rootPaths,
@@ -493,6 +551,8 @@ class _$WorkspaceImpl implements _Workspace {
     id,
     name,
     description,
+    platformKind,
+    storageKind,
     const DeepCollectionEquality().hash(_rootPaths),
     imageSourcePath,
     outputPath,
@@ -525,6 +585,8 @@ abstract class _Workspace implements Workspace {
     required final String id,
     required final String name,
     final String description,
+    final WorkspacePlatformKind platformKind,
+    final WorkspaceStorageKind storageKind,
     final List<String> rootPaths,
     final String imageSourcePath,
     final String outputPath,
@@ -550,6 +612,20 @@ abstract class _Workspace implements Workspace {
   String get name;
   @override
   String get description;
+
+  /// Execution surface this workspace targets.  Decided automatically at
+  /// creation time and immutable afterwards — a PC workspace cannot be
+  /// activated on a mobile-only Android surface and vice-versa.
+  /// Defaults to [WorkspacePlatformKind.pc] for backward compatibility
+  /// with records persisted before the field existed.
+  @override
+  WorkspacePlatformKind get platformKind;
+
+  /// Where the workspace's files live.  Only
+  /// [WorkspaceStorageKind.local] is implemented today;
+  /// [WorkspaceStorageKind.cloud] is a reserved seam.
+  @override
+  WorkspaceStorageKind get storageKind;
 
   /// Absolute directories the user explicitly grants the desktop
   /// executor access to.  Each entry is **sandbox-validated** against

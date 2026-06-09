@@ -2156,6 +2156,125 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get workspaceNotFound => 'Workspace not found or deleted';
+
+  @override
+  String get workspacePlatformPc => 'PC';
+
+  @override
+  String get workspacePlatformAndroid => 'Android';
+
+  @override
+  String get workspaceStorageLocal => 'Local';
+
+  @override
+  String get workspaceStorageCloud => 'Cloud';
+
+  @override
+  String get workspaceDetailFilesSection => 'Files';
+
+  @override
+  String get workspaceDetailNoRoot => 'No root folder configured';
+
+  @override
+  String get workspaceDetailNoRootHint =>
+      'Edit this workspace and choose a folder to browse files.';
+
+  @override
+  String get workspaceDetailBrowseUnsupported =>
+      'This device cannot browse this workspace';
+
+  @override
+  String get workspaceDetailBrowseUnsupportedHint =>
+      'This workspace belongs to a different platform type. Open it on the matching device.';
+
+  @override
+  String get workspaceFilesEmpty => 'This folder is empty';
+
+  @override
+  String workspaceFilesLoadError(String error) {
+    return 'Failed to load: $error';
+  }
+
+  @override
+  String get workspaceFileOpen => 'Open';
+
+  @override
+  String get workspaceFileNewFolder => 'New folder';
+
+  @override
+  String get workspaceFileUpload => 'Upload files';
+
+  @override
+  String get workspaceFileUploadHere => 'Upload here';
+
+  @override
+  String get workspaceFileRename => 'Rename';
+
+  @override
+  String get workspaceFileDelete => 'Delete';
+
+  @override
+  String get workspaceFileRefresh => 'Refresh';
+
+  @override
+  String get workspaceFileNewFolderTitle => 'New folder';
+
+  @override
+  String get workspaceFileNewFolderHint => 'Folder name';
+
+  @override
+  String get workspaceFileRenameTitle => 'Rename';
+
+  @override
+  String get workspaceFileRenameHint => 'New name';
+
+  @override
+  String workspaceFileDeleteConfirm(String name) {
+    return 'Delete \"$name\"?';
+  }
+
+  @override
+  String workspaceFileDeleteFolderConfirm(String name) {
+    return 'Delete folder \"$name\" and all of its contents?';
+  }
+
+  @override
+  String workspaceFileImported(int count) {
+    return 'Imported $count file(s)';
+  }
+
+  @override
+  String get workspaceFileCreated => 'Folder created';
+
+  @override
+  String get workspaceFileRenamed => 'Renamed';
+
+  @override
+  String get workspaceFileDeletedMsg => 'Deleted';
+
+  @override
+  String get workspacePickerEmptyForPlatform =>
+      'No workspaces available on this device. Tap the button above to create one.';
+
+  @override
+  String get workspaceFormStorageLabel => 'Storage';
+
+  @override
+  String get workspaceFormStorageCloudComingSoon =>
+      'Cloud workspace · coming soon';
+
+  @override
+  String get workspaceFormPlatformLabel => 'Platform';
+
+  @override
+  String get workspaceFormAdvanced => 'Advanced';
+
+  @override
+  String get workspaceFormAndroidRootInfo =>
+      'Android workspaces use app-managed storage. Upload files from the Files tab.';
+
+  @override
   String get chatToolRevertButton => 'Revert';
 
   @override

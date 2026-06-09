@@ -147,7 +147,7 @@ class _WorkspaceList extends ConsumerWidget {
               ],
             ),
             onTap: () => context.push(
-              AppConstants.workspaceFormPath,
+              AppConstants.workspaceDetailPath,
               extra: w.id,
             ),
           ),

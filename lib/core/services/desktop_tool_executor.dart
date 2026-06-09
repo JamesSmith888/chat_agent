@@ -1198,14 +1198,142 @@ abstract final class DesktopToolExecutor {
       if (srcType == FileSystemEntityType.notFound) {
         return _error('Source not found: $rawSource');
       }
-      if (srcType == FileSystemEntityType.directory) {
-        await Directory(resolvedSrc).rename(resolvedDst);
-      } else {
-        await File(resolvedSrc).rename(resolvedDst);
+      try {
+        if (srcType == FileSystemEntityType.directory) {
+          await Directory(resolvedSrc).rename(resolvedDst);
+        } else {
+          await File(resolvedSrc).rename(resolvedDst);
+        }
+      } on FileSystemException catch (e) {
+        // A plain `rename` cannot move across filesystems / mount points
+        // (EXDEV on POSIX, ERROR_NOT_SAME_DEVICE on Windows).  This is the
+        // common case when importing a file from another disk into the
+        // workspace.  Fall back to a recursive copy followed by delete.
+        if (_isCrossDeviceError(e)) {
+          await _copyThenDelete(
+            resolvedSrc,
+            resolvedDst,
+            isDirectory: srcType == FileSystemEntityType.directory,
+          );
+        } else {
+          rethrow;
+        }
       }
       return _success('Moved $rawSource → $rawDest');
     } catch (e) {
       return _error('Failed to move: $e');
+    }
+  }
+
+  /// Whether [e] indicates a cross-filesystem move (rename across devices).
+  ///
+  /// POSIX reports `EXDEV` (errno 18); Windows reports
+  /// `ERROR_NOT_SAME_DEVICE` (17).  We also match the textual message as a
+  /// defensive fallback for platforms that surface a non-standard code.
+  static bool _isCrossDeviceError(FileSystemException e) {
+    final code = e.osError?.errorCode;
+    if (code == 18 || code == 17) return true;
+    final msg = (e.osError?.message ?? e.message).toLowerCase();
+    return msg.contains('cross-device') ||
+        msg.contains('different disk') ||
+        msg.contains('not the same device') ||
+        msg.contains('not same device');
+  }
+
+  /// Recursively copy [src] to [dst] then delete [src].  Used as the
+  /// cross-filesystem fallback for [moveFile].
+  static Future<void> _copyThenDelete(
+    String src,
+    String dst, {
+    required bool isDirectory,
+  }) async {
+    if (isDirectory) {
+      final srcDir = Directory(src);
+      final dstDir = Directory(dst);
+      await dstDir.create(recursive: true);
+      await for (final entity in srcDir.list(
+        recursive: false,
+        followLinks: false,
+      )) {
+        final name = p.basename(entity.path);
+        final childDst = p.join(dst, name);
+        if (entity is Directory) {
+          await _copyThenDelete(entity.path, childDst, isDirectory: true);
+        } else if (entity is File) {
+          await entity.copy(childDst);
+        }
+        // Links are skipped — moving symlinks across devices is unsupported.
+      }
+      await srcDir.delete(recursive: true);
+    } else {
+      await File(src).copy(dst);
+      await File(src).delete();
+    }
+  }
+
+  /// List the immediate children of [rawPath] as structured entries for the
+  /// workspace file browser (non-recursive lazy loading).
+  ///
+  /// Returns `_success` with a `data` payload of
+  /// `List<Map<String, dynamic>>` where each entry is
+  /// `{name, path, is_dir, size, modified}`.  Symlinks whose targets escape
+  /// the sandbox are skipped silently.
+  static Future<Map<String, dynamic>> listEntriesStructured(
+    Map<String, dynamic> args,
+  ) async {
+    final rawPath = args['path'] as String? ?? '';
+    final maxEntries = args['max_entries'] as int? ?? 1000;
+
+    final (resolved, pathError) = _resolveAndValidatePath(rawPath);
+    if (resolved == null) return _error(pathError!);
+
+    final dir = Directory(resolved);
+    if (!await dir.exists()) {
+      return _error('Directory not found: $rawPath');
+    }
+
+    try {
+      final entries = <Map<String, dynamic>>[];
+      var count = 0;
+      await for (final entity in dir.list(recursive: false, followLinks: false)) {
+        if (count >= maxEntries) break;
+        if (entity is Link) {
+          try {
+            final target = await entity.resolveSymbolicLinks();
+            final (_, targetErr) = _resolveAndValidatePath(target);
+            if (targetErr != null) continue;
+          } catch (_) {
+            continue;
+          }
+        }
+        FileStat stat;
+        try {
+          stat = await entity.stat();
+        } catch (_) {
+          continue;
+        }
+        final isDir = stat.type == FileSystemEntityType.directory;
+        entries.add(<String, dynamic>{
+          'name': p.basename(entity.path),
+          'path': entity.path,
+          'is_dir': isDir,
+          'size': isDir ? null : stat.size,
+          'modified': stat.modified.toIso8601String(),
+        });
+        count++;
+      }
+      // Directories first, then alphabetical (case-insensitive).
+      entries.sort((a, b) {
+        final ad = a['is_dir'] as bool;
+        final bd = b['is_dir'] as bool;
+        if (ad != bd) return ad ? -1 : 1;
+        return (a['name'] as String)
+            .toLowerCase()
+            .compareTo((b['name'] as String).toLowerCase());
+      });
+      return _success(entries);
+    } catch (e) {
+      return _error('Failed to list directory: $e');
     }
   }
 

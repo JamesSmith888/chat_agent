@@ -2080,6 +2080,119 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get workspaceNotFound => '工作空间不存在或已删除';
+
+  @override
+  String get workspacePlatformPc => '电脑';
+
+  @override
+  String get workspacePlatformAndroid => '安卓';
+
+  @override
+  String get workspaceStorageLocal => '本地';
+
+  @override
+  String get workspaceStorageCloud => '云端';
+
+  @override
+  String get workspaceDetailFilesSection => '文件';
+
+  @override
+  String get workspaceDetailNoRoot => '未配置根目录';
+
+  @override
+  String get workspaceDetailNoRootHint => '编辑工作空间并选择一个文件夹后即可浏览文件。';
+
+  @override
+  String get workspaceDetailBrowseUnsupported => '当前设备无法浏览此工作空间';
+
+  @override
+  String get workspaceDetailBrowseUnsupportedHint => '该工作空间属于其他平台类型，请在对应设备上打开。';
+
+  @override
+  String get workspaceFilesEmpty => '此目录为空';
+
+  @override
+  String workspaceFilesLoadError(String error) {
+    return '加载失败：$error';
+  }
+
+  @override
+  String get workspaceFileOpen => '打开';
+
+  @override
+  String get workspaceFileNewFolder => '新建文件夹';
+
+  @override
+  String get workspaceFileUpload => '上传文件';
+
+  @override
+  String get workspaceFileUploadHere => '上传到此处';
+
+  @override
+  String get workspaceFileRename => '重命名';
+
+  @override
+  String get workspaceFileDelete => '删除';
+
+  @override
+  String get workspaceFileRefresh => '刷新';
+
+  @override
+  String get workspaceFileNewFolderTitle => '新建文件夹';
+
+  @override
+  String get workspaceFileNewFolderHint => '文件夹名称';
+
+  @override
+  String get workspaceFileRenameTitle => '重命名';
+
+  @override
+  String get workspaceFileRenameHint => '新名称';
+
+  @override
+  String workspaceFileDeleteConfirm(String name) {
+    return '确认删除 \"$name\"？';
+  }
+
+  @override
+  String workspaceFileDeleteFolderConfirm(String name) {
+    return '确认删除文件夹 \"$name\" 及其全部内容？';
+  }
+
+  @override
+  String workspaceFileImported(int count) {
+    return '已导入 $count 个文件';
+  }
+
+  @override
+  String get workspaceFileCreated => '已创建文件夹';
+
+  @override
+  String get workspaceFileRenamed => '已重命名';
+
+  @override
+  String get workspaceFileDeletedMsg => '已删除';
+
+  @override
+  String get workspacePickerEmptyForPlatform => '当前设备暂无可用的工作空间，点击右上角创建。';
+
+  @override
+  String get workspaceFormStorageLabel => '存储位置';
+
+  @override
+  String get workspaceFormStorageCloudComingSoon => '云端工作空间 · 即将推出';
+
+  @override
+  String get workspaceFormPlatformLabel => '平台';
+
+  @override
+  String get workspaceFormAdvanced => '高级选项';
+
+  @override
+  String get workspaceFormAndroidRootInfo => '安卓工作空间使用应用专属目录，可直接在文件页上传文件。';
+
+  @override
   String get chatToolRevertButton => '撤销编辑';
 
   @override

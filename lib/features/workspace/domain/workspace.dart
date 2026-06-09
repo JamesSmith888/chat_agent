@@ -1,5 +1,9 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'workspace_kind.dart';
+
+export 'workspace_kind.dart';
+
 part 'workspace.freezed.dart';
 part 'workspace.g.dart';
 
@@ -30,6 +34,18 @@ class Workspace with _$Workspace {
     required String id,
     required String name,
     @Default('') String description,
+
+    /// Execution surface this workspace targets.  Decided automatically at
+    /// creation time and immutable afterwards — a PC workspace cannot be
+    /// activated on a mobile-only Android surface and vice-versa.
+    /// Defaults to [WorkspacePlatformKind.pc] for backward compatibility
+    /// with records persisted before the field existed.
+    @Default(WorkspacePlatformKind.pc) WorkspacePlatformKind platformKind,
+
+    /// Where the workspace's files live.  Only
+    /// [WorkspaceStorageKind.local] is implemented today;
+    /// [WorkspaceStorageKind.cloud] is a reserved seam.
+    @Default(WorkspaceStorageKind.local) WorkspaceStorageKind storageKind,
 
     /// Absolute directories the user explicitly grants the desktop
     /// executor access to.  Each entry is **sandbox-validated** against
@@ -86,7 +102,15 @@ extension WorkspaceX on Workspace {
   /// the server would drop are simply omitted here to keep network
   /// payloads minimal.  Empty strings collapse to absent keys.
   Map<String, dynamic> toRequestPayload() {
-    final out = <String, dynamic>{'id': id, 'name': name};
+    final out = <String, dynamic>{
+      'id': id,
+      'name': name,
+      // Surface-routing facts: required by the agent's tool-gate filter to
+      // decide whether ``workspace__*`` tools are reachable.  Always emitted
+      // (the server allow-lists them and ignores unknown values).
+      'platform_kind': platformKind.isAndroid ? 'android' : 'pc',
+      'storage_kind': storageKind.isCloud ? 'cloud' : 'local',
+    };
     if (description.isNotEmpty) out['description'] = description;
     if (rootPaths.isNotEmpty) out['root_paths'] = rootPaths;
     if (imageSourcePath.isNotEmpty) out['image_source_path'] = imageSourcePath;

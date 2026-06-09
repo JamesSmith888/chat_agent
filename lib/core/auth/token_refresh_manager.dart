@@ -101,16 +101,24 @@ class TokenRefreshManager {
   /// the authoritative answer to "is the user signed in?" and the router /
   /// [authHasTokenProvider] derive from it.
   ///
+  /// Session presence is defined by the **refresh token** — the
+  /// server-authoritative, 180-day sliding credential (an opaque UUID the
+  /// client cannot decode locally).  The access token is only a ~15-minute
+  /// cache, so its expiry must NEVER end the session.
+  ///
   /// Behaviour:
-  /// - If the stored access token is missing → cache empty, emit `false`,
-  ///   return [AuthBootState.signedOut].
-  /// - If the stored access token is **already expired** (with 30 s skew),
-  ///   storage is scrubbed (`_clearStorageOnly`) so a Windows DPAPI orphan
-  ///   cannot be misread as an active session, emit `false`, return
-  ///   [AuthBootState.signedOut].  This is the root-cause fix for the
-  ///   Windows-release "user logged out but click-Login does nothing" bug.
-  /// - If the stored access token is valid → cache it, emit `true`, return
-  ///   [AuthBootState.signedIn].
+  /// - Refresh token present (read OK) → [AuthBootState.signedIn]; the access
+  ///   token is cached even if already expired (the first `getAccessToken()`
+  ///   / 401 refreshes it).  A stale refresh token is caught later when the
+  ///   first `/auth/refresh` returns 401 and clears the session reactively.
+  /// - Refresh-token READ THREW (transient I/O) → session preserved
+  ///   optimistically, storage left intact; this is NOT conflated with a
+  ///   genuinely-absent key (AGENTS.md constraint #2A).
+  /// - Refresh token genuinely absent but an access token is present → a lone
+  ///   orphan; storage is scrubbed and [AuthBootState.signedOut] returned so
+  ///   a stale access token cannot masquerade as an active session (the
+  ///   Windows-release "click-Login does nothing" fix).
+  /// - Nothing usable stored → [AuthBootState.signedOut].
   ///
   /// Idempotent: subsequent calls short-circuit and return the cached state
   /// without touching storage.  Never makes a network call.
@@ -120,36 +128,54 @@ class TokenRefreshManager {
     }
     _bootstrapped = true;
 
-    String? token;
-    try {
-      token = await _storage.read(key: AppConstants.accessTokenKey);
-    } on Object catch (e, st) {
-      _bumpStorageHealth('bootstrap_read_failed');
-      developer.log(
-        'bootstrap: secure-storage read failed',
-        name: 'auth.token_refresh',
-        level: 900, // WARNING
-        error: e,
-        stackTrace: st,
-      );
-      token = null;
-    }
+    // Session presence is defined by the REFRESH token — it is the
+    // server-authoritative credential (180-day sliding window, an opaque
+    // UUID the client cannot decode locally).  The access token is only a
+    // short-lived (~15 min) cache; its expiry says nothing about whether the
+    // session is still valid.  Bootstrap must therefore NEVER end a session
+    // just because the access token is stale, and must NEVER make a network
+    // call — the first `/auth/refresh` (proactive on resume or reactive on a
+    // 401) is the authority on refresh-token validity.
+    final accessRead = await _readKey(
+      AppConstants.accessTokenKey,
+      'bootstrap_read_failed',
+    );
+    final refreshRead = await _readKey(
+      AppConstants.refreshTokenKey,
+      'bootstrap_refresh_read_failed',
+    );
 
-    if (token == null || token.isEmpty) {
-      _cachedAccessToken = null;
-      _emitTokenPresent(false);
-      return AuthBootState.signedOut;
-    }
+    final accessValue = accessRead.value;
+    final refreshValue = refreshRead.value;
+    final hasAccess = accessValue != null && accessValue.isNotEmpty;
+    final hasRefresh = refreshValue != null && refreshValue.isNotEmpty;
 
-    // Reject tokens the server will reject anyway.  Without this guard a
-    // Windows DPAPI delete-failure on logout leaves an orphan, already-
-    // expired token in the keychain; the router would treat the session as
-    // active, `context.push('/login')` would be redirect-bounced back to
-    // home, and the user sees only the click animation.
-    if (_isAlreadyExpired(token)) {
-      _bumpStorageHealth('bootstrap_expired_token_cleared');
+    // 1. A readable, non-empty refresh token means an authenticated session.
+    if (hasRefresh) {
+      _cachedRefreshToken = refreshValue;
+      if (hasAccess) {
+        // Keep the access token even if it is already expired — `hasToken`
+        // stays true so the router shows the app, and the first
+        // `getAccessToken()` / 401 transparently refreshes it.
+        _cachedAccessToken = accessValue;
+        _emitTokenPresent(true);
+        return AuthBootState.signedIn;
+      }
+      if (accessRead.readFailed) {
+        // Refresh present but the access-token read threw: a transient I/O
+        // failure must NOT destroy a valid refresh token.  Preserve storage
+        // and recover on the next cold start (reads typically succeed then).
+        _bumpStorageHealth('bootstrap_access_read_failed_preserved');
+        _cachedAccessToken = null;
+        _emitTokenPresent(false);
+        return AuthBootState.signedOut;
+      }
+      // Refresh present but access genuinely absent — a rare orphan.  Scrub
+      // so the router cannot get stuck without a usable access token.
+      _bumpStorageHealth('bootstrap_orphan_refresh_only');
       developer.log(
-        'bootstrap: stored access token is already expired — clearing',
+        'bootstrap: refresh token present but access token missing — '
+        'scrubbing orphan session',
         name: 'auth.token_refresh',
         level: 800, // INFO
       );
@@ -157,31 +183,34 @@ class TokenRefreshManager {
       return AuthBootState.signedOut;
     }
 
-    // Also load the refresh token.  An authenticated session is defined as
-    // BOTH tokens present and non-empty — a lone access token is treated as
-    // an orphan (typical cause: partial-persist on macOS legacy Keychain or
-    // Windows DPAPI) and scrubbed, exactly like the expired-access branch
-    // above.  Without this invariant a subsequent `refreshToken()` call
-    // (triggered by `AuthLifecycleObserver._onResumed` on cold launch)
-    // would observe the missing refresh token and clear the session anyway
-    // — racing with router redirects and producing the
-    // "logged-out on relaunch" UX bug.
-    String? refresh;
-    try {
-      refresh = await _storage.read(key: AppConstants.refreshTokenKey);
-    } on Object catch (e, st) {
-      _bumpStorageHealth('bootstrap_refresh_read_failed');
+    // 2. The refresh-token READ THREW (transient secure-storage failure).
+    //    This is NOT the same as a genuinely-absent key (AGENTS.md #2A):
+    //    preserve the session optimistically and let the first refresh be the
+    //    authority — never scrub on a read exception.
+    if (refreshRead.readFailed) {
+      _bumpStorageHealth('bootstrap_refresh_read_failed_preserved');
       developer.log(
-        'bootstrap: secure-storage refresh-token read failed',
+        'bootstrap: refresh-token read failed (transient) — preserving '
+        'session, deferring validity check to first /auth/refresh',
         name: 'auth.token_refresh',
-        level: 900, // WARNING
-        error: e,
-        stackTrace: st,
+        level: 800, // INFO
       );
-      refresh = null;
+      if (hasAccess) {
+        _cachedAccessToken = accessValue;
+        _emitTokenPresent(true);
+        return AuthBootState.signedIn;
+      }
+      _cachedAccessToken = null;
+      _emitTokenPresent(false);
+      return AuthBootState.signedOut;
     }
 
-    if (refresh == null || refresh.isEmpty) {
+    // 3. The refresh token is genuinely absent (read succeeded, returned
+    //    null/empty).
+    if (hasAccess) {
+      // Lone access token with no refresh token — an orphan (typical cause:
+      // partial-persist on macOS legacy Keychain / Windows DPAPI).  Scrub it
+      // so a stale access token can never masquerade as an active session.
       _bumpStorageHealth('bootstrap_missing_refresh_token');
       developer.log(
         'bootstrap: access token present but refresh token missing — '
@@ -193,11 +222,10 @@ class TokenRefreshManager {
       return AuthBootState.signedOut;
     }
 
-    _cachedAccessToken = token;
-    _cachedRefreshToken = refresh;
-
-    _emitTokenPresent(true);
-    return AuthBootState.signedIn;
+    // 4. Nothing usable stored.
+    _cachedAccessToken = null;
+    _emitTokenPresent(false);
+    return AuthBootState.signedOut;
   }
 
   /// Returns the current access token from the in-memory cache or secure
@@ -215,6 +243,17 @@ class TokenRefreshManager {
     );
     final token = _cachedAccessToken;
     if (token == null || token.isEmpty) return null;
+
+    // Already expired: block on a single (de-duplicated) refresh so the caller
+    // receives a usable token instead of a guaranteed 401.  If the refresh
+    // fails on the network the tokens are preserved and the (still-expired)
+    // token is returned — the [AuthInterceptor] 401 path remains the backstop.
+    // If the server rejects the refresh token the session is cleared and
+    // `null` is returned, propagating the logged-out state.
+    if (_isAlreadyExpired(token)) {
+      final refreshed = await refreshToken();
+      return refreshed ?? _cachedAccessToken;
+    }
 
     // Proactively refresh if the token is about to expire, without blocking
     // the caller.  The _refreshCompleter guard prevents a double-trigger if a
@@ -381,6 +420,35 @@ class TokenRefreshManager {
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
+
+  /// Reads a single secure-storage key, distinguishing a **genuine absence**
+  /// from a **transient I/O failure**.
+  ///
+  /// Returns `(value, readFailed)`:
+  /// - `(value, false)` — the read succeeded; `value` may legitimately be
+  ///   `null`/empty (key absent).
+  /// - `(null, true)`   — the read threw; callers MUST NOT treat this as
+  ///   "key absent" and scrub the session (AGENTS.md constraint #2A).
+  ///
+  /// On failure a named [_storageHealth] counter is bumped for triage.
+  Future<({String? value, bool readFailed})> _readKey(
+    String key,
+    String failTag,
+  ) async {
+    try {
+      return (value: await _storage.read(key: key), readFailed: false);
+    } on Object catch (e, st) {
+      _bumpStorageHealth(failTag);
+      developer.log(
+        'bootstrap: secure-storage read failed for $key',
+        name: 'auth.token_refresh',
+        level: 900, // WARNING
+        error: e,
+        stackTrace: st,
+      );
+      return (value: null, readFailed: true);
+    }
+  }
 
   Future<void> _persistTokens(String accessToken, String refreshToken) async {
     // In-memory cache is the safety net: populate it FIRST so callers

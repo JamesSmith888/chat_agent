@@ -42,6 +42,7 @@ class AppConstants {
   static const String skillsSettingsPath = '/skills-settings';
   static const String workspaceSettingsPath = '/workspace-settings';
   static const String workspaceFormPath = '/workspace-form';
+  static const String workspaceDetailPath = '/workspace-detail';
   static const String apiconfigSettingsPath = '/apiconfig-settings';
   static const String systemPromptSettingsPath = '/system-prompt-settings';
 

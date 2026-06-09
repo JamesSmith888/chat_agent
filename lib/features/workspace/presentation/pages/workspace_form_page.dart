@@ -4,7 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/notifications/app_notifier.dart';
 import '../../../../core/responsive/responsive_center.dart';
+import '../../../../core/services/desktop_tool_executor.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/widgets/app_card.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../chat/presentation/chat_notifier.dart';
 import '../../data/workspace_repository.dart';
 import '../../domain/workspace.dart';
 import '../workspace_notifier.dart';
@@ -34,6 +38,10 @@ class _WorkspaceFormPageState extends ConsumerState<WorkspaceFormPage> {
   bool _saving = false;
   Workspace? _editing;
 
+  /// Storage tier selected in the form.  Immutable once a workspace has been
+  /// created (the picker is shown read-only in edit mode).
+  WorkspaceStorageKind _storageKind = WorkspaceStorageKind.local;
+
   @override
   void initState() {
     super.initState();
@@ -48,6 +56,7 @@ class _WorkspaceFormPageState extends ConsumerState<WorkspaceFormPage> {
     if (ws == null || !mounted) return;
     setState(() {
       _editing = ws;
+      _storageKind = ws.storageKind;
       _nameCtrl.text = ws.name;
       _descCtrl.text = ws.description;
       _imageSrcCtrl.text = ws.imageSourcePath;
@@ -71,6 +80,16 @@ class _WorkspaceFormPageState extends ConsumerState<WorkspaceFormPage> {
     _providerCtrl.dispose();
     _modelCtrl.dispose();
     super.dispose();
+  }
+
+  /// In edit mode the platform is fixed; in create mode it is auto-detected
+  /// from the current execution environment (desktop host or remote PC worker
+  /// → PC, otherwise Android).
+  WorkspacePlatformKind _resolvePlatformKind() {
+    if (_editing != null) return _editing!.platformKind;
+    final hasTarget = ref.read(chatProvider).targetDeviceId != null;
+    final desktopReachable = DesktopToolExecutor.isSupported || hasTarget;
+    return currentExecutionKind(desktopReachable: desktopReachable);
   }
 
   Future<void> _addRoot() async {
@@ -122,6 +141,8 @@ class _WorkspaceFormPageState extends ConsumerState<WorkspaceFormPage> {
           notes: _notesCtrl.text.trim(),
           preferredModelProvider: _providerCtrl.text.trim(),
           preferredModel: _modelCtrl.text.trim(),
+          platformKind: _resolvePlatformKind(),
+          storageKind: _storageKind,
         );
       }
       if (!mounted) return;
@@ -140,6 +161,7 @@ class _WorkspaceFormPageState extends ConsumerState<WorkspaceFormPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final isEdit = widget.workspaceId != null;
+    final platformKind = _resolvePlatformKind();
 
     return Scaffold(
       appBar: AppBar(
@@ -155,20 +177,257 @@ class _WorkspaceFormPageState extends ConsumerState<WorkspaceFormPage> {
       ),
       body: ResponsiveCenter(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            _PrimaryCard(
+              nameCtrl: _nameCtrl,
+              platformKind: platformKind,
+              storageKind: _storageKind,
+              storageLocked: isEdit,
+              onStorageChanged: (k) => setState(() => _storageKind = k),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _RootSection(
+              platformKind: platformKind,
+              rootPaths: _rootPaths,
+              onAdd: _addRoot,
+              onRemove: (p) => setState(() => _rootPaths.remove(p)),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _AdvancedSection(
+              descCtrl: _descCtrl,
+              notesCtrl: _notesCtrl,
+              imageSrcCtrl: _imageSrcCtrl,
+              outputCtrl: _outputCtrl,
+              providerCtrl: _providerCtrl,
+              modelCtrl: _modelCtrl,
+              onPickImageSrc: () => _pickPath(_imageSrcCtrl),
+              onPickOutput: () => _pickPath(_outputCtrl),
+            ),
+            const SizedBox(height: AppSpacing.xxl),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Primary card ───────────────────────────────────────────────────────────
+
+/// Name + read-only platform badge + storage tier selector.
+class _PrimaryCard extends StatelessWidget {
+  const _PrimaryCard({
+    required this.nameCtrl,
+    required this.platformKind,
+    required this.storageKind,
+    required this.storageLocked,
+    required this.onStorageChanged,
+  });
+
+  final TextEditingController nameCtrl;
+  final WorkspacePlatformKind platformKind;
+  final WorkspaceStorageKind storageKind;
+  final bool storageLocked;
+  final ValueChanged<WorkspaceStorageKind> onStorageChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: nameCtrl,
+            decoration: InputDecoration(
+              labelText: l10n.workspaceFormName,
+              hintText: l10n.workspaceFormNameHint,
+              border: const OutlineInputBorder(),
+            ),
+            maxLength: 64,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          // Platform badge — auto-detected on create, immutable thereafter.
+          Row(
+            children: [
+              Text(
+                '${l10n.workspaceFormPlatformLabel}:',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Chip(
+                visualDensity: VisualDensity.compact,
+                avatar: Icon(
+                  platformKind.isPc ? Icons.computer : Icons.smartphone,
+                  size: 18,
+                ),
+                label: Text(platformKind.isPc
+                    ? l10n.workspacePlatformPc
+                    : l10n.workspacePlatformAndroid),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          // Storage selector.
+          Text(
+            l10n.workspaceFormStorageLabel,
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              ChoiceChip(
+                label: Text(l10n.workspaceStorageLocal),
+                selected: storageKind == WorkspaceStorageKind.local,
+                onSelected: storageLocked
+                    ? null
+                    : (_) => onStorageChanged(WorkspaceStorageKind.local),
+              ),
+              // Cloud is planned — kept visible but always disabled.
+              ChoiceChip(
+                label: Text(l10n.workspaceStorageCloud),
+                selected: storageKind == WorkspaceStorageKind.cloud,
+                onSelected: null,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.workspaceFormStorageCloudComingSoon,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Root-folder section ─────────────────────────────────────────────────────
+
+/// PC: interactive folder list + add button.
+/// Android: informational note (root is app-managed, auto-provisioned).
+class _RootSection extends StatelessWidget {
+  const _RootSection({
+    required this.platformKind,
+    required this.rootPaths,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final WorkspacePlatformKind platformKind;
+  final List<String> rootPaths;
+  final VoidCallback onAdd;
+  final ValueChanged<String> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+
+    if (platformKind.isAndroid) {
+      return AppCard(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline,
+                size: 20, color: theme.colorScheme.onSurfaceVariant),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                l10n.workspaceFormAndroidRootInfo,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.workspaceFormRootPaths,
+              style: theme.textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.sm),
+          ...rootPaths.map(
+            (path) => ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.folder_outlined),
+              title:
+                  Text(path, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => onRemove(path),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: rootPaths.length >= 8 ? null : onAdd,
+              icon: const Icon(Icons.add),
+              label: Text(l10n.workspaceFormAddRoot),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Advanced section ────────────────────────────────────────────────────────
+
+/// Collapsed [ExpansionTile] grouping description, notes, asset/output dirs
+/// and the preferred model override.  Hidden by default to reduce cognitive
+/// load for users who only need a name + root folder.
+class _AdvancedSection extends StatelessWidget {
+  const _AdvancedSection({
+    required this.descCtrl,
+    required this.notesCtrl,
+    required this.imageSrcCtrl,
+    required this.outputCtrl,
+    required this.providerCtrl,
+    required this.modelCtrl,
+    required this.onPickImageSrc,
+    required this.onPickOutput,
+  });
+
+  final TextEditingController descCtrl;
+  final TextEditingController notesCtrl;
+  final TextEditingController imageSrcCtrl;
+  final TextEditingController outputCtrl;
+  final TextEditingController providerCtrl;
+  final TextEditingController modelCtrl;
+  final VoidCallback onPickImageSrc;
+  final VoidCallback onPickOutput;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Theme(
+        // Remove the default divider so the tile blends with AppCard.
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding:
+              const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          childrenPadding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.lg),
+          title: Text(l10n.workspaceFormAdvanced),
           children: [
             TextField(
-              controller: _nameCtrl,
-              decoration: InputDecoration(
-                labelText: l10n.workspaceFormName,
-                hintText: l10n.workspaceFormNameHint,
-                border: const OutlineInputBorder(),
-              ),
-              maxLength: 64,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _descCtrl,
+              controller: descCtrl,
               decoration: InputDecoration(
                 labelText: l10n.workspaceFormDescription,
                 hintText: l10n.workspaceFormDescriptionHint,
@@ -177,42 +436,9 @@ class _WorkspaceFormPageState extends ConsumerState<WorkspaceFormPage> {
               maxLength: 512,
               maxLines: 2,
             ),
-            const SizedBox(height: 16),
-            Text(l10n.workspaceFormRootPaths,
-                style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            ..._rootPaths.map(
-              (path) => ListTile(
-                dense: true,
-                leading: const Icon(Icons.folder_outlined),
-                title: Text(path,
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => setState(() => _rootPaths.remove(path)),
-                ),
-              ),
-            ),
-            OutlinedButton.icon(
-              onPressed: _rootPaths.length >= 8 ? null : _addRoot,
-              icon: const Icon(Icons.add),
-              label: Text(l10n.workspaceFormAddRoot),
-            ),
-            const SizedBox(height: 16),
-            _PathField(
-              controller: _imageSrcCtrl,
-              label: l10n.workspaceFormImageSourcePath,
-              onPick: () => _pickPath(_imageSrcCtrl),
-            ),
-            const SizedBox(height: 12),
-            _PathField(
-              controller: _outputCtrl,
-              label: l10n.workspaceFormOutputPath,
-              onPick: () => _pickPath(_outputCtrl),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             TextField(
-              controller: _notesCtrl,
+              controller: notesCtrl,
               decoration: InputDecoration(
                 labelText: l10n.workspaceFormNotes,
                 hintText: l10n.workspaceFormNotesHint,
@@ -221,28 +447,42 @@ class _WorkspaceFormPageState extends ConsumerState<WorkspaceFormPage> {
               maxLines: 4,
               maxLength: 4096,
             ),
-            const SizedBox(height: 16),
-            Text(l10n.workspaceFormPreferredModel,
-                style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.md),
+            _PathField(
+              controller: imageSrcCtrl,
+              label: l10n.workspaceFormImageSourcePath,
+              onPick: onPickImageSrc,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _PathField(
+              controller: outputCtrl,
+              label: l10n.workspaceFormOutputPath,
+              onPick: onPickOutput,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(l10n.workspaceFormPreferredModel,
+                  style: Theme.of(context).textTheme.titleSmall),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             TextField(
-              controller: _providerCtrl,
+              controller: providerCtrl,
               decoration: InputDecoration(
                 labelText: l10n.workspaceFormProvider,
                 border: const OutlineInputBorder(),
               ),
               maxLength: 64,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextField(
-              controller: _modelCtrl,
+              controller: modelCtrl,
               decoration: InputDecoration(
                 labelText: l10n.workspaceFormModel,
                 border: const OutlineInputBorder(),
               ),
               maxLength: 200,
             ),
-            const SizedBox(height: 32),
           ],
         ),
       ),
@@ -275,7 +515,7 @@ class _PathField extends StatelessWidget {
             maxLength: 512,
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.sm),
         IconButton(
           icon: const Icon(Icons.folder_open_outlined),
           onPressed: onPick,

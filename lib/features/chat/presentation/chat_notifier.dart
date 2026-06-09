@@ -18,6 +18,7 @@ import '../../../core/services/android_accessibility_service.dart';
 import '../../../core/services/desktop_tool_executor.dart';
 import '../../../core/services/execution_environment.dart';
 import '../../workspace/domain/workspace.dart';
+import '../../workspace/data/workspace_file_service.dart';
 import '../../workspace/presentation/workspace_notifier.dart';
 import '../../../core/services/floating_overlay_service.dart';
 import '../../../core/services/pip_service.dart';
@@ -3363,6 +3364,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       toolName.startsWith('android__') ||
       toolName.startsWith('desktop__') ||
       toolName.startsWith('codebase__') || // Developer Agent code tools
+      toolName.startsWith('workspace__') || // Active-Workspace file tools
       toolName.startsWith('lm_'); // local MCP tools (routed to PC worker)
 
   /// Routes a client-executed tool to its native handler.
@@ -3418,6 +3420,20 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             await prev;
           } catch (_) {}
           await _handleCodebaseTool(toolName, decoded);
+        });
+      } else if (toolName.startsWith('workspace__')) {
+        // Surface-agnostic Workspace file tools.  Resolve the target
+        // ``WorkspaceFileService`` from the active workspace and execute via
+        // ``dart:io`` (Android sandbox) or ``DesktopToolExecutor`` (desktop /
+        // remote PC).  Reuse the desktop serial queue so workspace ops on a
+        // PC surface don't interleave with desktop__ ops sharing the same
+        // executor.
+        final prev = _desktopToolQueue;
+        _desktopToolQueue = Future(() async {
+          try {
+            await prev;
+          } catch (_) {}
+          await _handleWorkspaceTool(toolName, decoded);
         });
       } else if (toolName.startsWith('lm_')) {
         // Local MCP tools are handled by the PC desktop worker service via
@@ -3622,6 +3638,213 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
       debugPrint('[CodebaseTool] Failed to post result for $command: $e');
     }
   }
+
+  /// Handles a `workspace__*` tool call against the **active workspace** the
+  /// user picked for this conversation.
+  ///
+  /// Resolves the appropriate [WorkspaceFileService] (Android sandbox / desktop
+  /// filesystem) from [workspaceFileServiceProvider] and translates the
+  /// command + raw path arguments to the service's typed methods.  Paths in
+  /// the agent's request are interpreted relative to the workspace's first
+  /// declared root when not absolute, then validated by the service.  The
+  /// result envelope mirrors `DesktopToolExecutor.executeCommand` so the
+  /// Python agent's existing `_check_result` logic works unchanged.
+  ///
+  /// Errors collapse to `{ok: false, error: "..."}` — the Python tool body
+  /// raises ``ModelRetry`` on non-ok results, so the model can reason about
+  /// the failure and either retry or surface it to the user.
+  Future<void> _handleWorkspaceTool(
+    String toolName,
+    Map<String, dynamic> args,
+  ) async {
+    final threadId = state.activeConversationId;
+    if (threadId == null) {
+      debugPrint('[WorkspaceTool] No active thread_id — cannot post result');
+      return;
+    }
+    final command = toolName.replaceFirst('workspace__', '');
+    debugPrint('[WorkspaceTool] Dispatching: $command');
+
+    Map<String, dynamic> result;
+    try {
+      result = await _executeWorkspaceCommand(command, args);
+    } catch (e) {
+      result = {'ok': false, 'data': null, 'error': e.toString()};
+      debugPrint('[WorkspaceTool] $command threw: $e');
+    }
+
+    try {
+      final repo = ref.read(clientResultRepositoryProvider);
+      await repo.submitClientToolResult(threadId: threadId, result: result);
+      debugPrint('[WorkspaceTool] $command → ok=${result['ok']} posted');
+    } catch (e) {
+      debugPrint('[WorkspaceTool] Failed to post result for $command: $e');
+    }
+  }
+
+  /// Resolves the active workspace + service and runs [command] against it.
+  ///
+  /// Pure business logic — kept separate from the SSE result-posting glue in
+  /// [_handleWorkspaceTool] so it can be unit-tested with a mock service.
+  Future<Map<String, dynamic>> _executeWorkspaceCommand(
+    String command,
+    Map<String, dynamic> args,
+  ) async {
+    final activeId = state.activeWorkspaceId;
+    if (activeId == null) {
+      return {
+        'ok': false,
+        'data': null,
+        'error': 'workspace_not_found',
+      };
+    }
+    final wsState = ref.read(workspaceNotifierProvider);
+    Workspace? ws;
+    for (final candidate in wsState.workspaces) {
+      if (candidate.id == activeId) {
+        ws = candidate;
+        break;
+      }
+    }
+    if (ws == null) {
+      return {'ok': false, 'data': null, 'error': 'workspace_not_found'};
+    }
+
+    final service = ref.read(workspaceFileServiceProvider(ws));
+    if (!service.supportsBrowsing) {
+      return {
+        'ok': false,
+        'data': null,
+        'error': 'workspace browsing is not supported on this surface',
+      };
+    }
+
+    final root = ws.rootPaths.isNotEmpty ? ws.rootPaths.first : '';
+    String resolvePath(String? rawPath) {
+      final raw = (rawPath ?? '').trim();
+      if (raw.isEmpty) return root;
+      if (raw.startsWith('/') || raw.contains(':\\')) return raw;
+      if (root.isEmpty) return raw;
+      return raw.startsWith(root.endsWith('/') ? '' : '/')
+          ? '$root$raw'
+          : '$root/$raw';
+    }
+
+    try {
+      switch (command) {
+        case 'list_files':
+          final entries =
+              await service.list(resolvePath(args['path'] as String?));
+          return {
+            'ok': true,
+            'data': entries
+                .map((e) => {
+                      'name': e.name,
+                      'path': e.path,
+                      'is_dir': e.isDirectory,
+                      if (e.sizeBytes != null) 'size': e.sizeBytes,
+                      if (e.modified != null)
+                        'modified': e.modified!.toIso8601String(),
+                    })
+                .toList(growable: false),
+            'error': null,
+          };
+        case 'read_file':
+          final path = resolvePath(args['path'] as String?);
+          final maxBytes = (args['max_bytes'] as num?)?.toInt() ?? 200000;
+          final text = await service.readFile(path, maxBytes: maxBytes);
+          return {'ok': true, 'data': text, 'error': null};
+        case 'write_file':
+          final path = resolvePath(args['path'] as String?);
+          final content = (args['content'] as String?) ?? '';
+          final createParents = args['create_parents'] as bool? ?? true;
+          await service.writeFile(
+            path,
+            content,
+            createParents: createParents,
+          );
+          return {
+            'ok': true,
+            'data': 'wrote ${content.length} chars',
+            'error': null,
+          };
+        case 'create_directory':
+          final path = resolvePath(args['path'] as String?);
+          final parent = _dirOf(path);
+          final name = path
+              .substring(parent.length)
+              .replaceAll(RegExp(r'^[\\/]+'), '');
+          if (name.isEmpty) {
+            return {'ok': false, 'data': null, 'error': 'empty directory name'};
+          }
+          await service.createDirectory(parent, name);
+          return {'ok': true, 'data': 'created', 'error': null};
+        case 'move_file':
+          final src = resolvePath(args['source'] as String?);
+          final dst = resolvePath(args['destination'] as String?);
+          final dstParent = _dirOf(dst);
+          final newName = dst
+              .substring(dstParent.length)
+              .replaceAll(RegExp(r'^[\\/]+'), '');
+          if (_dirOf(src) == dstParent) {
+            await service.rename(src, newName);
+          } else if (ws.platformKind.isAndroid) {
+            // Android service exposes only same-folder rename.  Cross-folder
+            // moves are realised as copy + delete inside the sandbox; both
+            // legs are validated by the service's internal _validate guard.
+            await service.importFiles(dstParent, <String>[src]);
+            await service.delete(src);
+          } else {
+            await service.rename(src, newName);
+          }
+          return {'ok': true, 'data': 'moved', 'error': null};
+        case 'delete_file':
+          final path = resolvePath(args['path'] as String?);
+          final recursive = args['recursive'] as bool? ?? false;
+          await service.delete(path, recursive: recursive);
+          return {'ok': true, 'data': 'deleted', 'error': null};
+        case 'file_info':
+          final path = resolvePath(args['path'] as String?);
+          final entry = await service.info(path);
+          if (entry == null) {
+            return {
+              'ok': true,
+              'data': {'path': path, 'exists': false},
+              'error': null,
+            };
+          }
+          return {
+            'ok': true,
+            'data': {
+              'path': entry.path,
+              'exists': true,
+              'is_dir': entry.isDirectory,
+              if (entry.sizeBytes != null) 'size': entry.sizeBytes,
+              if (entry.modified != null)
+                'modified': entry.modified!.toIso8601String(),
+            },
+            'error': null,
+          };
+        default:
+          return {
+            'ok': false,
+            'data': null,
+            'error': 'unknown workspace command: $command',
+          };
+      }
+    } on WorkspaceFileException catch (e) {
+      return {'ok': false, 'data': null, 'error': e.message};
+    } on Object catch (e) {
+      return {'ok': false, 'data': null, 'error': e.toString()};
+    }
+  }
+
+  static String _dirOf(String path) {
+    final idx = path.lastIndexOf(RegExp(r'[\\/]'));
+    if (idx <= 0) return path;
+    return path.substring(0, idx);
+  }
+
 
   /// Handles a local MCP `lm_*` tool call when the chat notifier is running
   /// on the same desktop PC as the worker service.

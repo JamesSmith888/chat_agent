@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../domain/workspace.dart';
 
@@ -115,9 +117,10 @@ class WorkspaceRepository {
     List<String> preferredSkills = const <String>[],
     String preferredModelProvider = '',
     String preferredModel = '',
+    WorkspacePlatformKind platformKind = WorkspacePlatformKind.pc,
+    WorkspaceStorageKind storageKind = WorkspaceStorageKind.local,
   }) async {
     _validateName(name);
-    _validateRootPaths(rootPaths);
     _validatePath(imageSourcePath, allowEmpty: true);
     _validatePath(outputPath, allowEmpty: true);
     _validateNotes(notes);
@@ -130,12 +133,30 @@ class WorkspaceRepository {
       );
     }
 
+    final id = _newId();
+
+    // Android workspaces own a single auto-provisioned app-private sandbox
+    // directory.  The user never grants arbitrary on-disk roots on mobile
+    // (no MANAGE_EXTERNAL_STORAGE); files are imported into this directory
+    // instead (constraint #18 / Consideration #3).
+    var effectiveRoots = rootPaths;
+    if (platformKind == WorkspacePlatformKind.android &&
+        effectiveRoots.isEmpty) {
+      final provisioned = await _provisionAndroidRoot(id);
+      effectiveRoots = <String>[provisioned];
+    }
+
+    _validateRootPaths(effectiveRoots);
+
     final now = DateTime.now();
     final ws = Workspace(
-      id: _newId(),
+      id: id,
       name: name.trim(),
       description: description.trim(),
-      rootPaths: List.unmodifiable(rootPaths.map((p) => p.trim()).toList()),
+      platformKind: platformKind,
+      storageKind: storageKind,
+      rootPaths:
+          List.unmodifiable(effectiveRoots.map((e) => e.trim()).toList()),
       imageSourcePath: imageSourcePath.trim(),
       outputPath: outputPath.trim(),
       notes: notes.trim(),
@@ -151,6 +172,25 @@ class WorkspaceRepository {
     final ids = await _readIndex();
     await _writeIndex([...ids, ws.id]);
     return ws;
+  }
+
+  /// Create and return the absolute path of an app-private sandbox directory
+  /// for an Android workspace: ``<app-documents>/workspaces/<id>/``.
+  ///
+  /// The directory is created eagerly so the file browser has a valid
+  /// (empty) root to display immediately after creation.
+  Future<String> _provisionAndroidRoot(String id) async {
+    try {
+      final base = await getApplicationDocumentsDirectory();
+      final dir = Directory(p.join(base.path, 'workspaces', id));
+      await dir.create(recursive: true);
+      return dir.path;
+    } on Object catch (e) {
+      throw WorkspaceValidationError(
+        WorkspaceValidationCode.invalidPath,
+        'Could not provision the workspace directory: $e',
+      );
+    }
   }
 
   Future<Workspace> update(Workspace next) async {
