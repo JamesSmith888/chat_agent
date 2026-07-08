@@ -1,0 +1,47 @@
+lib/l10n/app_zh.arb
+  s_aed6cb573b6eb6::t_0483fb99e7214c 545
+pubspec.yaml
+  h_fbb9b8e239a0dd 5
+lib/features/chat/domain/chat_message.dart
+  s_aed6cb573b6eb6::t_0ecf674f422fd1 343,361-369
+lib/features/chat/data/chat_repository.dart
+  s_aed6cb573b6eb6::t_8f5972fba53ede 286,310-315
+  s_aed6cb573b6eb6::t_a83004dadf60f8 724
+lib/features/chat/presentation/chat_notifier.dart
+  s_aed6cb573b6eb6::t_a709e60ef8b823 1635,1653,2132,2148
+lib/features/chat/data/conversation_sync_repository.dart
+  s_aed6cb573b6eb6::t_1bb3281637cbd0 135-137
+lib/l10n/app_en.arb
+  s_aed6cb573b6eb6::t_0483fb99e7214c 553
+lib/l10n/app_localizations_en.dart
+  s_aed6cb573b6eb6::t_66cf19ec593f2f 1292-1293
+lib/features/chat/presentation/pages/chat_page.dart
+  s_aed6cb573b6eb6::t_92c1604d2b76c8 4979-4989
+lib/l10n/app_localizations_zh.dart
+  s_aed6cb573b6eb6::t_66cf19ec593f2f 1252-1253
+lib/features/chat/data/conversation_repository.dart
+  s_aed6cb573b6eb6::t_14fa3063688e31 110-111,177
+lib/l10n/app_localizations.dart
+  s_aed6cb573b6eb6::t_66cf19ec593f2f 2459-2464
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.32-trip",
+  "base_commit_sha": "5be10e5b75a6717da7862aabc3e2b0be5a98445d",
+  "prompts": {},
+  "humans": {
+    "h_fbb9b8e239a0dd": {
+      "author": "James Smith(杨鑫) <xin.y@trip.com>"
+    }
+  },
+  "sessions": {
+    "s_aed6cb573b6eb6": {
+      "agent_id": {
+        "tool": "github-copilot",
+        "id": "b217afeb-1b86-4204-ab39-600d013079d1",
+        "model": "gpt-5.3-codex"
+      },
+      "human_author": "James Smith(杨鑫) <xin.y@trip.com>"
+    }
+  }
+}
