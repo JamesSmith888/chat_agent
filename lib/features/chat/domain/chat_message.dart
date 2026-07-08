@@ -340,6 +340,7 @@ class UsageInfo {
     required this.responseTokens,
     this.contextWindow,
     this.lastRequestInputTokens,
+    this.thinkingTokens,
   });
 
   final int totalTokens;
@@ -357,6 +358,15 @@ class UsageInfo {
   /// [requestTokens] for consistency with the displayed token counts.
   /// Null when the server does not provide it (older backend).
   final int? lastRequestInputTokens;
+
+  /// Reasoning / thinking tokens consumed by chain-of-thought models
+  /// (e.g. MiniMax-M2.7 `<think>` tags, GLM `reasoning_content`).
+  ///
+  /// This is a **subset** of [responseTokens] — the value is already
+  /// counted in [responseTokens] and [totalTokens]; it is surfaced
+  /// separately only for diagnostic display.  Null when the model does
+  /// not use a reasoning budget or the server backend predates this field.
+  final int? thinkingTokens;
 }
 
 /// A single step in the server-side preparation workflow (memory retrieval,

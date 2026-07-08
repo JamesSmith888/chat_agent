@@ -1632,6 +1632,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final contextPercentage,
             :final toolRound,
             :final lastRequestInputTokens,
+            :final thinkingTokens,
           ):
             if (isIntermediate) {
               // Mid-turn progress — update real-time indicators without
@@ -1649,6 +1650,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
                 responseTokens: responseTokens,
                 contextWindow: contextWindow,
                 lastRequestInputTokens: lastRequestInputTokens,
+                thinkingTokens: thinkingTokens,
               );
               state = state.copyWith(
                 lastUsageTotalTokens: totalTokens,
@@ -2127,6 +2129,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
             :final contextPercentage,
             :final toolRound,
             :final lastRequestInputTokens,
+            :final thinkingTokens,
           ):
             if (isIntermediate) {
               state = state.copyWith(
@@ -2142,6 +2145,7 @@ class ChatNotifier extends Notifier<ChatState> with WidgetsBindingObserver {
                 responseTokens: responseTokens,
                 contextWindow: contextWindow,
                 lastRequestInputTokens: lastRequestInputTokens,
+                thinkingTokens: thinkingTokens,
               );
               state = state.copyWith(
                 lastUsageTotalTokens: totalTokens,

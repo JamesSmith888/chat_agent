@@ -107,6 +107,8 @@ Map<String, dynamic> _usageToJson(UsageInfo u) => {
   if (u.contextWindow != null) 'contextWindow': u.contextWindow,
   if (u.lastRequestInputTokens != null)
     'lastRequestInputTokens': u.lastRequestInputTokens,
+  if (u.thinkingTokens != null && u.thinkingTokens! > 0)
+    'thinkingTokens': u.thinkingTokens,
 };
 
 Map<String, dynamic> _toolCallToJson(ToolCallItem item) => {
@@ -172,6 +174,7 @@ UsageInfo _usageFromJson(Map<String, dynamic> json) => UsageInfo(
   responseTokens: (json['responseTokens'] as num?)?.toInt() ?? 0,
   contextWindow: (json['contextWindow'] as num?)?.toInt(),
   lastRequestInputTokens: (json['lastRequestInputTokens'] as num?)?.toInt(),
+  thinkingTokens: (json['thinkingTokens'] as num?)?.toInt(),
 );
 
 ToolCallItem _toolCallFromJson(Map<String, dynamic> json) => ToolCallItem(

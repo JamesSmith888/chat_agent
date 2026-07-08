@@ -283,6 +283,7 @@ class UsageEvent extends ChatStreamEvent {
     this.contextPercentage,
     this.toolRound,
     this.lastRequestInputTokens,
+    this.thinkingTokens,
   });
   final int totalTokens;
   final int requestTokens;
@@ -306,6 +307,12 @@ class UsageEvent extends ChatStreamEvent {
   /// Retained as a diagnostic metric; ring-chart now uses cumulative
   /// [requestTokens] for consistency with displayed token counts.
   final int? lastRequestInputTokens;
+
+  /// Reasoning / thinking tokens — a subset of [responseTokens] consumed
+  /// by chain-of-thought models (MiniMax-M2.7 `<think>` tags, GLM
+  /// `reasoning_content`).  Null when the model has no thinking budget or
+  /// the server backend predates this field.
+  final int? thinkingTokens;
 }
 
 /// The agent has paused and requires user input before continuing.
@@ -714,6 +721,7 @@ ChatStreamEvent? parseChatStreamEvent(
         toolRound: (json['tool_round'] as num?)?.toInt(),
         lastRequestInputTokens: (json['last_request_input_tokens'] as num?)
             ?.toInt(),
+        thinkingTokens: (json['thinking_tokens'] as num?)?.toInt(),
       );
     case 'warning':
       return WarnEvent(json['message'] as String? ?? '');

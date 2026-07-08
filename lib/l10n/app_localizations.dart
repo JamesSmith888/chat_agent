@@ -2456,6 +2456,12 @@ abstract class AppLocalizations {
   /// **'输出 Tokens'**
   String get chatTokenOutput;
 
+  /// No description provided for @chatTokenThinking.
+  ///
+  /// In zh, this message translates to:
+  /// **'思考 Tokens'**
+  String get chatTokenThinking;
+
   /// No description provided for @chatTokenTotal.
   ///
   /// In zh, this message translates to:

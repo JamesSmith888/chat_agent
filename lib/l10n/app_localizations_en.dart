@@ -1289,6 +1289,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatTokenOutput => 'Output Tokens';
 
   @override
+  String get chatTokenThinking => 'Thinking Tokens';
+
+  @override
   String get chatTokenTotal => 'Total';
 
   @override

@@ -542,6 +542,7 @@
   "chatTokenUsageDetail": "Token 用量",
   "chatTokenInput": "输入 Tokens",
   "chatTokenOutput": "输出 Tokens",
+  "chatTokenThinking": "思考 Tokens",
   "chatTokenTotal": "合计",
   "chatContextWindow": "上下文窗口",
   "chatContextUsed": "已使用",

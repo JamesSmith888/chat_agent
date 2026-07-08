@@ -1249,6 +1249,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatTokenOutput => '输出 Tokens';
 
   @override
+  String get chatTokenThinking => '思考 Tokens';
+
+  @override
   String get chatTokenTotal => '合计';
 
   @override

@@ -550,6 +550,7 @@
   "chatTokenUsageDetail": "Token Usage",
   "chatTokenInput": "Input Tokens",
   "chatTokenOutput": "Output Tokens",
+  "chatTokenThinking": "Thinking Tokens",
   "chatTokenTotal": "Total",
   "chatContextWindow": "Context Window",
   "chatContextUsed": "Used",

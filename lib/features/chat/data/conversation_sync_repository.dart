@@ -132,6 +132,9 @@ class ConversationSyncRepository {
     'responseTokens': message.usage!.responseTokens,
     if (message.usage!.contextWindow != null)
       'contextWindow': message.usage!.contextWindow,
+    if (message.usage!.thinkingTokens != null &&
+        message.usage!.thinkingTokens! > 0)
+      'thinkingTokens': message.usage!.thinkingTokens,
   };
 
   Map<String, dynamic> _planMetadata(ChatMessage message) => {

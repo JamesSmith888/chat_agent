@@ -4976,6 +4976,17 @@ class _TokenUsageBadge extends StatelessWidget {
               icon: Icons.arrow_downward_rounded,
               color: colorScheme.primary,
             ),
+            if (usage.thinkingTokens != null && usage.thinkingTokens! > 0) ...[  
+              const SizedBox(height: 6),
+              _TokenDetailRow(
+                label: l10n.chatTokenThinking,
+                value: '${_fmt(usage.thinkingTokens!)} '
+                    '(${(usage.thinkingTokens! * 100 / usage.responseTokens.clamp(1, double.infinity)).toStringAsFixed(0)}%)',
+                rawValue: usage.thinkingTokens!,
+                icon: Icons.psychology_outlined,
+                color: colorScheme.tertiary.withValues(alpha: 0.7),
+              ),
+            ],
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Divider(height: 1, color: colorScheme.outlineVariant),
